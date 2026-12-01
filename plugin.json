@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "deebo-skills",
+  "version": "0.1.0",
+  "description": "Dom Bejar's personal agent skills: coordinate long builds, walk through an app, draft and verify charts, take in content, and choose a Claude account. Installable in Cursor and Claude Code.",
+  "author": {
+    "name": "Dominic Bejar",
+    "url": "https://github.com/dombejar"
+  },
+  "homepage": "https://github.com/dombejar/deebo-skills",
+  "repository": "https://github.com/dombejar/deebo-skills",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "coordinate",
+    "walkthrough",
+    "charts",
+    "content-intake",
+    "claude-accounts"
+  ],
+  "skills": "./skills/"
+}

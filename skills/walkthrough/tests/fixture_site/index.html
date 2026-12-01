@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fake shop</title></head>
+<body>
+<h1>Fake shop</h1>
+<label>Name <input id="name" aria-label="Your name"></label>
+<button id="good" onclick="document.getElementById('out').textContent='Saved: ' + document.getElementById('name').value">Save</button>
+<!-- deliberately broken: the handler throws, so nothing appears -->
+<button id="broken" onclick="nope()">Send</button>
+<!-- slow screen: the result takes 6 s -->
+<button id="slow" onclick="setTimeout(() => document.getElementById('slowout').textContent = 'Slow done', 6000)">Slow load</button>
+<p id="slowout"></p>
+<p id="out"></p>
+<script>
+document.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('out').textContent += ' (enter)'; });
+setTimeout(() => { const p = document.createElement('p'); p.textContent = 'Loaded late'; document.body.append(p); }, 400);
+</script>
+</body></html>

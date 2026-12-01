@@ -1,0 +1,24 @@
+{
+  "run": {"title": "<img src=x onerror=alert(1)> run", "owner": "Dom & Max", "date": "2026-11-05"},
+  "right_now": "Three builders. <b>bold?</b> No: text.",
+  "needs_you": ["Review <script>alert('needs')</script> now.", {"ticket": "x-1", "text": "Second item"}],
+  "phases": {"current": "Review"},
+  "gates": [{"id": "G1", "status": "passed", "label": "spec <ok>?"}],
+  "wip_limit": 1,
+  "tickets": [
+    {"id": "x-1", "title": "<script>alert(1)</script>", "state": "stuck", "owner": "b<1>", "reason": "Needs a \"choice\" & more <i>time</i>."},
+    {"id": "x-2", "title": "Two building", "state": "building", "owner": "builder-2"},
+    {"id": "x-3", "title": "Also building", "state": "building", "owner": "builder-3"},
+    {"id": "x-4", "title": "Waiting 1", "state": "to_build"},
+    {"id": "x-5", "title": "Waiting 2", "state": "to_build"},
+    {"id": "x-6", "title": "Waiting 3", "state": "to_build"},
+    {"id": "x-7", "title": "Waiting 4", "state": "to_build"},
+    {"id": "x-8", "title": "Waiting 5", "state": "to_build"},
+    {"id": "x-9", "title": "Waiting 6", "state": "to_build"}
+  ],
+  "progress": {"done": 0, "total": 250, "scope_history": [{"label": "start", "done": 0, "total": 250}]},
+  "stills": [{"caption": "<script>caption()</script>"}],
+  "log": [{"time": "<t>", "text": "<script>log()</script>"}],
+  "limits": ["<script>limit()</script>"],
+  "parked": [{"item": "<script>park()</script>", "reason": "<script>why()</script>"}]
+}

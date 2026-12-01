@@ -1,0 +1,67 @@
+{
+  "run": {"title": "Fake app UI run (full kit)", "owner": "Dom", "date": "2026-11-03", "sheet": "1 of 1", "updated": "18:40"},
+  "right_now": "Sample page that draws every kit piece once. All data is fake.",
+  "needs_you": [{"ticket": "t-19", "text": "Choose how drafts open: in a new window or in the same window."}],
+  "phases": {"current": "Build"},
+  "gates": [{"id": "G1", "status": "passed"}, {"id": "G2", "status": "waiting"}, {"id": "G3", "status": "waiting"}],
+  "wip_limit": 2,
+  "tickets": [
+    {"id": "t-23", "title": "Close button closes the preview", "state": "done", "owner": "builder-2"},
+    {"id": "t-19", "title": "Draft buttons open the mail draft", "state": "stuck", "owner": "builder-2", "reason": "Two ways to open a draft. Dom must choose one.", "blocked_by": ["t-23"]},
+    {"id": "t-24", "title": "Sort items into groups", "state": "building", "owner": "builder-1"},
+    {"id": "t-26", "title": "Show the count on each group", "state": "review", "owner": "builder-1"},
+    {"id": "t-25", "title": "Add a search box", "state": "to_build", "blocked_by": ["t-24"]}
+  ],
+  "progress": {"done": 4, "total": 10, "scope_history": [{"label": "11/1", "done": 0, "total": 8}, {"label": "11/3", "done": 4, "total": 10}]},
+  "log": [{"time": "17:10", "text": "t-23 is done."}, {"time": "18:40", "text": "Codex reviewed t-26."}],
+  "limits": ["Videos use fake data only."],
+  "parked": [{"item": "Dark theme for the export", "reason": "Dom asked to see the list first."}],
+  "extra": [
+    {"kind": "tree", "title": "Plan structure", "data": {"root": {"label": "Mail app update", "children": [
+      {"label": "Inbox", "done": true, "children": [{"label": "Sort into groups", "done": true}, {"label": "Group counts", "note": "in review"}]},
+      {"label": "Drafts", "children": [{"label": "Open a draft"}, {"label": "Close a draft"}]}]}}},
+    {"kind": "annotated_screenshot", "title": "Where to click", "data": {"image": "kit-shot.svg", "alt": "Fake inbox screen with a list and a preview",
+      "callouts": [{"x": 18, "y": 30, "text": "Pick a row."}, {"x": 70, "y": 25, "text": "The preview opens here."}],
+      "masks": [{"x": 56, "y": 62, "w": 36, "h": 14, "label": "name hidden"}]}},
+    {"kind": "status_table", "title": "Checks", "data": {"rows": [
+      {"item": "Close button works", "ok": true, "note": "t-23"}, {"item": "Draft opens", "ok": false, "note": "t-19, waits on Dom"}]}},
+    {"kind": "comparison_table", "title": "What changed", "data": {"rows": [
+      {"item": "Group sort", "old": "by date", "new": "by sender"}, {"item": "Page size", "old": "50", "new": "50"}]}},
+    {"kind": "limit_bars", "title": "Limits", "data": {"bars": [
+      {"label": "Builders running", "value": 2, "max": 3, "unit": "builders", "max_source": "run plan, line 4"},
+      {"label": "Fix rounds on t-26", "value": 2, "max": 2, "unit": "rounds", "max_source": "house rule: 2 fix rounds"}]}},
+    {"kind": "timeline", "title": "Milestones", "data": {"milestones": [
+      {"label": "Spec approved", "date": "11/1", "done": true}, {"label": "First video", "date": "11/3", "done": true},
+      {"label": "Review done", "date": "11/5"}, {"label": "Merge", "date": "11/6"}]}},
+    {"kind": "flowchart", "title": "How a ticket moves", "data": {"steps": [
+      {"label": "Write the ticket"}, {"label": "Build it", "note": "one builder"}, {"label": "Review it", "note": "Codex + Claude"}, {"label": "Record a video"}, {"label": "Merge"}]}},
+    {"kind": "sequence_diagram", "title": "Handoffs", "data": {"parties": ["Dom", "Coordinator", "Builder"], "messages": [
+      {"from": "Dom", "to": "Coordinator", "text": "Approve the spec"}, {"from": "Coordinator", "to": "Builder", "text": "Build t-24"},
+      {"from": "Builder", "to": "Coordinator", "text": "Ready for review"}, {"from": "Coordinator", "to": "Dom", "text": "Video is ready"}]}},
+    {"kind": "state_diagram", "title": "Ticket states", "data": {"states": ["to_build", "building", "review", "done"], "current": "building", "moves": [
+      {"from": "to_build", "to": "building", "label": "builder starts"}, {"from": "building", "to": "review", "label": "builder done"},
+      {"from": "review", "to": "done", "label": "passes"}, {"from": "review", "to": "building", "label": "fix round"}]}},
+    {"kind": "dependency_map", "title": "Why t-25 waits", "data": {"nodes": [
+      {"id": "t-23", "label": "Close button", "state": "done"}, {"id": "t-24", "label": "Sort groups"}, {"id": "t-25", "label": "Search box"}, {"id": "t-19", "label": "Draft buttons", "state": "stuck"}],
+      "edges": [["t-23", "t-19"], ["t-24", "t-25"]]}},
+    {"kind": "swimlanes", "title": "Who does what", "data": {"lanes": ["Dom", "Coordinator", "Builder"], "steps": [
+      {"lane": "Dom", "text": "Approve spec"}, {"lane": "Coordinator", "text": "Write tickets"}, {"lane": "Builder", "text": "Build"}, {"lane": "Coordinator", "text": "Record video"}, {"lane": "Dom", "text": "Say merge go"}]}},
+    {"kind": "before_after", "title": "Screen change", "data": {"before": "kit-shot.svg", "after": "kit-shot.svg", "alt": "Fake inbox screen",
+      "highlights": [{"x": 8, "y": 20, "w": 34, "h": 18}], "masks": [{"x": 56, "y": 62, "w": 36, "h": 14, "label": "name hidden"}]}},
+    {"kind": "sparkline", "title": "Trends", "data": {"items": [
+      {"label": "Tickets done", "values": [0, 1, 2, 2, 4], "unit": "tickets"}, {"label": "Open problems", "values": [3, 4, 2, 1, 1]}]}},
+    {"kind": "waterfall", "title": "Scope change", "data": {"start": {"label": "Scope on 11/1", "value": 8}, "steps": [
+      {"label": "Search box", "delta": 2}, {"label": "Export", "delta": 1}, {"label": "Dark theme", "delta": -1}], "end": {"label": "Scope now", "value": 10}}},
+    {"kind": "slope_chart", "title": "Review rounds", "data": {"left": "Last run", "right": "This run", "items": [
+      {"label": "t-23", "a": 3, "b": 1}, {"label": "t-24", "a": 2, "b": 2}, {"label": "t-26", "a": 1, "b": 3}]}},
+    {"kind": "what_if", "title": "What if we add builders?", "data": {"label": "Builders", "input": {"type": "slider", "min": 1, "max": 5, "step": 1, "value": 2},
+      "formula": "10 / x", "output": {"label": "Days to finish", "unit": "days", "decimals": 1}}},
+    {"kind": "gantt", "title": "Schedule", "data": {"today": "2026-11-03", "bars": [
+      {"label": "Spec", "start": "2026-11-01", "end": "2026-11-02", "done": true}, {"label": "Build", "start": "2026-11-02", "end": "2026-11-05"}, {"label": "Review", "start": "2026-11-04", "end": "2026-11-06"}],
+      "milestones": [{"label": "Merge", "date": "2026-11-07"}]}},
+    {"kind": "small_multiples", "title": "Builders side by side", "data": {"unit": "tickets", "scale": {"min": 0, "max": 6}, "panels": [
+      {"label": "builder-1", "values": [0, 1, 3, 4]}, {"label": "builder-2", "values": [0, 2, 2, 3]}, {"label": "builder-3", "values": [1, 1, 2, 5]}]}},
+    {"kind": "system_card", "title": "The mail app and its neighbours", "data": {"system": {"name": "Mail app", "note": "shows and sorts mail"},
+      "users": [{"name": "Dom", "note": "reads mail"}, {"name": "Max", "note": "checks drafts"}], "outside": [{"name": "Mail server", "note": "holds the mail"}, {"name": "Calendar", "note": "reads dates"}]}}
+  ]
+}

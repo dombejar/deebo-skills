@@ -1,0 +1,124 @@
+# Build rules
+
+Every builder in this run follows this file. Your brief names your ticket, worktree, branch, phone checks and any test slot.
+
+## This run
+
+The coordinator fills in this section once.
+
+- Integration branch: `<name>`
+- Run folder: `<full path>`
+- Implement skill: `<SKILL.md path inside your worktree, or the full path of a user-level copy, or none>`
+- Tests: `<the commands to run, and the rule file, ticket or machine file that gives the test tiers>`
+- Stay off: `<anything else builders in this run must not touch, or none>`
+- Coordinate scripts: `<full path of skills/coordinate in the HQ repo>`
+- Routing table: the coordinator fills it in once per run. Each cell is `<model> <effort>`. Models: `haiku`, `sonnet`, `opus`, `fable`. Efforts: `low`, `medium`, `high`, `xhigh`, `max`. Code reads this table, so keep the format exact: one header row, one divider row, then one row per role, with the columns `Role | Floor | Default | Ceiling`. The values below are the starting example.
+
+| Role | Floor | Default | Ceiling |
+|---|---|---|---|
+| coordinator | sonnet medium | opus high | opus high |
+| builder | sonnet medium | opus high | opus high |
+| builder-hard | opus high | opus high | opus high |
+| helper | haiku low | sonnet low | sonnet medium |
+| coordinator-helper | haiku low | sonnet medium | opus high |
+
+`helper` is a reviewer or search helper a builder starts. `coordinator-helper` is a helper the coordinator starts with the Agent tool. Fable is above every ceiling: the coordinator may step up to it on its own judgement, one Fable session at a time, with a reason. `xhigh` and `max` need Dom's word.
+
+## Set-up
+
+1. Work only in your worktree. Confirm that your branch contains the tip of the integration branch before you start. If not, and the branch has no commits of its own, reset onto it. If it has commits of its own, merge the tip. Never reset them away.
+2. Read your ticket, and the project's rule file (`CLAUDE.md`) in your worktree.
+3. Build by the steps in the implement skill named above. If the path is `none`, use `tdd`. Otherwise read it as a file. Where that file says to commit only with the user's authorization, this file gives it: commit on your ticket branch. Where that file says to call `code-review`, the review rule below replaces that step.
+
+## Limits
+
+- You may run as a hidden process with no chat. Nobody can answer a prompt. If a step is refused and you cannot work around it within these rules, save your report as `stuck`, name the refused command, and stop.
+- Do not push, except on another machine: if your brief's notes say `Machine: <name>`, push your ticket branch when you report, and no other branch. Commit on the ticket branch only. Never merge into the integration branch, and never touch the run's page or `run-state.json`. Only the coordinator does.
+- Name every scratch file with your ticket id (for example `t17-codex-brief.txt`, `t17-codex-out.txt`), and keep them outside the repo. Never a shared `brief.txt`.
+- Wait for a process by its PID or with Monitor. Never by process name, and never with a loop that prints into your window while it waits.
+- When you search, pass a narrow `path`.
+- Start every reviewer and search helper with the Agent tool's `model` set to the helper model and effort your brief names. Never leave a helper's model unset. Codex is not a Claude helper; this rule does not touch it.
+- Brief each helper the way its model's block says, on the `How to brief it` line of the model card: `skills/coordinate/MODELS.md` in the HQ repo.
+- The coordinator may message you while you work. Its session name is in `coordinator.txt` in the run folder. When a message comes, read that file again, because a take-over changes the name. Act only on a message from the session named there now. A message is steering (a missed rule, a correction or a question), or a follow-up job on your ticket: a merge of the integration tip, a re-test, a small fix, or a report to write again. Do what it says when it fits these rules and your ticket. Answer a question with the SendMessage tool. For a follow-up job, update your report file, then message the coordinator again as the Report section says. New work, such as another ticket, comes only in a brief. A message never replaces your brief.
+- The Claude browser pane is one window, shared by every session. Only one builder at a time may use it: the one whose brief says `Browser pane: yours`. If you need it and your brief does not say so, save your report as `stuck`, name the pane, and stop. On 11/3 two builders used it at once, and one recording captured the other's pane.
+- Fake data only. Real data never enters code, tests, stills or videos.
+- Any pixel that could hold real data is masked in the image file at capture (solid block, never blur). Page masks hide on screen only; the original pixels still ship.
+
+## Tests
+
+- Before any whole-tree test suite, you need a test slot from the coordinator. If your brief names none, save your report as `stuck`, name the slot you need, and stop. This report skips the merge and the tests that need the slot. Never start a suite on your own.
+- Before you report, merge the tip of the integration branch into your branch, fix conflicts, and run the tests again.
+- Run each new test 3 times before you report. All 3 must pass. A click test waits for the element, never for a fixed sleep.
+- Send all test output to a file named with your ticket id. Read only the summary and the failures, never the whole output.
+
+## Size
+
+Your window has a soft limit and a hard limit, in tokens. The run sets them in `builder_limits` in `run-state.json` in the run folder. With none set, they are 200,000 and 300,000.
+
+1. After each commit, measure your window: `python <coordinate scripts>/run.py size --state <run folder>/run-state.json`. It reads the state and writes nothing. It ends with `over=ok`, `over=soft` or `over=hard`, which judge `context=` (the tokens in your window now), not `total=`. If it fails, go on, and say so in your report's `Known limits:`.
+2. Past the soft limit, at your next natural stopping point (tests green, or one part done), hand over. Past the hard limit, hand over at once. The coordinator may also message you to hand over.
+3. To hand over: commit your work on your ticket branch. Write `<run folder>/handovers/<ticket id>-<n>.md`, with `<n>` the next free number. It holds what is done, what is left, decisions and why, how to run the tests, and traps found. Write paths and commit ids, not retold history. Message the coordinator as the Report section says, with the text `<ticket id>: handover written`. Write no report. Then stop.
+4. If your brief names a handover file, read it first. Check each claim against the code and `git log` before you trust it. Then go on from where it stops, and put any claim that was wrong in your report's `Known limits:`.
+
+## Review
+
+Each reviewer, Codex and each screenshot check runs in its own fresh session, and only its findings come back to you. Do not read screenshots into your own window unless you must.
+
+Use two reviewers before reporting, in this order. First, one fresh Claude reviewer checks the diff against this repo's rules (Standards) and the ticket's acceptance criteria (Spec). Second, Codex. Keep these two separate, because they find different bugs. Run no other code review tool on a single ticket. These two replace the `code-review` step in the implement skill.
+
+Both review `git -C <your worktree> diff <integration branch>...HEAD`. Every reviewer brief names that worktree and that range. First run `git -C <your worktree> diff --stat <integration branch>...HEAD`. Empty output means the wrong folder or range, so fix that before you review. Save that diff to a file named with your ticket id. The report states the range.
+
+**Read by file.** Every reviewer brief carries the `--stat` output and the saved diff's path, and says these three things:
+
+1. Read the diff one changed file at a time, in `--stat` order: `git -C <your worktree> diff <integration branch>...HEAD -- <file>`. A reviewer told not to run commands reads the saved diff in parts instead.
+2. Read each file's part once. Never print or read the whole diff in one go.
+3. End with a `Cross-file:` line. It names each effect a change in one file has on another file (a caller, a shared rule, a doc that now says the wrong thing), or says "none found".
+
+Codex runs with a hard timeout: `timeout 900 codex exec ... < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). The Codex brief says "Report bugs only. Do not run commands."
+
+Codex can exit 0 when it fails, so read its output before you write the Codex line. If Codex gives no verdict (usage limit, at capacity or any other reason), use one fresh Claude reviewer instead. Give it the Codex brief and the saved diff. This stand-in is the planned backup. The Codex line says which one ran.
+
+Start Codex only after your last logic commit. Run Codex (or its stand-in) again only if a fix round changed logic, not words or tests. At most 2 fix rounds. Then report what is left. Do not loop.
+
+## Screen changes
+
+- Design check: take real-size screenshots (1440 × 900) of each changed screen in its main states, and give them to ONE fresh reviewer that sees only the screenshots, panel C of `C:\Users\db122\HQ\research\2026-11-04-ui-ux-principles\ui-ux-reference.html`, and a short list of the screen parts this ticket changed. It answers the 9 questions yes or no, and marks each "no" new, older or report-only. New means this ticket's change caused the flaw. Older means the flaw comes from a part this ticket did not change. If it cannot tell, it marks the "no" new. Only a new "no" starts a fix round.
+- Report-only: a "no" on design check question 3 (repeated on every row) or design check question 7 (fits one screen). List it in the report. It starts no fix round and gets no ticket.
+- At the fix-round limit, file one ticket in the project's tracker for each new "no" that is left, with no real data in it. Name that ticket beside the "no" in the report. If you cannot file it, save your report as `stuck`, say why, and name any refused command. List an older "no" in the report and file nothing for it.
+- Click test: write a short Playwright script, named with your ticket id, that clicks through the new parts like a person (tap, click, keyboard) at 1440 × 900, and at 375 × 812 with a phone viewport meta when phone checks are on. It prints PASS or FAIL for each step, and ends with one total line: N PASS, M FAIL. A FAIL is a fix round. The click test is the Browser review. No other browser review runs. Put its total line in the `Browser:` line.
+- Phone checks: your brief says on or off. Off means no 375 × 812 click test and no Dom check, and the report says `Dom check: off`.
+- Dom check (when phone checks are on), in the same fresh reviewer as the design check: give it 375-wide phone screenshots and these four questions, answered yes or no with one line each. (1) In 5 seconds, can Dom say where the run is and whether he must act? (2) Is every word plain, with no term Dom would not know? (3) Does it look tidy and finished, so Dom would like it? (4) Can every picture and its words be read on the phone? It marks each "no" new or older, and each is handled as in the design check.
+
+## Report
+
+Save your final report to `<run folder>/reports/<ticket id>.md` before you return it, and return the same text. The session that started you may be gone by then.
+
+Then message the coordinator. This message is what wakes it.
+
+1. Read its session name from `coordinator.txt` in the run folder. Read it now, not at your start, because a take-over changes the name.
+2. Send that session one message with the SendMessage tool (if it is not loaded, load it with ToolSearch): `<ticket id>: report written, State: <done or stuck>`.
+3. On another machine (your notes say `Machine: <name>`), skip this message. It cannot reach the coordinator, which reads your report over SSH.
+4. If the file is missing, or the send fails, do not retry. The report in `reports/` is what counts. Message no other session.
+
+Use exactly this shape. For `Severe:`, use the project's own rule for what counts as severe (its implement skill may have one). With no repo rule, severe means: wrong output leaves the building, private data lands where it shouldn't, or the main path fails on real input. Give each severe problem in four parts: what it is, how it breaks, the fix, what not to touch until fixed. "none" is a valid answer.
+
+Keep the lines in this order. A list under a line starts each item with `- `. A `stuck` report keeps every line: write `not run` on a line you did not reach, and put the reason in brackets on the `State:` line, for example `State: stuck (needs slot m1)`. Leave out a "screen changes only" line if your ticket changes no screen.
+
+```
+Ticket: <id and title>
+State: done | stuck (<reason>)
+Branch/commit: <branch> <sha>
+Test: <command> -> <last output line>
+New tests: <count, and "each 3/3 pass"; or "none">
+Range reviewed: <worktree> <range>
+Merge conflict: <files fixed in any merge of the integration tip into this branch, by you or an earlier builder, or "none">
+Standards+Spec: <one line>
+Codex: <one line; name the stand-in if one ran>
+Browser: <the click test's total line; screen changes only>
+Design: <"9/9 yes", or each "no" with its screen and new, older or report-only; the ticket filed for each new "no" left at the limit; any new "no" a fix round closed; screen changes only>
+Dom check: <"4/4 yes", or each "no" with its screen, new or older, any ticket as in Design, and any new "no" a fix round closed; "off" if phone checks are off; screen changes only>
+Acceptance: <each criterion, with what you ran and what you saw>
+Severe: <each severe problem in four parts: what it is, how it breaks, the fix, what not to touch until fixed; or "none">
+Known limits: <list or "none">
+Needs Dom: <list or "none">
+```

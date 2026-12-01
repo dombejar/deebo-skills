@@ -1,0 +1,40 @@
+{
+  "title": "How a ticket moves from spec to merged",
+  "beats": [
+    {"say": "It starts as a spec. Dom checks it before anything is built.",
+     "draw": [
+       {"kind": "box", "id": "spec", "x": 20, "y": 150, "w": 150, "h": 80, "text": "Spec"},
+       {"kind": "label", "x": 95, "y": 115, "text": "GATE 1: Dom checks", "tone": "red"},
+       {"kind": "highlight", "target": "spec", "tone": "red"}]},
+    {"say": "The spec is cut into small tickets, one build each.",
+     "draw": [
+       {"kind": "highlight", "target": null},
+       {"kind": "box", "id": "tickets", "x": 215, "y": 150, "w": 150, "h": 80, "text": "Tickets"},
+       {"kind": "arrow", "from": "spec", "to": "tickets"}]},
+    {"say": "Each ticket is built, then reviewed twice: by Codex, and by a code review.",
+     "draw": [
+       {"kind": "box", "id": "build", "x": 410, "y": 150, "w": 150, "h": 80, "text": "Build"},
+       {"kind": "arrow", "from": "tickets", "to": "build"},
+       {"kind": "box", "id": "review", "x": 605, "y": 150, "w": 150, "h": 80, "text": "Review", "sub": "Codex + code review"},
+       {"kind": "arrow", "from": "build", "to": "review"},
+       {"kind": "highlight", "target": "review"}]},
+    {"say": "If review finds a bug, the ticket goes back to build. Two fix rounds at most.",
+     "draw": [
+       {"kind": "cross", "at": "review"},
+       {"kind": "arrow", "from": "review", "to": "build", "curve": 110, "tone": "red", "text": "fix round"},
+       {"kind": "counter", "id": "fix", "x": 580, "y": 330, "label": "FIX ROUNDS", "value": 1, "of": 2, "tone": "red"}]},
+    {"say": "When review is clean, a click-through video shows it working.",
+     "draw": [
+       {"kind": "check", "at": [755, 230]},
+       {"kind": "box", "id": "video", "x": 800, "y": 150, "w": 150, "h": 80, "text": "Click-through\nvideo"},
+       {"kind": "arrow", "from": "review", "to": "video", "tone": "blue"},
+       {"kind": "highlight", "target": "video"}]},
+    {"say": "Dom watches the video. That is the second gate. Then it merges.",
+     "draw": [
+       {"kind": "label", "x": 875, "y": 115, "text": "GATE 2: Dom checks", "tone": "red"},
+       {"kind": "box", "id": "merged", "x": 995, "y": 150, "w": 150, "h": 80, "text": "Merged", "tone": "blue"},
+       {"kind": "arrow", "from": "video", "to": "merged", "tone": "blue"},
+       {"kind": "check", "at": "merged"},
+       {"kind": "highlight", "target": "merged"}]}
+  ]
+}

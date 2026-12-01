@@ -1,0 +1,93 @@
+# deebo-skills
+
+Dom Bejar's personal agent skills, as a git-tracked plugin you can install in Cursor, Claude Code, and (when the product supports it) Grok Bot. Skills live in this repo, not as one-off files on a single PC.
+
+pstack and Matt Pocock skills are **not** copied here. Install those from their own plugins.
+
+## Install
+
+### Claude Code
+
+```
+/plugin marketplace add dombejar/deebo-skills
+/plugin install deebo-skills@deebo-skills
+```
+
+Updates follow the plugin version in `.claude-plugin/plugin.json`. Bump that version when you want installed copies to pick up a release.
+
+### Cursor (public repo)
+
+This repo is public. On a personal Cursor plan there is no team marketplace, so install from the GitHub URL:
+
+```
+/add-plugin deebo-skills@https://github.com/dombejar/deebo-skills
+```
+
+Or, in the Cursor agent CLI:
+
+```
+cursor-agent plugin marketplace add https://github.com/dombejar/deebo-skills
+```
+
+Then enable `deebo-skills` from the Customize / plugin UI, or with `/plugin` in the CLI.
+
+A later listing on the official Cursor marketplace would go through [cursor.com/marketplace/publish](https://cursor.com/marketplace/publish) (public open-source repo plus review). That is optional and not required to install from this URL.
+
+### Grok Bot
+
+Grok Bot can load third-party skill plugins, but there is no documented, supported command yet for adding a GitHub plugin to a bot the way Claude Code and Cursor do. Treat Grok Bot install as TBD until that path is published.
+
+## What is in the plugin
+
+| Skill | Class | Notes |
+|---|---|---|
+| `magician-catalog` | A — prose | Builder briefing and merge-receipt catalog |
+| `magician-mistakes-playbook` | A — prose | Lessons from past coordinate and review misses |
+| `content-intake` | B — portable | Scripts live in the skill folder. Hermes linking is optional (`HERMES_HOME` / `HERMES_ROOT`) |
+| `walkthrough` | B — portable | Runners in the skill folder. Chart/map fixtures via `--chart` / `--map` / `$TARGET_ROOT`. ElevenLabs key from `$ELEVENLABS_API_KEY` only |
+| `local-gpu-audio-transcription` | B — portable | Uses `$TRANSCRIBE_RUNNER` and `$TRANSCRIBE_PY`; no hardcoded machine path |
+| `claude-accounts` | C — live profiles | Vendored checkers; profiles stay in `$HQ_ROOT/accounts` and `$HQ_ROOT/machines` |
+| `coordinate` | C — live state | Vendored scripts in this folder (`$C`). Run state, `decisions.md`, and house charts stay in `$TARGET_ROOT` / `$HQ_ROOT` |
+| `draft-chart` | C — live charts | Vendored `check.py` and `FORMAT.md`. Charts live in `$CHARTS_HOME` or `$TARGET_ROOT/charts` |
+| `verify-model` | C — live models | Vendored `verify.py`. Models stay in `$CHARTS_HOME` or `$TARGET_ROOT/charts` |
+
+## Target trees and environment
+
+Several skills need a live tree (rulings, profiles, charts, run state) that this plugin does not ship:
+
+- `$TARGET_ROOT` or `$HQ_ROOT` — the project or house tree (default: current working directory)
+- `$CHARTS_HOME` — folder of `*.chart.json` and TLA models (default: `$TARGET_ROOT/charts` or `$HQ_ROOT/charts`)
+- `$ELEVENLABS_API_KEY` — optional, for walkthrough voice; never committed
+- `$TRANSCRIBE_RUNNER` / `$TRANSCRIBE_PY` — local GPU transcription runner and script
+- `$HERMES_HOME` or `$HERMES_ROOT` — optional Hermes install for content-intake linking
+- `$BOX_SETUP` — optional directory of Claude launchers on a managed box
+- `$CLAUDE_CONFIG_DIR` — selects which Claude Code account a session uses
+
+## Layout
+
+```
+.cursor-plugin/plugin.json
+.cursor-plugin/marketplace.json
+.claude-plugin/plugin.json
+.claude-plugin/marketplace.json
+plugin.json
+skills/<name>/SKILL.md
+skills/<name>/...          # that skill's scripts and references
+scripts/selfcheck.py
+tests/
+```
+
+## Check the tree
+
+No CI is required. From the repo root:
+
+```
+python -I scripts/selfcheck.py
+python -m pytest -q
+```
+
+`selfcheck.py` also scans the tree for secrets and for names that must not appear in this public repo.
+
+## License
+
+MIT

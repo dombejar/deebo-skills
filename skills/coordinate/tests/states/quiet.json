@@ -1,0 +1,17 @@
+{
+  "run": {"title": "Fake quiet run", "owner": "Max", "date": "2026-11-04"},
+  "right_now": "All 3 tickets are done. Nothing needs you.",
+  "needs_you": [],
+  "phases": {"current": "Merged"},
+  "gates": [{"id": "G1", "status": "passed"}, {"id": "G2", "status": "passed"}, {"id": "G3", "status": "passed"}],
+  "wip_limit": 2,
+  "tickets": [
+    {"id": "a-1", "title": "First", "state": "done", "owner": "builder-1"},
+    {"id": "a-2", "title": "Second", "state": "done", "owner": "builder-1"},
+    {"id": "a-3", "title": "Third", "state": "done", "owner": "builder-1"}
+  ],
+  "progress": {"done": 3, "total": 3},
+  "log": [{"time": "09:00", "text": "Run started."}, {"time": "11:30", "text": "All tickets merged."}],
+  "limits": [],
+  "parked": []
+}

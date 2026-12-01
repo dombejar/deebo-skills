@@ -1,0 +1,277 @@
+<title>Run sheet: Fake app UI run</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+/* House style A, "Engineering sheet" (HQ research/2026-11-03-checkin-design). Blue = good, red = blocked. */
+:root {
+  --bg:#f2f3f5; --text:#15181c; --focus:#1d5fd1;
+  --paper:#ffffff; --ink:#1b1f24; --muted:#5f6670; --rule:#b8bec6; --soft:#f3f5f7;
+  --head:#1b1f24; --head-ink:#ffffff; --blue:#1d5cbb; --blue-soft:#e6eefb; --red:#c22f2a; --red-soft:#fceae9;
+  --mono:"IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#0f1215; --text:#e5e8ec; --focus:#82b2ff;
+    --paper:#14171b; --ink:#e4e7eb; --muted:#9aa3ad; --rule:#3e454e; --soft:#1a1e23;
+    --head:#e4e7eb; --head-ink:#14171b; --blue:#80b0ff; --blue-soft:#182a45; --red:#ff8a80; --red-soft:#3a1d1b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#0f1215; --text:#e5e8ec; --focus:#82b2ff;
+  --paper:#14171b; --ink:#e4e7eb; --muted:#9aa3ad; --rule:#3e454e; --soft:#1a1e23;
+  --head:#e4e7eb; --head-ink:#14171b; --blue:#80b0ff; --blue-soft:#182a45; --red:#ff8a80; --red-soft:#3a1d1b;
+  color-scheme: dark;
+}
+
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:24px 56px; }
+main { max-width:1180px; margin:0 auto; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.mono { font-family:var(--mono); }
+
+/* sheet: drawing border with tick numbers */
+.sa { background:var(--paper); color:var(--ink); border:1px solid var(--rule);
+  display:grid; grid-template-columns:20px minmax(0,1fr) 20px; grid-template-rows:20px auto 20px; }
+.tick-h { display:flex; font:10px var(--mono); color:var(--muted); }
+.tick-h span { flex:1; text-align:center; line-height:20px; border-left:1px solid var(--rule); }
+.tick-h span:first-child { border-left:0; }
+.tick-v { display:flex; flex-direction:column; font:10px var(--mono); color:var(--muted); }
+.tick-v span { flex:1; display:flex; align-items:center; justify-content:center; border-top:1px solid var(--rule); }
+.tick-v span:first-child { border-top:0; }
+.t-top { grid-row:1; grid-column:2; } .t-bot { grid-row:3; grid-column:2; }
+.t-l { grid-row:2; grid-column:1; } .t-r { grid-row:2; grid-column:3; }
+.sa-in { grid-row:2; grid-column:2; border:1px solid var(--rule); padding:16px;
+  display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:16px; min-width:0; }
+
+/* lettered panels */
+.pa { border:1px solid var(--ink); min-width:0; display:flex; flex-direction:column; background:var(--paper); }
+.pa-h { display:flex; align-items:stretch; border-bottom:1px solid var(--ink); min-width:0; }
+.pa-l { background:var(--head); color:var(--head-ink); font:600 13px var(--mono); display:flex; align-items:center; justify-content:center; min-width:30px; }
+.pa-t { font-weight:600; font-size:15px; padding:6px 10px; flex:1; min-width:0; margin:0; }
+.pa-m { font:10.5px var(--mono); color:var(--muted); padding:9px 10px 0; text-align:right; }
+.pa-b { padding:12px 14px; flex:1; min-width:0; }
+.s5 { grid-column:span 5; } .s7 { grid-column:span 7; } .s12 { grid-column:1 / -1; }
+.scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.scroll > svg { display:block; width:100%; height:auto; }
+.lab { font:10.5px var(--mono); color:var(--muted); margin:0 0 4px; }
+.cap { font:11.5px var(--mono); margin:6px 0 0; }
+.empty { color:var(--muted); font-size:14px; margin:0; }
+h2, h3, p, ul, ol { overflow-wrap:anywhere; }
+
+/* right now */
+.chk { font:12.5px var(--mono); margin:0 0 12px; }
+.chk.stale { color:var(--red); border-left:3px solid var(--red); padding:2px 0 2px 10px; font-weight:600; }
+.now { font-size:clamp(20px, 4.6vw, 28px); line-height:1.3; font-weight:500; margin:0 0 14px; }
+.pill { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--red); padding:6px 10px; font-size:14px; }
+.pill b { color:var(--red); font-weight:600; }
+.pill .sq { width:9px; height:9px; background:var(--red); flex:none; }
+.needs { margin:10px 0 0; padding:0; list-style:none; }
+.needs li { border-left:3px solid var(--red); padding:2px 0 2px 10px; margin:6px 0; font-size:15px; }
+.slots-h { margin-top:14px; }
+.slots { border-collapse:collapse; width:100%; font-size:15px; }
+.slots th { font:10.5px var(--mono); color:var(--muted); text-align:left; font-weight:400; padding:2px 12px 4px 0; }
+.slots td { border-top:1px solid var(--muted); padding:6px 12px 6px 0; vertical-align:top; }
+.needs .tid, .tid { font:600 12px var(--mono); }
+
+/* roadmap svg */
+.fm text { font-family:var(--mono); fill:var(--ink); font-size:11.5px; }
+.fm .nm { font-weight:600; font-size:12.5px; } .fm .mu { fill:var(--muted); } .fm .rd { fill:var(--red); } .fm .bl { fill:var(--blue); }
+.fm .inv { fill:var(--paper); } .fm .b { font-weight:600; }
+.fm .main { stroke:var(--blue); stroke-width:8; fill:none; stroke-linecap:butt; }
+.fm .lane { fill:none; stroke-width:5; stroke-linejoin:round; }
+.fm .l0 { stroke:var(--blue); } .fm .l1 { stroke:var(--ink); } .fm .l2 { stroke:var(--muted); }
+.fm .l3 { stroke:var(--blue); stroke-dasharray:10 5; } .fm .l4 { stroke:var(--ink); stroke-dasharray:10 5; }
+.fm .spur { stroke:var(--muted); stroke-width:3; fill:none; stroke-dasharray:2 5; }
+.fm .tick { fill:var(--blue); }
+.fm .ix { fill:var(--paper); stroke:var(--ink); stroke-width:3; }
+.fm .post { stroke:var(--ink); stroke-width:1.5; }
+.fm .sig-bad { fill:var(--red); stroke:var(--ink); stroke-width:1.2; } .fm .sig-ok { fill:var(--blue); stroke:var(--ink); stroke-width:1.2; }
+.fm .stop { fill:var(--paper); stroke-width:3; } .fm .s-l0, .fm .s-l3 { stroke:var(--blue); } .fm .s-l1, .fm .s-l4 { stroke:var(--ink); } .fm .s-l2 { stroke:var(--muted); }
+.fm .stop.s-n { stroke:var(--muted); }
+.fm .dot { fill:var(--ink); }
+.fm .dn { fill:var(--blue); }
+.fm .ring { fill:none; stroke:var(--red); stroke-width:2.5; }
+.fm .here { fill:var(--head); } .fm .hering { fill:none; stroke:var(--ink); stroke-width:1.5; stroke-dasharray:3 3; }
+.fm .hereT { fill:var(--head-ink); font-weight:600; font-size:11px; }
+.leg { display:flex; flex-wrap:wrap; gap:6px 18px; margin:10px 0 0; font:11px var(--mono); color:var(--muted); }
+.leg span { display:inline-flex; align-items:center; gap:6px; }
+.leg svg { width:26px; height:14px; flex:none; }
+
+/* ticket board */
+.board { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
+.col { border:1px solid var(--rule); min-width:0; background:var(--soft); }
+.col-h { display:flex; justify-content:space-between; gap:8px; padding:6px 8px; border-bottom:1px solid var(--rule); font:600 11.5px var(--mono); }
+.col-h .cnt { font-weight:400; color:var(--muted); }
+.col-h .over { color:var(--red); }
+.col.stuck { border-color:var(--red); } .col.stuck .col-h { color:var(--red); border-bottom-color:var(--red); }
+.cards { list-style:none; margin:0; padding:8px; display:grid; gap:8px; }
+.card { background:var(--paper); border:1px solid var(--ink); padding:7px 9px; font-size:13.5px; line-height:1.35; }
+.card.bad { border-color:var(--red); border-left:4px solid var(--red); }
+.card.good { border-left:4px solid var(--blue); }
+.card .who, .card .wait { display:block; font:11px var(--mono); color:var(--muted); margin-top:3px; }
+.card .why { display:block; color:var(--red); margin-top:4px; font-size:13px; }
+.card .why b { font:600 11px var(--mono); }
+.wip { margin:10px 0 0; font:11.5px var(--mono); color:var(--muted); }
+.wip b { color:var(--ink); }
+.wip.over b { color:var(--red); }
+
+/* progress */
+.prog { display:grid; gap:14px; }
+.big { font:600 22px var(--mono); margin:0; }
+.big span { font-size:13px; font-weight:400; color:var(--muted); }
+.wf rect.on { fill:var(--blue); } .wf rect.off { fill:var(--paper); stroke:var(--rule); stroke-width:1; }
+.bu text { font-family:var(--mono); font-size:10px; fill:var(--muted); }
+.bu .grid { stroke:var(--rule); stroke-width:1; }
+.bu .scope { fill:none; stroke:var(--ink); stroke-width:2; }
+.bu .doneL { fill:none; stroke:var(--blue); stroke-width:2.5; } .bu .doneD { fill:var(--blue); }
+.bu .lg { fill:var(--ink); font-size:10.5px; } .bu .lgb { fill:var(--blue); font-size:10.5px; }
+
+/* screens (HQ #16) */
+.scr + .scr { margin-top:16px; } .scr-t { font:600 14px var(--sans); margin:0; }
+.story { list-style:none; padding:0; margin:12px 0 0; display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; }
+.story li { border:1px solid var(--rule); min-width:0; }
+.story .shot { background:var(--soft); display:flex; align-items:center; justify-content:center; font:11px var(--mono); color:var(--muted); border-bottom:1px solid var(--rule); }
+.story p { margin:0; padding:5px 7px; font-size:12.5px; line-height:1.35; }
+.story .n { font:600 10.5px var(--mono); color:var(--muted); margin-right:6px; }
+.xp .xt { display:block; font-weight:600; } .xp .xs { display:block; margin-top:2px; }
+.xp .xl { display:inline-block; margin-top:6px; padding:8px 0; font-weight:600; color:var(--blue); }
+.scr .xp + .story { margin-top:10px; } .scr.run { padding-bottom:16px; border-bottom:1px solid var(--rule); }
+
+/* log + limits + title block */
+.log { width:100%; border-collapse:collapse; font-size:14px; }
+.log th { font:10.5px var(--mono); color:var(--muted); text-align:left; font-weight:400; border-bottom:1px solid var(--ink); padding:0 8px 4px 4px; }
+.log td { padding:9px 8px 9px 0; border-bottom:1px solid var(--rule); vertical-align:top; overflow-wrap:anywhere; }
+.log tr:nth-child(even) td { background:var(--soft); }
+.log td:first-child { font:12.5px var(--mono); width:64px; overflow-wrap:anywhere; padding-left:4px; }
+.log .new { color:var(--blue); }
+.older { margin-top:12px; }
+.older summary { font:12px var(--mono); color:var(--muted); cursor:pointer; padding:6px 4px; }
+.ct { grid-column:1 / -1; margin:0; font:600 12px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+.lim { margin:0; padding:0; list-style:none; font-size:14px; }
+.lim li { position:relative; padding:4px 0 4px 16px; }
+.lim li::before { content:""; position:absolute; left:0; top:.8em; width:6px; height:6px; background:var(--muted); }
+.lim li.park::before { background:var(--red); }
+.lim .rs { display:block; color:var(--muted); font-size:13px; }
+.sub { font:600 11px var(--mono); color:var(--muted); margin:12px 0 2px; }
+.sub:first-child { margin-top:0; }
+.tb { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); }
+.tb > div { padding:6px 10px 8px; border-left:1px solid var(--ink); min-width:0; }
+.tb > div:first-child { border-left:0; grid-column:span 4; border-bottom:1px solid var(--ink); }
+.tb .k { font:10px var(--mono); color:var(--muted); display:block; }
+.tb .v { font-weight:500; font-size:14px; overflow-wrap:anywhere; }
+.tb .t { font-size:17px; font-weight:600; }
+.tb > div:nth-child(2) { border-left:0; }
+
+/* kit (HQ #12): same tokens, no second look */
+.kd text { font-family:var(--mono); font-size:11.5px; fill:var(--ink); }
+.kd .mu { fill:var(--muted); } .kd .b { font-weight:600; } .kd .bl { fill:var(--blue); } .kd .rd { fill:var(--red); }
+.kd .ln { stroke:var(--ink); stroke-width:1.5; fill:none; } .kd .lnb { stroke:var(--blue); } .kd .dash { stroke-dasharray:4 4; stroke:var(--muted); }
+.kd .ah { fill:var(--ink); }
+.kd .bx { fill:var(--paper); stroke:var(--ink); stroke-width:1.5; } .kd .bxb { fill:var(--blue-soft); stroke:var(--blue); stroke-width:1.5; }
+.kd .bxr { fill:var(--red-soft); stroke:var(--red); stroke-width:1.5; } .kd .out { stroke-dasharray:5 3; }
+.kd .bx.cur, .kd .bx.hd { fill:var(--head); } .kd .hdt { fill:var(--head-ink); }
+.kd .lane { fill:var(--soft); stroke:var(--rule); stroke-width:1; }
+.kd .grid { stroke:var(--rule); stroke-width:1; }
+.kd .dot { fill:var(--paper); stroke:var(--ink); stroke-width:2.5; } .kd .dotd { fill:var(--blue); stroke:var(--ink); stroke-width:1.2; }
+.kd .ring { fill:none; stroke:var(--ink); stroke-width:1.5; stroke-dasharray:3 3; }
+.kd .wf-tot { fill:var(--ink); } .kd .wf-add { fill:var(--blue); } .kd .wf-drop { fill:var(--red); }
+.kd .gbar { fill:var(--paper); stroke:var(--blue); stroke-width:2; } .kd .gbar.dn { fill:var(--blue); }
+.kd .dia { fill:var(--ink); } .kd .today { stroke:var(--red); stroke-width:2; stroke-dasharray:4 3; }
+.tree, .tree ul { list-style:none; margin:0; padding:0; font-size:14px; }
+.tree ul { margin-left:8px; padding-left:18px; border-left:1px solid var(--ink); }
+.tree li { position:relative; padding:3px 0; }
+.tree ul > li::before { content:""; position:absolute; left:-18px; top:.95em; width:14px; border-top:1px solid var(--ink); }
+.tree .tn { font-weight:500; } .tree .dn { color:var(--blue); }
+.tnote { display:block; color:var(--muted); font-size:12.5px; }
+.stage { position:relative; border:1px solid var(--rule); background:var(--soft); }
+.stage img { display:block; width:100%; height:auto; }
+.stage .mask { position:absolute; background:var(--ink); color:var(--paper); font:600 10.5px var(--mono); display:flex; align-items:center; justify-content:center; text-align:center; overflow:hidden; }
+.stage .hl { position:absolute; border:3px solid var(--red); }
+.stage .pin { position:absolute; transform:translate(-50%,-50%); width:22px; height:22px; border-radius:50%; background:var(--head); color:var(--head-ink); border:2px solid var(--paper); font:600 11.5px var(--mono); display:flex; align-items:center; justify-content:center; }
+.pinlist { list-style:none; margin:10px 0 0; padding:0; font-size:14px; }
+.pinlist li { padding:3px 0; }
+.pinlist .n, .story .n { font:600 10.5px var(--mono); background:var(--head); color:var(--head-ink); padding:1px 6px; margin-right:8px; }
+.ba { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+.ba figure { margin:0; } .ba figcaption { font:600 11px var(--mono); color:var(--muted); margin-bottom:4px; }
+.kt { width:100%; border-collapse:collapse; font-size:14px; }
+.kt th { font:10.5px var(--mono); color:var(--muted); text-align:left; font-weight:400; border-bottom:1px solid var(--ink); padding:0 10px 4px 4px; }
+.kt td { padding:7px 10px 7px 4px; border-bottom:1px solid var(--rule); vertical-align:top; overflow-wrap:anywhere; }
+.kt td.ok { color:var(--blue); font:600 12.5px var(--mono); } .kt td.no { color:var(--red); font:600 12.5px var(--mono); }
+.kt td.ar { color:var(--muted); } .kt td.chg { font-weight:600; color:var(--blue); }
+.lbars { list-style:none; margin:0; padding:0; display:grid; gap:14px; }
+.lb-h { display:flex; justify-content:space-between; gap:10px; font-size:14px; } .lb-h b { font:600 12px var(--mono); }
+.lb-bar { height:14px; border:1px solid var(--ink); background:var(--paper); margin-top:4px; }
+.lb-bar i { display:block; height:100%; background:var(--blue); } .lb.over .lb-bar i { background:var(--red); } .lb.over .lb-h b { color:var(--red); }
+.lb-src { margin:3px 0 0; font:11px var(--mono); color:var(--muted); }
+.spk, .sm { list-style:none; margin:0; padding:0; }
+.spk li { display:flex; align-items:center; gap:12px; padding:6px 0; border-bottom:1px solid var(--rule); font-size:14px; }
+.sl { flex:1; min-width:0; } .sn { font:600 15px var(--mono); }
+.sp { width:100px; height:24px; flex:none; } .sp polyline, .sm polyline { fill:none; stroke:var(--blue); stroke-width:2; } .sp circle { fill:var(--blue); }
+.sm { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.sm li { border:1px solid var(--rule); padding:6px 8px; display:grid; gap:2px; font-size:13px; } .sm svg { width:100%; height:auto; } .sm .grid { stroke:var(--rule); }
+.wi label { display:block; font-weight:500; margin-bottom:6px; } .wi-c { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.wi input[type=range] { flex:1; min-width:160px; accent-color:var(--blue); } .wi select { font:inherit; padding:4px 6px; background:var(--paper); color:var(--ink); border:1px solid var(--ink); }
+.wi-val { font:600 13px var(--mono); } .wi-r { font-size:18px; margin:10px 0 0; } .wi-r b { font:600 22px var(--mono); color:var(--blue); }
+
+@media (max-width: 900px) {
+  .s5, .s7 { grid-column:1 / -1; }
+}
+@media (max-width: 640px) {
+  .sa { grid-template-columns:14px minmax(0,1fr) 14px; }
+  .tick-h span:nth-child(n+5) { display:none; }
+  .sa-in { padding:10px; gap:12px; }
+  .pa-m { display:none; }
+  .tb { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .tb > div:first-child { grid-column:span 2; }
+  .tb > div:nth-child(4) { border-left:0; }
+  .tb > div:nth-child(n+4) { border-top:1px solid var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
+[data-zoom] { cursor:zoom-in; } [data-zoom]:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.story .stage { width:100%; border:0; }
+dialog.zoom { width:100vw; max-width:100vw; height:100vh; max-height:100vh; margin:0; padding:8px; border:0; background:var(--bg); color:var(--text); overflow:auto; cursor:zoom-out; box-sizing:border-box; }
+dialog.zoom::backdrop { background:rgba(0,0,0,.7); }
+dialog.zoom .stage { max-width:1500px; margin:0 auto; }
+
+.sh-t { grid-column:1 / -1; margin:0; font-size:clamp(26px,4.5vw,36px); font-weight:600; line-height:1.1; }
+.sh-m { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; font:12px var(--mono); color:var(--muted); }
+.sh-m a { color:var(--blue); padding:8px 0; }
+.stk { display:grid; gap:12px; }
+.stk > p { margin:0; font-size:15px; max-width:70ch; }
+.stk > p.lead { font-size:clamp(18px,2.6vw,22px); line-height:1.35; font-weight:500; max-width:none; }
+.stk > p.cap { font:11.5px var(--mono); color:var(--muted); margin-top:-4px; }
+.stk > p.swipe { display:none; font:10.5px var(--mono); color:var(--muted); margin-bottom:-6px; }
+.stk .needs { margin:0; }
+.tally { display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:1px; }
+.tally div { outline:1px solid var(--rule); padding:8px 10px; min-width:0; }
+.tally b { display:block; font:600 24px/1.15 var(--mono); }
+.tally span { display:block; font:10.5px/1.3 var(--mono); color:var(--muted); margin-top:2px; }
+.tally .r b { color:var(--red); }
+.seq { margin:0; padding:0; list-style:none; display:grid; gap:10px; }
+.seq li { display:grid; grid-template-columns:30px minmax(0,1fr); gap:8px; font-size:15px; }
+.seq .n { font:600 12px var(--mono); border:1px solid var(--ink); height:22px; display:flex; align-items:center; justify-content:center; }
+.seq .n.r { background:var(--red-soft); border-color:var(--red); color:var(--red); }
+.short { margin:0; padding-left:18px; font-size:15px; display:grid; gap:5px; }
+.tl { display:none; margin:0; padding:0; list-style:none; }
+.tl li { display:grid; grid-template-columns:84px minmax(0,1fr); gap:10px; padding:6px 0; border-bottom:1px solid var(--rule); font-size:15px; }
+.tl .d { font:12px/1.7 var(--mono); color:var(--muted); }
+.tl .todo { color:var(--muted); }
+.tl .dn { color:var(--blue); font-weight:600; }
+.nb { white-space:nowrap; }
+@media (min-width:641px) { .stk .scroll > svg.kd { min-width:0 !important; } }
+@media (max-width:640px) {
+  .stk > p.swipe.on { display:block; }
+  .stk > .wide-only { display:none; }
+  .tl { display:block; }
+  .stk .kt { font-size:13px; }
+  .stk .kt th, .stk .kt td { overflow-wrap:break-word; padding-right:6px; }
+}
+</style>
+<main><div class="sa"><div class="tick-h t-top" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="tick-v t-l" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div><div class="sa-in"><h1 class="ct">Run sheet</h1><p class="sh-t">Fake app UI run</p><div class="sh-m"><span>Snapshot at 2026-11-03 18:40. It does not update.</span><a href="https://claude.ai/artifact/aaaa1111-0000-4000-8000-000000000009" target="_blank" rel="noopener">Open the live Tower</a><span>Reviewer checked the facts at 18:55, and fixed 1 fact.</span></div><section class="pa s12" aria-label="The run in one look"><div class="pa-h"><span class="pa-l" aria-hidden="true">A</span><h2 class="pa-t">The run in one look</h2><span class="pa-m">counts from the Tower</span></div><div class="pa-b"><div class="stk"><p class="lead">4 of 10 tickets are done. One ticket is stuck until you rule.</p><ul class="needs"><li>You must rule on <span class="nb">t-19</span>: how drafts open. Panel G shows the choice.</li></ul><div class="tally"><div class=""><b>4</b><span>done</span></div><div class=""><b>2</b><span>in build or review</span></div><div class="r"><b>1</b><span>stuck</span></div><div class=""><b>3</b><span>not started</span></div></div></div></div></section><section class="pa s12" aria-label="Three things to know"><div class="pa-h"><span class="pa-l" aria-hidden="true">B</span><h2 class="pa-t">Three things to know</h2><span class="pa-m">most important first</span></div><div class="pa-b"><div class="stk"><ol class="seq"><li><span class="n r">1</span><span>Draft buttons do not work yet. They wait for your ruling.</span></li><li><span class="n">2</span><span>The preview now closes the way people expect.</span></li><li><span class="n">3</span><span>Search and export have not started. They wait until the list can sort.</span></li></ol></div></div></section><section class="pa s12" aria-label="What changed, and for whom"><div class="pa-h"><span class="pa-l" aria-hidden="true">C</span><h2 class="pa-t">What changed, and for whom</h2><span class="pa-m">this run so far</span></div><div class="pa-b"><div class="stk"><p>3 of the 4 done tickets were done before this run. This run has 1 so far: <span class="nb">t-23</span>.</p><div class="scroll"><table class="kt"><thead><tr><th>Ticket</th><th>Who sees it</th><th>What changed</th></tr></thead><tbody><tr><td><span class="nb">t-23</span></td><td>Everyone who opens a row</td><td>The Close button closes the preview.</td></tr><tr><td><span class="nb">t-26</span></td><td>Nobody yet</td><td>The count on each group went back for a fix after its review. It is not in the app yet.</td></tr></tbody></table></div></div></div></section><section class="pa s12" aria-label="How it unfolded"><div class="pa-h"><span class="pa-l" aria-hidden="true">D</span><h2 class="pa-t">How it unfolded</h2><span class="pa-m">8 milestones</span></div><div class="pa-b"><div class="stk"><div class="wide-only"><div class="scroll"><svg class="kd" viewBox="0 0 1050 120" style="min-width:1050px;max-width:1050px" role="img" aria-label="Timeline: Plan agreed 11/1; Tickets written 11/1; 2 tickets added 11/3 am; t-23 merged 11/3 17:10; t-24 started 11/3 17:55; t-26 reviewed 11/3 18:40; Full test not yet; Merge not yet"><line class="ln lnb" style="stroke-width:5" x1="40" y1="70" x2="1010" y2="70"/><circle class="dotd" cx="70" cy="70" r="8"/><text class="b" x="70" y="28" text-anchor="middle">Plan agreed</text><text class="mu" x="70" y="94" text-anchor="middle">11/1</text><circle class="dotd" cx="200" cy="70" r="8"/><text class="b" x="200" y="28" text-anchor="middle">Tickets written</text><text class="mu" x="200" y="94" text-anchor="middle">11/1</text><circle class="dotd" cx="330" cy="70" r="8"/><text class="b" x="330" y="28" text-anchor="middle">2 tickets added</text><text class="mu" x="330" y="94" text-anchor="middle">11/3 am</text><circle class="dotd" cx="460" cy="70" r="8"/><text class="b" x="460" y="28" text-anchor="middle">t-23 merged</text><text class="mu" x="460" y="94" text-anchor="middle">11/3 17:10</text><circle class="dotd" cx="590" cy="70" r="8"/><text class="b" x="590" y="28" text-anchor="middle">t-24 started</text><text class="mu" x="590" y="94" text-anchor="middle">11/3 17:55</text><circle class="dotd" cx="720" cy="70" r="8"/><text class="b" x="720" y="28" text-anchor="middle">t-26 reviewed</text><text class="mu" x="720" y="94" text-anchor="middle">11/3 18:40</text><circle class="dot" cx="850" cy="70" r="8"/><circle class="ring" cx="850" cy="70" r="14"/><text class="b bl" x="850" y="108" text-anchor="middle">next</text><text class="b" x="850" y="28" text-anchor="middle">Full test</text><text class="mu" x="850" y="94" text-anchor="middle">not yet</text><circle class="dot" cx="980" cy="70" r="8"/><text class="b" x="980" y="28" text-anchor="middle">Merge</text><text class="mu" x="980" y="94" text-anchor="middle">not yet</text></svg></div></div><ol class="tl"><li><span class="d">11/1</span><span><span class="dn">✓ </span>Plan agreed</span></li><li><span class="d">11/1</span><span><span class="dn">✓ </span>Tickets written</span></li><li><span class="d">11/3 am</span><span><span class="dn">✓ </span>2 tickets added</span></li><li><span class="d">11/3 17:10</span><span><span class="dn">✓ </span><span class="nb">t-23</span> merged</span></li><li><span class="d">11/3 17:55</span><span><span class="dn">✓ </span><span class="nb">t-24</span> started</span></li><li><span class="d">11/3 18:40</span><span><span class="dn">✓ </span><span class="nb">t-26</span> reviewed</span></li><li class="todo"><span class="d">not yet</span><span>Full test</span></li><li class="todo"><span class="d">not yet</span><span>Merge</span></li></ol></div></div></section><section class="pa s5" aria-label="What went wrong, and what caught it"><div class="pa-h"><span class="pa-l" aria-hidden="true">E</span><h2 class="pa-t">What went wrong, and what caught it</h2><span class="pa-m">from the reports</span></div><div class="pa-b"><div class="stk"><ol class="seq"><li><span class="n r">1</span><span>The count showed the wrong total on an empty group.</span></li><li><span class="n">2</span><span>The second review of <span class="nb">t-26</span> caught it. The builder now fixes it.</span></li></ol></div></div></section><section class="pa s7" aria-label="How a ticket moves"><div class="pa-h"><span class="pa-l" aria-hidden="true">F</span><h2 class="pa-t">How a ticket moves</h2><span class="pa-m">how it works</span></div><div class="pa-b"><div class="stk"><p class="swipe">Swipe the diagram to see all of it.</p><div class="scroll"><svg class="kd" viewBox="0 0 560 161" style="min-width:560px;max-width:560px" role="img" aria-label="State diagram: to build, building, review, done. Moves: to build to building; building to review; review to done; review to building."><path class="ln" fill="none" d="M70.0 53.0 Q140.0 -27.0 210.0 53.0"/><polygon class="ah" points="210.0,53.0 202.6,49.9 207.9,45.3"/><path class="ln" fill="none" d="M210.0 53.0 Q280.0 -27.0 350.0 53.0"/><polygon class="ah" points="350.0,53.0 342.6,49.9 347.9,45.3"/><path class="ln" fill="none" d="M350.0 53.0 Q420.0 -27.0 490.0 53.0"/><polygon class="ah" points="490.0,53.0 482.6,49.9 487.9,45.3"/><path class="ln" fill="none" d="M350.0 87.0 Q280.0 167.0 210.0 87.0"/><polygon class="ah" points="210.0,87.0 217.4,90.1 212.1,94.7"/><text class="mu" x="280.0" y="139.0" text-anchor="middle">fix</text><rect class="bx" x="20.0" y="53.0" width="100" height="34" rx="17"/><text class="b" x="70.0" y="70.0" text-anchor="middle">to build</text><rect class="bx cur" x="160.0" y="53.0" width="100" height="34" rx="17"/><text class="b hdt" x="210.0" y="70.0" text-anchor="middle">building</text><rect class="bx" x="300.0" y="53.0" width="100" height="34" rx="17"/><text class="b" x="350.0" y="70.0" text-anchor="middle">review</text><rect class="bx" x="440.0" y="53.0" width="100" height="34" rx="17"/><text class="b" x="490.0" y="70.0" text-anchor="middle">done</text></svg></div><p class="cap">The black box shows where <span class="nb">t-26</span> is now: back in building for its fix. A review that finds a problem sends the ticket back.</p></div></div></section><section class="pa s12" aria-label="A ruling for you"><div class="pa-h"><span class="pa-l" aria-hidden="true">G</span><h2 class="pa-t">A ruling for you</h2><span class="pa-m">the difference</span></div><div class="pa-b"><div class="stk"><ul class="needs"><li><span class="nb">t-19</span>: choose how drafts open. My pick is a new window, because the list stays in view.</li></ul><div class="scroll"><table class="kt"><thead><tr><th>What differs</th><th>Same window</th><th>New window</th></tr></thead><tbody><tr><td>Where the draft opens</td><td>Over the list</td><td>Beside the list</td></tr><tr><td>The list while you write</td><td>Hidden</td><td>Still in view</td></tr></tbody></table></div></div></div></section><section class="pa s12" aria-label="What is open"><div class="pa-h"><span class="pa-l" aria-hidden="true">H</span><h2 class="pa-t">What is open</h2><span class="pa-m">in order</span></div><div class="pa-b"><div class="stk"><ol class="seq"><li><span class="n">1</span><span>You rule on <span class="nb">t-19</span>.</span></li><li><span class="n">2</span><span><span class="nb">t-24</span> finishes, and that frees <span class="nb">t-25</span>.</span></li><li><span class="n">3</span><span><span class="nb">t-25</span> frees <span class="nb">t-28</span>.</span></li></ol></div></div></section><section class="pa s12" aria-label="What &quot;done&quot; does not cover"><div class="pa-h"><span class="pa-l" aria-hidden="true">I</span><h2 class="pa-t">What &quot;done&quot; does not cover</h2><span class="pa-m">from the run&#x27;s limits</span></div><div class="pa-b"><div class="stk"><ul class="short"><li>Each ticket gets 2 fix rounds. Small leftovers stay on the Tower&#x27;s list.</li><li>The dark theme for the export waits. You asked to see the list first.</li></ul></div></div></section><section class="pa s12" aria-label="What was proven"><div class="pa-h"><span class="pa-l" aria-hidden="true">J</span><h2 class="pa-t">What was proven</h2><span class="pa-m">proven, read, checked</span></div><div class="pa-b"><p class="sub">PROVEN: A TEST OR A RUN SHOWED IT</p><ul class="lim"><li>The Close button closes the preview. The click test passed on a desktop screen and on a phone.</li></ul><p class="sub">ONLY READ: SOMEONE READ THE CODE, NOTHING RAN</p><ul class="lim"><li>Export can reuse the list&#x27;s sort order. Someone read the code for this. Nothing ran.</li></ul><p class="sub">WRITTEN FROM THESE RUN RECORDS</p><ul class="lim"><li>The Tower&#x27;s record of the run</li><li>The run&#x27;s tickets</li><li>The builder reports for <span class="nb">t-23</span> and <span class="nb">t-26</span></li><li>The handoff</li></ul><p class="sub">CHECKED AGAINST THE RUN RECORDS</p><ul class="lim"><li>Reviewer checked the facts at 18:55, and fixed 1 fact.</li></ul></div></section><div class="pa s12"><div class="tb"><div><span class="k">Run sheet</span><span class="v t">Fake app UI run</span></div><div><span class="k">Run</span><span class="v">2026-11-03</span></div><div><span class="k">Snapshot at</span><span class="v">2026-11-03 18:40</span></div><div><span class="k">Written by</span><span class="v">Claude</span></div><div><span class="k">Checked by</span><span class="v">Reviewer, 18:55</span></div></div></div><script>(function(){function f(){document.querySelectorAll('.stk > .swipe').forEach(function(h){var s=h.nextElementSibling;h.classList.toggle('on',!!s&&s.scrollWidth>s.clientWidth+1);});}f();addEventListener('resize',f);})();</script></div><div class="tick-v t-r" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div><div class="tick-h t-bot" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div></div></main>

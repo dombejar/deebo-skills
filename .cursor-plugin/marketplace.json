@@ -1,0 +1,17 @@
+{
+  "name": "deebo-skills",
+  "owner": {
+    "name": "Dominic Bejar",
+    "url": "https://github.com/dombejar"
+  },
+  "metadata": {
+    "description": "Dom Bejar's personal agent skills, installable in Cursor and Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "deebo-skills",
+      "source": "./",
+      "description": "Dom Bejar's personal agent skills: coordinate long builds, walk through an app, draft and verify charts, take in content, and choose a Claude account. Installable in Cursor and Claude Code."
+    }
+  ]
+}

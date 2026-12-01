@@ -1,0 +1,48 @@
+---
+name: verify-model
+description: "When a change touches house chart ticket, the files it covers, the ticket-lifecycle model, or the succession model, run the model check and read the result in plain words. A pass of the succession model is not a proof of #97's code."
+---
+
+# Verify the ticket model
+
+Model files live in the target tree (`$CHARTS_HOME`, or `$TARGET_ROOT/charts`, or `$HQ_ROOT/charts`), not in this skill folder. The checker is `$SKILL_DIR/verify.py`. For the ticket-lifecycle model (`ticket.tla`, next to house chart `ticket`), run:
+
+```
+python -I $SKILL_DIR/verify.py --home "$CHARTS_HOME"
+```
+
+Read the result in plain words. A pass covers this model. It does not cover the whole coordinator.
+
+Covered files, from chart `ticket` (paths are relative to the tree that holds the coordinate skill):
+
+- `page.py` in the coordinate skill
+- `STATE.md` in the coordinate skill
+- `SKILL.md` in the coordinate skill
+
+The model files are `ticket.tla`, `ticket.cfg`, and `ticket.trace.json` under the charts home, plus `$SKILL_DIR/verify.py`. A change to a covered file or a model file is the time to run the command.
+
+Last-confirmed commit: `a321c676f2e4dc139409159baed875a2932116b0`
+
+That is the `confirmed` field of `charts/ticket.chart.json`. Run the command. Read the result in plain words. Move that commit when the model still describes the code.
+
+# Verify the succession model
+
+The succession model is `succession.tla` in the charts home. The same command runs it.
+
+```
+python -I $SKILL_DIR/verify.py --home "$CHARTS_HOME"
+```
+
+Read the result in plain words. A pass checks the design #97 must meet. It is not a proof of #97's code. #97 is not started until this model holds.
+
+Covered file, the prose this model was read against:
+
+- the coordinate skill's `SKILL.md`
+
+The model files are `succession.tla` and `succession.cfg` under the charts home, plus `$SKILL_DIR/verify.py`. A change to that prose or a model file is the time to run the command.
+
+Last-confirmed commit: `9722bf54254906562922a8917ad9ea953a86470f`
+
+That commit is the prose, not #97's code. The model describes the handover, the one owner, and the merge. The Charts line is not this model. #97's code is not written. Do not move this commit onto a #97 commit and call the model a proof of that code. Move it only when the model still describes the prose.
+
+

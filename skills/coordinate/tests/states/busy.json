@@ -1,0 +1,50 @@
+{
+  "run": {"title": "Fake app UI run", "owner": "Dom", "date": "2026-11-03", "sheet": "1 of 1", "updated": "18:40", "checked": "2026-11-03 18:40"},
+  "right_now": "1 ticket is building and 1 is in review. 4 of 10 tickets are done. One thing needs you: a ruling on t-19.",
+  "needs_you": [{"ticket": "t-19", "text": "Choose how drafts open: in a new window or in the same window."}],
+  "slots": [
+    {"machine": "machine-a", "running": ["t-24 full suite"], "waiting": ["t-26 full suite", "t-25 full suite"]},
+    {"machine": "machine-b", "running": [], "waiting": []}
+  ],
+  "phases": {"current": "Build"},
+  "gates": [
+    {"id": "G1", "status": "passed"},
+    {"id": "G2", "status": "waiting"},
+    {"id": "G3", "status": "waiting"}
+  ],
+  "wip_limit": 2,
+  "tickets": [
+    {"id": "t-23", "title": "Close button closes the preview", "state": "done", "owner": "builder-2"},
+    {"id": "t-19", "title": "Draft buttons open the mail draft", "state": "stuck", "owner": "builder-2", "reason": "Two ways to open a draft. Dom must choose one.", "blocked_by": ["t-23"]},
+    {"id": "t-24", "title": "Sort items into groups", "state": "building", "owner": "builder-1"},
+    {"id": "t-26", "title": "Show the count on each group", "state": "review", "owner": "builder-1"},
+    {"id": "t-25", "title": "Add a search box", "state": "to_build", "blocked_by": ["t-24"]},
+    {"id": "t-28", "title": "Export the list", "state": "to_build", "blocked_by": ["t-25"]}
+  ],
+  "progress": {
+    "done": 4, "total": 10,
+    "scope_history": [
+      {"label": "11/1", "done": 0, "total": 8},
+      {"label": "11/2", "done": 2, "total": 8},
+      {"label": "11/3 am", "done": 3, "total": 10},
+      {"label": "11/3 pm", "done": 4, "total": 10}
+    ]
+  },
+  "stills": [
+    {"image": "media/s1.png", "ticket": "t-23", "caption": "Open the list."},
+    {"image": "media/s2.png", "ticket": "t-23", "caption": "Click a row. The preview opens."},
+    {"image": "", "ticket": "t-26", "caption": "Click Close. The preview closes."}
+  ],
+  "explainers": [
+    {"ticket": "t-23", "image": "media/x-list-video.png", "title": "How the preview works", "line": "A 40 second video of the list and the preview.", "url": "https://claude.ai/artifact/aaaa1111-0000-4000-8000-000000000001"},
+    {"ticket": "t-23", "image": "media/x-list-page.png", "title": "Try the sort order", "line": "A page you can click to see why rows sort this way.", "url": "https://claude.ai/code/artifact/aaaa1111-0000-4000-8000-000000000002"},
+    {"image": "media/x-run.png", "title": "How this run works", "line": "One page on how tickets move from spec to merged.", "url": "https://claude.ai/artifact/aaaa1111-0000-4000-8000-000000000003"}
+  ],
+  "log": [
+    {"time": "17:10", "text": "t-23 is done. The Close button now closes the preview."},
+    {"time": "17:55", "text": "builder-1 started t-24. It sorts the items into groups."},
+    {"time": "18:40", "text": "Codex reviewed t-26. It found two small problems. The builder fixes them now."}
+  ],
+  "limits": ["Each ticket gets 2 fix rounds. Small leftovers go on this list.", "Videos use fake data only."],
+  "parked": [{"item": "Dark theme for the export", "reason": "Dom asked to see the list first."}]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "lamp",
+  "initial": "off",
+  "stub": "A made-up lamp draft for the self-check.",
+  "coverage": [],
+  "states": {
+    "off": {
+      "description": "The lamp is off",
+      "type": "final"
+    }
+  }
+}

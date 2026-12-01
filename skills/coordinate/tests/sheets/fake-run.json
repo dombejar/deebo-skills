@@ -1,0 +1,80 @@
+{
+  "title": "Fake app UI run",
+  "run_date": "2026-11-03",
+  "as_of": "2026-11-03 18:40",
+  "written_by": "Claude",
+  "tower": "https://claude.ai/artifact/aaaa1111-0000-4000-8000-000000000009",
+  "sources": ["The Tower's record of the run", "The run's tickets", "The builder reports for t-23 and t-26", "The handoff"],
+  "proven": ["The Close button closes the preview. The click test passed on a desktop screen and on a phone."],
+  "traced": ["Export can reuse the list's sort order. Someone read the code for this. Nothing ran."],
+  "check": {"by": "Reviewer", "at": "18:55", "fixed": 1, "hash": "013a8c93de4db2df8906805a234501d851aa398ed315d704ef95533fbb75c2cf"},
+  "panels": [
+    {"title": "The run in one look", "meta": "counts from the Tower", "blocks": [
+      {"kind": "lead", "text": "4 of 10 tickets are done. One ticket is stuck until you rule."},
+      {"kind": "needs", "items": ["You must rule on t-19: how drafts open. Panel G shows the choice."]},
+      {"kind": "tally", "items": [
+        {"value": "4", "label": "done"},
+        {"value": "2", "label": "in build or review"},
+        {"value": "1", "label": "stuck", "bad": true},
+        {"value": "3", "label": "not started"}
+      ]}
+    ]},
+    {"title": "Three things to know", "meta": "most important first", "blocks": [
+      {"kind": "steps", "items": [
+        {"text": "Draft buttons do not work yet. They wait for your ruling.", "bad": true},
+        {"text": "The preview now closes the way people expect."},
+        {"text": "Search and export have not started. They wait until the list can sort."}
+      ]}
+    ]},
+    {"title": "What changed, and for whom", "meta": "this run so far", "blocks": [
+      {"kind": "text", "text": "3 of the 4 done tickets were done before this run. This run has 1 so far: t-23."},
+      {"kind": "table", "heads": ["Ticket", "Who sees it", "What changed"], "rows": [
+        ["t-23", "Everyone who opens a row", "The Close button closes the preview."],
+        ["t-26", "Nobody yet", "The count on each group went back for a fix after its review. It is not in the app yet."]
+      ]}
+    ]},
+    {"title": "How it unfolded", "meta": "8 milestones", "blocks": [
+      {"kind": "timeline", "data": {"milestones": [
+        {"label": "Plan agreed", "date": "11/1", "done": true},
+        {"label": "Tickets written", "date": "11/1", "done": true},
+        {"label": "2 tickets added", "date": "11/3 am", "done": true},
+        {"label": "t-23 merged", "date": "11/3 17:10", "done": true},
+        {"label": "t-24 started", "date": "11/3 17:55", "done": true},
+        {"label": "t-26 reviewed", "date": "11/3 18:40", "done": true},
+        {"label": "Full test", "date": "not yet"},
+        {"label": "Merge", "date": "not yet"}
+      ]}}
+    ]},
+    {"title": "What went wrong, and what caught it", "meta": "from the reports", "span": "s5", "blocks": [
+      {"kind": "steps", "items": [
+        {"text": "The count showed the wrong total on an empty group.", "bad": true},
+        {"text": "The second review of t-26 caught it. The builder now fixes it."}
+      ]}
+    ]},
+    {"title": "How a ticket moves", "meta": "how it works", "span": "s7", "blocks": [
+      {"kind": "state_diagram", "data": {"states": ["to build", "building", "review", "done"], "current": "building", "moves": [
+        {"from": "to build", "to": "building"},
+        {"from": "building", "to": "review"},
+        {"from": "review", "to": "done"},
+        {"from": "review", "to": "building", "label": "fix"}
+      ]}, "caption": "The black box shows where t-26 is now: back in building for its fix. A review that finds a problem sends the ticket back."}
+    ]},
+    {"title": "A ruling for you", "meta": "the difference", "blocks": [
+      {"kind": "needs", "items": ["t-19: choose how drafts open. My pick is a new window, because the list stays in view."]},
+      {"kind": "table", "heads": ["What differs", "Same window", "New window"], "rows": [
+        ["Where the draft opens", "Over the list", "Beside the list"],
+        ["The list while you write", "Hidden", "Still in view"]
+      ]}
+    ]},
+    {"title": "What is open", "meta": "in order", "blocks": [
+      {"kind": "steps", "items": [
+        {"text": "You rule on t-19."},
+        {"text": "t-24 finishes, and that frees t-25."},
+        {"text": "t-25 frees t-28."}
+      ]}
+    ]},
+    {"title": "What \"done\" does not cover", "meta": "from the run's limits", "blocks": [
+      {"kind": "list", "items": ["Each ticket gets 2 fix rounds. Small leftovers stay on the Tower's list.", "The dark theme for the export waits. You asked to see the list first."]}
+    ]}
+  ]
+}
