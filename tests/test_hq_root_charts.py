@@ -410,3 +410,45 @@ def test_draft_chart_registry_missing_file(tmp_path):
     assert "Traceback" not in said
     assert "no registry at" in said
     assert "registry.json is not in" not in said
+
+
+@pytest.mark.no_hq_env
+def test_friction_no_hq_still_prints_report(tmp_path):
+    """The weekly report must print even when no HQ checkout can be found."""
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    env = _clean_env()
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "Friction, by week and project" in r.stdout
+    assert "registry not read" in r.stdout
+    assert "no HQ checkout found" not in said
+
+
+def test_friction_hq_root_without_charts_still_prints_report(tmp_path):
+    """HQ_ROOT pointing at a tree with no charts/ must not abort the report."""
+    hq = tmp_path / "not-hq"
+    hq.mkdir()
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    env = _clean_env()
+    env["HQ_ROOT"] = str(hq)
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "Friction, by week and project" in r.stdout
+    assert "registry not read" in r.stdout
+    assert "no charts/ folder" not in said

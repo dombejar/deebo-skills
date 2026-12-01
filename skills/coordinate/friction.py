@@ -1006,11 +1006,20 @@ def main(argv=None):
                 raise ValueError("--charts %s is not a folder" % args.charts)
             registry = None
         else:
-            charts_root = default_charts_tree()
-            registry = default_registry_file()
+            try:
+                charts_root = default_charts_tree()
+                registry = default_registry_file()
+            except hq_paths.HQPathError:
+                # The weekly transcript report does not need HQ. A missing
+                # checkout or charts folder must not abort it.
+                charts_root = None
+                registry = None
         sys.stdout.reconfigure(errors="replace")
         sys.stdout.write(render(collect(roots, args.hooks)))
-        sys.stdout.write(chart_staleness_text(charts_root, registry=registry))
+        if charts_root is None:
+            sys.stdout.write("\nChart staleness\n  registry not read\n")
+        else:
+            sys.stdout.write(chart_staleness_text(charts_root, registry=registry))
     except (OSError, ValueError) as err:
         raise SystemExit("friction.py: %s" % err)
 
