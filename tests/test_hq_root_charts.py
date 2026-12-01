@@ -365,3 +365,48 @@ def test_registry_from_charts_home_not_named_charts(tmp_path):
     assert "Chart staleness" in r2.stdout
     assert "registry not read" not in r2.stdout
     assert "no HQ checkout found" not in said2
+
+
+def test_friction_missing_registry_still_prints_report(tmp_path):
+    """A missing registry.json must not abort the weekly report."""
+    hq = tmp_path / "hq"
+    (hq / "charts").mkdir(parents=True)
+    (hq / "accounts").mkdir()
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    env = _clean_env()
+    env["HQ_ROOT"] = str(hq)
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "Friction, by week and project" in r.stdout
+    assert "Chart staleness" in r.stdout
+    assert "registry not read" in r.stdout
+    assert "registry.json is not in" not in said
+
+
+def test_draft_chart_registry_missing_file(tmp_path):
+    """check.py registry uses the resolved path even when the file is missing."""
+    alt = tmp_path / "alt-hq"
+    charts = alt / "charts"
+    charts.mkdir(parents=True)
+    env = _clean_env()
+    env["CHARTS_HOME"] = str(charts)
+    r = subprocess.run(
+        [PYTHON, "-I", str(DRAFT_CHECK), "registry"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode != 0
+    assert "Traceback" not in said
+    assert "no registry at" in said
+    assert "registry.json is not in" not in said

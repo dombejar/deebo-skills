@@ -59,8 +59,12 @@ def default_target_root():
 
 
 def default_registry_file():
-    """charts/registry.json via the charts-folder resolver (CHARTS_HOME first)."""
-    return hq_paths.charts_file("registry.json")
+    """Path of charts/registry.json via the charts-folder resolver (CHARTS_HOME first).
+
+    The file is not required to exist: load_registry() reports
+    "no registry at …" when it is missing.
+    """
+    return hq_paths.charts_dir() / "registry.json"
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 SHA = re.compile(r"^[0-9a-fA-F]{7,40}$")
 SEG = re.compile(r"^[A-Za-z0-9_.-]+$")

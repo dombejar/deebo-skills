@@ -978,8 +978,12 @@ def default_charts_tree():
 
 
 def default_registry_file():
-    """charts/registry.json via the charts-folder resolver (CHARTS_HOME first)."""
-    return hq_paths.charts_file("registry.json")
+    """Path of charts/registry.json via the charts-folder resolver (CHARTS_HOME first).
+
+    The file is not required to exist: a missing registry must not abort
+    the weekly report. chart_lines() then prints "registry not read".
+    """
+    return hq_paths.charts_dir() / "registry.json"
 
 
 def main(argv=None):
