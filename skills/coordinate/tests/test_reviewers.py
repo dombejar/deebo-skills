@@ -90,7 +90,9 @@ class CodexBriefTests(unittest.TestCase):
         for where, text in briefs:
             self.assertIsNone(read_block(text), "%s blocks a read: %s" % (where, read_block(text)))
         review = next(text for where, text in briefs if where.endswith("review"))
-        self.assertIn("codex exec --sandbox read-only --ask-for-approval never", review)
+        self.assertIn("codex --ask-for-approval never exec --sandbox read-only", review)
+        self.assertNotIn("exec --ask-for-approval", review)
+        self.assertLess(review.index("--ask-for-approval never"), review.index(" exec --sandbox read-only"))
         self.assertNotIn("workspace-write", review)
         self.assertNotIn("danger-full-access", review)
         for tool in ("git diff", "git log", "git show", "cat", "rg"):
