@@ -25,25 +25,46 @@ import subprocess
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 SKILL_DIR = Path(__file__).resolve().parent
 
 
 def default_charts_root():
-    env = os.environ.get("CHARTS_HOME")
-    if env:
-        return Path(env)
-    root = os.environ.get("TARGET_ROOT") or os.environ.get("HQ_ROOT")
-    if root:
-        return Path(root) / "charts"
-    cwd = Path.cwd()
-    return cwd / "charts" if (cwd / "charts").is_dir() else cwd
+    return hq_paths.charts_dir()
 
 
 def default_target_root():
-    return Path(os.environ.get("TARGET_ROOT") or os.environ.get("HQ_ROOT") or Path.cwd())
+    """The HQ checkout used as the registry --root tree (workspaces, chart_in_tree).
+
+    Follows charts_dir() (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up)
+    and uses that folder's parent. The registry file itself is
+    default_registry_file(), which reads $CHARTS_HOME/registry.json even
+    when that folder is not named charts/.
+    """
+    return hq_paths.charts_dir().parent
 
 
-ROOT = default_charts_root()
+def default_registry_file():
+    """Path of charts/registry.json via the charts-folder resolver (CHARTS_HOME first).
+
+    The file is not required to exist: load_registry() reports
+    "no registry at …" when it is missing.
+    """
+    return hq_paths.charts_dir() / "registry.json"
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 SHA = re.compile(r"^[0-9a-fA-F]{7,40}$")
 SEG = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -677,14 +698,14 @@ def chart_in_tree(root, row):
     return None
 
 
-def cmd_registry(root):
+def cmd_registry(root, registry=None):
     """Check the registry and every workspace. Writes nothing.
 
     A registered chart whose file is not in this tree is named and not opened.
     It is not a failure. A chart whose file is here is parsed, including staleness.
     """
     root = Path(root)
-    rows, problems = load_registry(registry_file(root))
+    rows, problems = load_registry(Path(registry) if registry is not None else registry_file(root))
     lines = []
     loaded = rows is not None
     if rows is None:
@@ -936,7 +957,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     lint = sub.add_parser("lint", help="check the shape of a chart")
-    lint.add_argument("--root", default=str(default_charts_root()))
+    lint.add_argument("--root", default=None, help="charts folder; default: $CHARTS_HOME or $HQ_ROOT/charts")
     lint.add_argument("paths", nargs="*")
     render = sub.add_parser("render", help="write the Mermaid picture beside a chart")
     render.add_argument("path")
@@ -951,19 +972,30 @@ def main(argv=None):
     handoff.add_argument("--area", action="append", help="a file in the named area")
     handoff.add_argument("--repo", help="the project repo; default is the chart's repo")
     reg = sub.add_parser("registry", help="check the registry, the charts, and written nones")
-    reg.add_argument("--root", default=str(default_target_root()))
+    reg.add_argument("--root", default=None, help="HQ checkout; default: $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up")
     args = ap.parse_args(argv)
-    if args.cmd == "lint":
-        return cmd_lint(args.root, args.paths)
-    if args.cmd == "render":
-        return cmd_render(args.path)
-    if args.cmd == "report":
-        return cmd_report(args.path, args.repo)
-    if args.cmd == "handoff":
-        return cmd_handoff(args.path, args.area, args.repo)
-    if args.cmd == "registry":
-        return cmd_registry(args.root)
-    return cmd_touched(args.diff, args.root)
+    try:
+        if args.cmd == "lint":
+            if args.root:
+                root = Path(args.root)
+            elif args.paths:
+                root = Path.cwd()  # unused when paths are given
+            else:
+                root = default_charts_root()
+            return cmd_lint(root, args.paths)
+        if args.cmd == "render":
+            return cmd_render(args.path)
+        if args.cmd == "report":
+            return cmd_report(args.path, args.repo)
+        if args.cmd == "handoff":
+            return cmd_handoff(args.path, args.area, args.repo)
+        if args.cmd == "registry":
+            if args.root:
+                return cmd_registry(Path(args.root))
+            return cmd_registry(default_target_root(), registry=default_registry_file())
+        return cmd_touched(args.diff, args.root)
+    except hq_paths.HQPathError as err:
+        raise SystemExit("check.py: %s" % err)
 
 
 if __name__ == "__main__":

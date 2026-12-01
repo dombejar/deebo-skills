@@ -22,6 +22,21 @@ import sys
 import tempfile
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 _HERE = Path(__file__).resolve().parent
 for _folder in (_HERE.parent / "coordinate", _HERE):
     _folder = str(_folder)
@@ -74,11 +89,14 @@ def mask_boxes(raw):
 
 
 def _charts():
-    folder = str(_HERE.parents[1] / "charts")
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
-    import check as chartcheck
-    return chartcheck
+    path = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("chartcheck", path)
+    if spec is None or spec.loader is None:
+        raise ValueError("chart command is not readable at %s" % path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def load_chart(path):

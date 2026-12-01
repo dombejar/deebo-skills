@@ -7,7 +7,7 @@ description: "Draft a chart from a named area of code and show Dom the picture i
 
 Dom names an area of code. Read those files. An area with no files is not a chart. Ask which files he means.
 
-Write one `name.chart.json` beside them, in the format `$SKILL_DIR/FORMAT.md` describes (this skill folder). Chart files themselves live in the target tree (`$CHARTS_HOME`, or `$TARGET_ROOT/charts`, or `$HQ_ROOT/charts`). Every state and every move gets a words label. The coverage list is the files you read. Set `stub` to words and leave out `confirmed`. Where a person has to rule before a state or a move, set `gate` to true and name the `ruling`.
+Write one `name.chart.json` beside them, in the format `$SKILL_DIR/FORMAT.md` describes (this skill folder). Chart files themselves live in `$CHARTS_HOME` or `$HQ_ROOT/charts`. `$HQ_ROOT` must be an HQ checkout. The checker walks up from the current working directory if neither is set, and errors naming `HQ_ROOT` if it cannot find the tree. Every state and every move gets a words label. The coverage list is the files you read. Set `stub` to words and leave out `confirmed`. Where a person has to rule before a state or a move, set `gate` to true and name the `ruling`.
 
 Show the hand-off. Repeat `--area` for each file you read:
 

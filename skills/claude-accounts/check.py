@@ -1,6 +1,6 @@
 """Check account profiles: the secret, id and email lint, the shape lint, and each profile's live check.
 
-Profiles live in the target tree (default `$HQ_ROOT/accounts` or `$TARGET_ROOT/accounts`, else cwd).
+Profiles live in an HQ checkout (default `$HQ_ROOT/accounts`, or a cwd walk-up to an HQ checkout).
 This plugin does not ship those profiles.
 
 Run:
@@ -20,19 +20,26 @@ import shutil
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 SKILL_DIR = Path(__file__).resolve().parent
 
 
 def default_root():
-    env = os.environ.get("HQ_ROOT") or os.environ.get("TARGET_ROOT")
-    if env:
-        cand = Path(env) / "accounts"
-        return cand if cand.is_dir() else Path(env)
-    cwd = Path.cwd()
-    return cwd / "accounts" if (cwd / "accounts").is_dir() else cwd
-
-
-ROOT = default_root()
+    return hq_paths.hq_subdir("accounts")
 
 
 def _load_machines_check():
@@ -91,13 +98,35 @@ def clean_env(extra, environ=None):
     return env
 
 
-def make_runner(extra, base=None, which=shutil.which, environ=None):
-    """A runner for machines' run_live: cleaned env, started in HQ (so a run: line can name accounts/check.py
+def runner_cwd(root=None):
+    """Directory live checks start in.
+
+    When a profiles root is given (typically --root), use that folder — or its
+    parent if it is named accounts/, so a run: line can name accounts/check.py.
+    Fall back to hq_root() only when no root was given and an HQ checkout
+    can be found. A missing HQ must not abort a live run that already has --root.
+    """
+    if root is not None:
+        root = Path(root)
+        return root.parent if root.name == "accounts" else root
+    try:
+        return hq_paths.hq_root()
+    except hq_paths.HQPathError:
+        return None
+
+
+def make_runner(extra, base=None, which=shutil.which, environ=None, cwd=None):
+    """A runner for machines' run_live: cleaned env, started in the profiles
+    root or HQ when one can be found (so a run: line can name accounts/check.py
     from any folder), and the program found on PATH the way a shell would (so claude-me finds claude-me.cmd)."""
     def run(argv, **kw):
         found = which(argv[0])
+        run_cwd = cwd if cwd is not None else runner_cwd()
+        extra_kw = dict(kw)
+        if run_cwd is not None:
+            extra_kw["cwd"] = str(run_cwd)
         return (base or machines_check.RUNNER)([found or argv[0]] + list(argv[1:]),
-                                               env=clean_env(extra, environ), cwd=str(Path(ROOT).parent if Path(ROOT).name == "accounts" else Path(ROOT)), **kw)
+                                               env=clean_env(extra, environ), **extra_kw)
     return run
 
 
@@ -123,7 +152,7 @@ def cmd_signin(environ=None):
     return 0 if lines[0] == "signedIn: true" else 1
 
 
-def run_profile(text, base=None, which=shutil.which):
+def run_profile(text, base=None, which=shutil.which, cwd=None):
     """Run every live-check block in a profile. Returns (status, detail): pass only if every block
     passes; otherwise the first non-pass status, with each failing block named in the detail."""
     blocks = parse_live_checks(text)
@@ -131,7 +160,7 @@ def run_profile(text, base=None, which=shutil.which):
         return "fail", "no live-check block"
     worst, details = "pass", []
     for b in blocks:
-        status, detail = machines_check.run_live(b, runner=make_runner(b["env"], base=base, which=which))
+        status, detail = machines_check.run_live(b, runner=make_runner(b["env"], base=base, which=which, cwd=cwd))
         if status != "pass" and worst == "pass":
             worst = status
         if detail:
@@ -170,7 +199,7 @@ def profile_problems(name, text):
 
 
 def cmd_lint(root, extra):
-    root = Path(root)
+    root = Path(root) if root else default_root()
     probs = []
     profiles = machines_check.list_profiles(root)
     texts = {p: machines_check.read_text(p)[0] for p in profiles}
@@ -194,6 +223,7 @@ def cmd_lint(root, extra):
 
 
 def cmd_live(root, names, do_record, today):
+    root = Path(root) if root else default_root()
     paths, unknown = machines_check.pick_profiles(root, names)
     if unknown:
         print("no profile for: %s" % ", ".join(unknown))
@@ -202,7 +232,7 @@ def cmd_live(root, names, do_record, today):
     # One at a time: each check takes a few seconds, and no two runs share a config folder.
     for p in paths:
         text, crlf = machines_check.read_text(p)
-        status, detail = run_profile(text)
+        status, detail = run_profile(text, cwd=runner_cwd(root))
         ok = ok and status == "pass"
         print("%s: %s%s" % (p.stem, status, " (%s)" % detail if detail else ""))
         if do_record:
@@ -214,10 +244,13 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["signin"]:  # kept out of machines' shared parser: only accounts has sign-ins
         return cmd_signin()
-    a = machines_check.build_parser(__doc__.splitlines()[0], ROOT).parse_args(argv)
-    if a.cmd == "lint":
-        return cmd_lint(a.root, a.paths)
-    return cmd_live(a.root, a.names, a.record, a.today)
+    a = machines_check.build_parser(__doc__.splitlines()[0]).parse_args(argv)
+    try:
+        if a.cmd == "lint":
+            return cmd_lint(a.root, a.paths)
+        return cmd_live(a.root, a.names, a.record, a.today)
+    except hq_paths.HQPathError as err:
+        raise SystemExit("check.py: %s" % err)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,21 @@ import re
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 sys.path.insert(0, str(Path(__file__).parent))  # so `python -I page.py` finds kit and prose
 from kit import esc, render, rel_url, KitError, WHATIF_JS, ZOOM_HTML, _stage
 import prose  # beside this file, so a remote copy of the scripts has the same check
@@ -27,17 +42,18 @@ GATES = {  # id -> (label, label anchor)
 
 
 def house_chart(chart_id):
-    """charts/<id>.chart.json in this repo, or a copy beside this file (a builder on another machine)."""
-    here = Path(__file__).resolve()
+    """charts/<id>.chart.json from $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up to an HQ checkout.
+
+    A copy beside this file is a last resort for a builder on another machine.
+    """
     name = chart_id + ".chart.json"
-    beside = here.with_name(name)
-    if beside.is_file():
-        return beside
-    for folder in here.parents:
-        path = folder / "charts" / name
-        if path.is_file():
-            return path
-    raise ValueError("house chart %s is not in this tree" % chart_id)
+    try:
+        return hq_paths.charts_file(name)
+    except hq_paths.HQPathError as err:
+        beside = Path(__file__).resolve().with_name(name)
+        if beside.is_file():
+            return beside
+        raise ValueError(str(err)) from None
 
 
 def load_states(chart_id):
@@ -54,7 +70,23 @@ def load_states(chart_id):
 
 
 # The ticket columns. The only list is house chart `ticket`.
-STATES = load_states("ticket")
+# Loaded on first use so --help and commands that do not need the chart can run
+# without HQ_ROOT. Importing this module does not walk from this file's path.
+_STATES = None
+
+
+def ticket_states():
+    """State ids of house chart `ticket`, resolved via HQ_ROOT / CHARTS_HOME / cwd."""
+    global _STATES
+    if _STATES is None:
+        _STATES = load_states("ticket")
+    return _STATES
+
+
+def reset_ticket_states():
+    """Test helper: drop the cached chart so the next call resolves again."""
+    global _STATES
+    _STATES = None
 
 
 def column_title(state_id):
@@ -74,7 +106,7 @@ def board_columns(tickets):
     """One column per state in the ticket chart. The stuck column shows only when a ticket is stuck."""
     stuck_here = any(t.get("state") == "stuck" for t in tickets)
     cols = []
-    for sid in STATES:
+    for sid in ticket_states():
         if sid == "stuck" and not stuck_here:
             continue
         cols.append((sid, column_title(sid)))
@@ -148,8 +180,8 @@ def validate(state):
             if not isinstance(p, dict) or not isinstance(p.get(k, 0), int):
                 raise ValueError("progress done and total must be whole numbers")
     for t in state.get("tickets") or []:
-        if t.get("state") not in STATES:
-            raise ValueError("ticket %r has unknown state %r (use %s)" % (t.get("id"), t.get("state"), ", ".join(STATES)))
+        if t.get("state") not in ticket_states():
+            raise ValueError("ticket %r has unknown state %r (use %s)" % (t.get("id"), t.get("state"), ", ".join(ticket_states())))
         if t.get("mark", "small") not in MARKS:
             raise ValueError("ticket %r has mark %r (use %s, or leave it out)" % (t.get("id"), t.get("mark"), ", ".join(MARKS)))
         for k in ("size", "handovers"):

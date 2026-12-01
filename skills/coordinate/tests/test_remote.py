@@ -27,12 +27,32 @@ echo end
 
 @unittest.skipUnless(BASH and Path(BASH).exists(), "needs bash")
 class RemoteBuilder(unittest.TestCase):
+    def _restore_hq(self):
+        if self._old_hq is None:
+            os.environ.pop("HQ_ROOT", None)
+        else:
+            os.environ["HQ_ROOT"] = self._old_hq
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="t40 remote"))  # a space in the path, on purpose
         self.addCleanup(shutil.rmtree, self.root, True)
+        hq = self.root / "hq"
+        (hq / "machines").mkdir(parents=True)
+        (hq / "charts").mkdir()
+        fixture = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "charts" / "ticket.chart.json"
+        (hq / "charts" / "ticket.chart.json").write_text(fixture.read_text(encoding="utf-8"), encoding="utf-8")
+        (hq / "machines" / "studio.md").write_text(
+            "# studio\n\n## How to reach it\n\n| SSH alias | `studio` |\n",
+            encoding="utf-8",
+        )
+        self._old_hq = os.environ.get("HQ_ROOT")
+        os.environ["HQ_ROOT"] = str(hq)
+        self.addCleanup(self._restore_hq)
         for d in ("bin", "home", "wt", "run-x"):
             (self.root / d).mkdir()
-        (self.root / "bin" / "claude-fake").write_bytes(FAKE.encode())
+        fake = self.root / "bin" / "claude-fake"
+        fake.write_bytes(FAKE.encode())
+        fake.chmod(0o755)
         self.run_dir = self.root / "run-x"
         rules = (HERE.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
         (self.run_dir / "BUILD-RULES.md").write_text(rules.replace("`<full path>`", "`%s`" % self.run_dir), encoding="utf-8")
@@ -115,7 +135,7 @@ class RemoteBuilder(unittest.TestCase):
         self.assertEqual(self.on_machine("coordinator.txt"), "hq-fake-1\n")
         self.assertEqual(self.on_machine("scripts/run.py"), (HERE.parent / "run.py").read_text(encoding="utf-8"))
         # the copied scripts run there on their own (the 11-17 trial found page.py needs style.css beside it)
-        r = subprocess.run([BASH, "-c", 'python -I "$0/scripts/run.py" pick --rules "$0/BUILD-RULES.md" --model opus --effort high', self.mirror],
+        r = subprocess.run([BASH, "-c", '%s -I "$0/scripts/run.py" pick --rules "$0/BUILD-RULES.md" --model opus --effort high' % sys.executable, self.mirror],
                            capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "pick ok", r.stderr)
 
