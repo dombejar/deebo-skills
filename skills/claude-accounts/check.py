@@ -98,13 +98,35 @@ def clean_env(extra, environ=None):
     return env
 
 
-def make_runner(extra, base=None, which=shutil.which, environ=None):
-    """A runner for machines' run_live: cleaned env, started in HQ (so a run: line can name accounts/check.py
+def runner_cwd(root=None):
+    """Directory live checks start in.
+
+    When a profiles root is given (typically --root), use that folder — or its
+    parent if it is named accounts/, so a run: line can name accounts/check.py.
+    Fall back to hq_root() only when no root was given and an HQ checkout
+    can be found. A missing HQ must not abort a live run that already has --root.
+    """
+    if root is not None:
+        root = Path(root)
+        return root.parent if root.name == "accounts" else root
+    try:
+        return hq_paths.hq_root()
+    except hq_paths.HQPathError:
+        return None
+
+
+def make_runner(extra, base=None, which=shutil.which, environ=None, cwd=None):
+    """A runner for machines' run_live: cleaned env, started in the profiles
+    root or HQ when one can be found (so a run: line can name accounts/check.py
     from any folder), and the program found on PATH the way a shell would (so claude-me finds claude-me.cmd)."""
     def run(argv, **kw):
         found = which(argv[0])
+        run_cwd = cwd if cwd is not None else runner_cwd()
+        extra_kw = dict(kw)
+        if run_cwd is not None:
+            extra_kw["cwd"] = str(run_cwd)
         return (base or machines_check.RUNNER)([found or argv[0]] + list(argv[1:]),
-                                               env=clean_env(extra, environ), cwd=str(hq_paths.hq_root()), **kw)
+                                               env=clean_env(extra, environ), **extra_kw)
     return run
 
 
@@ -130,7 +152,7 @@ def cmd_signin(environ=None):
     return 0 if lines[0] == "signedIn: true" else 1
 
 
-def run_profile(text, base=None, which=shutil.which):
+def run_profile(text, base=None, which=shutil.which, cwd=None):
     """Run every live-check block in a profile. Returns (status, detail): pass only if every block
     passes; otherwise the first non-pass status, with each failing block named in the detail."""
     blocks = parse_live_checks(text)
@@ -138,7 +160,7 @@ def run_profile(text, base=None, which=shutil.which):
         return "fail", "no live-check block"
     worst, details = "pass", []
     for b in blocks:
-        status, detail = machines_check.run_live(b, runner=make_runner(b["env"], base=base, which=which))
+        status, detail = machines_check.run_live(b, runner=make_runner(b["env"], base=base, which=which, cwd=cwd))
         if status != "pass" and worst == "pass":
             worst = status
         if detail:
@@ -210,7 +232,7 @@ def cmd_live(root, names, do_record, today):
     # One at a time: each check takes a few seconds, and no two runs share a config folder.
     for p in paths:
         text, crlf = machines_check.read_text(p)
-        status, detail = run_profile(text)
+        status, detail = run_profile(text, cwd=runner_cwd(root))
         ok = ok and status == "pass"
         print("%s: %s%s" % (p.stem, status, " (%s)" % detail if detail else ""))
         if do_record:

@@ -452,3 +452,26 @@ def test_friction_hq_root_without_charts_still_prints_report(tmp_path):
     assert "Friction, by week and project" in r.stdout
     assert "registry not read" in r.stdout
     assert "no charts/ folder" not in said
+
+
+@pytest.mark.no_hq_env
+def test_accounts_live_with_root_does_not_need_hq(tmp_path):
+    """check.py live --root must run without an HQ checkout."""
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "demo.md").write_text(
+        "# demo\n\n```live-check\nrun: echo hello\nexpect: hello\n```\n",
+        encoding="utf-8",
+    )
+    env = _clean_env()
+    r = subprocess.run(
+        [PYTHON, "-I", str(ACCOUNTS_CHECK), "live", "--root", str(profiles)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "demo: pass" in r.stdout
+    assert "no HQ checkout found" not in said
