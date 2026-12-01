@@ -64,6 +64,8 @@ Scripts that locate those files resolve in this order:
 
 They never walk up from the skill script's own path (which, in a plugin install, is the plugin cache, not HQ).
 
+After that HQ lookup, `charts/check.py` and `machines/check.py` may also fall back to the copies vendored in this plugin, so a skill can still load the checker when the checkout has the data files but not those scripts. `page.house_chart()` falls back to a `ticket.chart.json` beside `page.py`, as a last resort for a builder on another machine. `chartline.py`, `friction.py`, and walkthrough `driver.py` fall back to the vendored `draft-chart/check.py`. `friction.py` does not error when no HQ checkout is found: the weekly report still prints, and the charts section ends with `registry not read`.
+
 - `$HQ_ROOT` — an HQ checkout
 - `$CHARTS_HOME` — folder of `*.chart.json` and TLA models, when it is not `$HQ_ROOT/charts`
 - `$ELEVENLABS_API_KEY` — optional, for walkthrough voice; never committed

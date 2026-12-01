@@ -17,6 +17,7 @@ FRICTION = SKILLS / "coordinate" / "friction.py"
 DRAFT_CHECK = SKILLS / "draft-chart" / "check.py"
 VERIFY = SKILLS / "verify-model" / "verify.py"
 ACCOUNTS_CHECK = SKILLS / "claude-accounts" / "check.py"
+DRIVER = SKILLS / "walkthrough" / "driver.py"
 MACHINES_CHECK = SKILLS / "claude-accounts" / "machines" / "check.py"
 FIXTURE_CHART = REPO / "tests" / "fixtures" / "charts" / "ticket.chart.json"
 PYTHON = sys.executable
@@ -474,4 +475,52 @@ def test_accounts_live_with_root_does_not_need_hq(tmp_path):
     said = r.stderr + r.stdout
     assert r.returncode == 0, said
     assert "demo: pass" in r.stdout
+    assert "no HQ checkout found" not in said
+
+
+@pytest.mark.no_hq_env
+def test_documented_fallbacks_without_hq(tmp_path, monkeypatch):
+    """Documented last-resort fallbacks hold when no HQ checkout is found."""
+    monkeypatch.chdir(tmp_path)
+    vendored = (SKILLS / "draft-chart" / "check.py").resolve()
+
+    page = _load("page_fallback_missing", PAGE)
+    page.reset_ticket_states()
+    with pytest.raises(ValueError, match="HQ_ROOT"):
+        page.house_chart("ticket")
+
+    beside = PAGE.with_name("ticket.chart.json")
+    assert not beside.exists()
+    beside.write_text(ticket_chart_text(), encoding="utf-8")
+    try:
+        page = _load("page_fallback_beside", PAGE)
+        page.reset_ticket_states()
+        assert page.house_chart("ticket") == beside.resolve()
+    finally:
+        beside.unlink(missing_ok=True)
+
+    chartline = _load("chartline_vendored_fallback", SKILLS / "coordinate" / "chartline.py")
+    chartline._MOD = None
+    assert Path(chartline.charts_mod().__file__).resolve() == vendored
+
+    friction = _load("friction_vendored_fallback", SKILLS / "coordinate" / "friction.py")
+    friction._CHARTS = None
+    assert Path(friction.charts().__file__).resolve() == vendored
+
+    driver = _load("driver_vendored_fallback", DRIVER)
+    assert Path(driver._charts().__file__).resolve() == vendored
+
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "Friction, by week and project" in r.stdout
+    assert "registry not read" in r.stdout
     assert "no HQ checkout found" not in said
