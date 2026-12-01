@@ -16,13 +16,15 @@ Real misses from production coordinate and review work. Each item is what happen
 
 **Check.** Read the receipt comment on the current head. If the only Codex (or other reviewer) output is a usage-limit or capacity message, the review is not done.
 
-## 2. Reviewer brief said "do not run commands" — #72
+## 2. Reviewer brief said "do not run commands" — #72, fixed
 
-**What happened.** Issue #72, filed 11:14 AM CT, 2026-11-18, still open. `BUILD-RULES-template.md` tells the builder to brief Codex with "Report bugs only. Do not run commands." Codex reads that as "do not open files," has no other way to read the diff, and returns no verdict. On one 2026-11-18 run, about 11 of 15 Codex calls failed this way. The builder then ran a Claude stand-in, so the ticket got one Claude reviewer twice. Pasting the diff into the brief did work and found real bugs. The template on `main` still has that brief line.
+**What happened.** Issue #72, filed 11:14 AM CT, 2026-11-18. `BUILD-RULES-template.md` told the builder to brief Codex with "Report bugs only. Do not run commands." Codex read that as "do not open files," had no other way to read the diff, and returned no verdict. On one 2026-11-18 run, about 11 of 15 Codex calls failed this way. The builder then ran a Claude stand-in, so the ticket got one Claude reviewer twice. Pasting the diff into the brief did work and found real bugs.
 
-**Rule.** A reviewer must be able to read the diff. Do not brief "do not run commands" unless the diff is in the brief (or a path the reviewer can read). Codex is no longer the merge reviewer (see the catalog merge rule). Ask Dom before closing #72 as wontfix.
+**Fixed.** 2026-12-01, by [HQ #147](https://github.com/dombejar/hq/pull/147) and [deebo-skills #2](https://github.com/dombejar/deebo-skills/pull/2). Codex stays the later reviewer, after the fresh Claude reviewer. The call is `timeout 900 codex --ask-for-approval never exec --sandbox read-only -C <worktree> -`. The brief lets Codex read files in the worktree and run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command on the `Tests:` line under `## This run` in the run folder's `BUILD-RULES.md`. It must not edit, commit, or push. It ends with `Findings: <list or none>; Unresolved: <n>`. No `Findings:` line is no verdict, and the Claude stand-in still runs.
 
-**Check.** The receipt quotes findings from a read of the saved diff or of `git diff <base>...HEAD` on the named worktree. "Could not read files" or "no verdict" fails the check.
+**Rule.** A reviewer brief must let the reviewer read the diff. Do not brief a ban on running or executing commands. Codex is still the later reviewer.
+
+**Check.** The Codex command in `skills/coordinate/BUILD-RULES-template.md` puts `--ask-for-approval never` before `exec` and uses `--sandbox read-only`. The brief requires the `Findings:` line. "Could not read files" or "no verdict" fails the check.
 
 ## 3. Grok short path plus timeout — #81
 
