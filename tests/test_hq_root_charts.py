@@ -524,3 +524,24 @@ def test_documented_fallbacks_without_hq(tmp_path, monkeypatch):
     assert "Friction, by week and project" in r.stdout
     assert "registry not read" in r.stdout
     assert "no HQ checkout found" not in said
+
+
+@pytest.mark.no_hq_env
+def test_verify_read_does_not_need_hq(tmp_path):
+    """verify.py read only reads a transcript; a missing HQ must not abort it."""
+    transcript = tmp_path / "t.txt"
+    transcript.write_text("exit: 0\n---\nTLC finished.\n", encoding="utf-8")
+    env = _clean_env()
+    r = subprocess.run(
+        [PYTHON, "-I", str(VERIFY), "read", str(transcript)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert "no HQ checkout found" not in said
+    assert "Traceback" not in said
+    assert "No transcript" not in said
+    # It must actually classify the file, not exit before read_transcript().
+    assert "transcript" in said.lower() or "Not a pass" in said
