@@ -48,7 +48,13 @@ def default_charts_root():
 
 
 def default_target_root():
-    return hq_paths.hq_root()
+    """The HQ checkout whose charts/registry.json is read.
+
+    The registry lives in the charts folder, so this follows charts_dir()
+    (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up) and uses that folder's
+    parent, the same way friction.py resolves the registry.
+    """
+    return hq_paths.charts_dir().parent
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 SHA = re.compile(r"^[0-9a-fA-F]{7,40}$")
 SEG = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -956,7 +962,7 @@ def main(argv=None):
     handoff.add_argument("--area", action="append", help="a file in the named area")
     handoff.add_argument("--repo", help="the project repo; default is the chart's repo")
     reg = sub.add_parser("registry", help="check the registry, the charts, and written nones")
-    reg.add_argument("--root", default=None, help="HQ checkout; default: $HQ_ROOT or a cwd walk-up")
+    reg.add_argument("--root", default=None, help="HQ checkout; default: $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "lint":

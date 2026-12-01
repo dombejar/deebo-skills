@@ -310,3 +310,24 @@ def test_hq_path_error_is_one_line(tmp_path, script, args, label):
     lines = [ln for ln in said.splitlines() if ln.strip()]
     assert len(lines) == 1, said
     assert lines[0].startswith(label)
+
+
+def test_draft_chart_registry_from_charts_home(tmp_path):
+    """check.py registry follows charts_dir(), so CHARTS_HOME is enough."""
+    alt = tmp_path / "alt-hq"
+    charts = alt / "charts"
+    charts.mkdir(parents=True)
+    (charts / "registry.json").write_text('{"charts": []}\n', encoding="utf-8")
+    env = _clean_env()
+    env["CHARTS_HOME"] = str(charts)
+    r = subprocess.run(
+        [PYTHON, "-I", str(DRAFT_CHECK), "registry"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr + r.stdout
+    said = r.stderr + r.stdout
+    assert "no HQ checkout found" not in said
+    assert "registry" in said.lower()
