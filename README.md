@@ -57,7 +57,7 @@ Several skills need a live **HQ checkout** (rulings, profiles, charts, run state
 
 Scripts that locate those files resolve in this order:
 
-1. `$CHARTS_HOME` — the charts folder itself (chart files and `charts/check.py` only)
+1. `$CHARTS_HOME` — the charts folder itself (chart files, `registry.json`, and `charts/check.py`; the folder need not be named `charts`)
 2. `$HQ_ROOT/charts` (and `$HQ_ROOT/accounts`, `$HQ_ROOT/machines`, `$HQ_ROOT/decisions.md` for those files). `$TARGET_ROOT` is accepted as an alias of `$HQ_ROOT`.
 3. A walk up from the current working directory to a folder that looks like an HQ checkout
 4. A clear error that names `HQ_ROOT`

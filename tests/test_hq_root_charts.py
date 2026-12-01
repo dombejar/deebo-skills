@@ -331,3 +331,37 @@ def test_draft_chart_registry_from_charts_home(tmp_path):
     said = r.stderr + r.stdout
     assert "no HQ checkout found" not in said
     assert "registry" in said.lower()
+
+
+def test_registry_from_charts_home_not_named_charts(tmp_path):
+    """CHARTS_HOME may be any folder; the registry is read from that folder, not a sibling named charts/."""
+    home = tmp_path / "mycharts"
+    home.mkdir()
+    (home / "registry.json").write_text('{"charts": []}\n', encoding="utf-8")
+    env = _clean_env()
+    env["CHARTS_HOME"] = str(home)
+    r = subprocess.run(
+        [PYTHON, "-I", str(DRAFT_CHECK), "registry"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said = r.stderr + r.stdout
+    assert r.returncode == 0, said
+    assert "no registry at" not in said
+    assert "no HQ checkout found" not in said
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    r2 = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    said2 = r2.stderr + r2.stdout
+    assert r2.returncode == 0, said2
+    assert "Chart staleness" in r2.stdout
+    assert "registry not read" not in r2.stdout
+    assert "no HQ checkout found" not in said2

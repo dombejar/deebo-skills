@@ -910,9 +910,9 @@ def one_chart(mod, root, row):
         return ("not checked", None, data.get("id"))
 
 
-def chart_lines(root):
+def chart_lines(root, registry=None):
     mod = charts()
-    rows, problems = mod.load_registry(mod.registry_file(root))
+    rows, problems = mod.load_registry(Path(registry) if registry is not None else mod.registry_file(root))
     if rows is None:
         return ["Chart staleness", "  registry not read"]
     items, unchecked, outside, skipped = [], [], [], 0
@@ -957,9 +957,9 @@ def chart_lines(root):
     return lines
 
 
-def chart_staleness_text(root):
+def chart_staleness_text(root, registry=None):
     try:
-        lines = chart_lines(root)
+        lines = chart_lines(root, registry=registry)
     except OSError:
         lines = ["Chart staleness", "  registry not read"]
     return "\n" + "\n".join(lines) + "\n"
@@ -967,14 +967,19 @@ def chart_staleness_text(root):
 
 
 def default_charts_tree():
-    """The HQ tree whose charts/registry.json is read.
+    """The HQ tree passed to chart_in_tree when --charts is omitted.
 
-    The registry lives in the charts folder, so this follows charts_dir()
-    (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up) and uses that folder's
-    parent. CHARTS_HOME is the charts folder itself; registry_file() and
-    chart_in_tree() expect the HQ checkout above it.
+    Follows charts_dir() (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up)
+    and uses that folder's parent. The registry file itself is
+    default_registry_file(), which reads $CHARTS_HOME/registry.json even
+    when that folder is not named charts/.
     """
     return hq_paths.charts_dir().parent
+
+
+def default_registry_file():
+    """charts/registry.json via the charts-folder resolver (CHARTS_HOME first)."""
+    return hq_paths.charts_file("registry.json")
 
 
 def main(argv=None):
@@ -991,12 +996,17 @@ def main(argv=None):
         for path in args.hooks:
             if not Path(path).exists():
                 raise ValueError("--hooks %s is not a file or folder" % path)
-        charts_root = Path(args.charts) if args.charts else default_charts_tree()
-        if args.charts and not charts_root.is_dir():
-            raise ValueError("--charts %s is not a folder" % args.charts)
+        if args.charts:
+            charts_root = Path(args.charts)
+            if not charts_root.is_dir():
+                raise ValueError("--charts %s is not a folder" % args.charts)
+            registry = None
+        else:
+            charts_root = default_charts_tree()
+            registry = default_registry_file()
         sys.stdout.reconfigure(errors="replace")
         sys.stdout.write(render(collect(roots, args.hooks)))
-        sys.stdout.write(chart_staleness_text(charts_root))
+        sys.stdout.write(chart_staleness_text(charts_root, registry=registry))
     except (OSError, ValueError) as err:
         raise SystemExit("friction.py: %s" % err)
 

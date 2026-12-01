@@ -48,13 +48,19 @@ def default_charts_root():
 
 
 def default_target_root():
-    """The HQ checkout whose charts/registry.json is read.
+    """The HQ checkout used as the registry --root tree (workspaces, chart_in_tree).
 
-    The registry lives in the charts folder, so this follows charts_dir()
-    (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up) and uses that folder's
-    parent, the same way friction.py resolves the registry.
+    Follows charts_dir() (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up)
+    and uses that folder's parent. The registry file itself is
+    default_registry_file(), which reads $CHARTS_HOME/registry.json even
+    when that folder is not named charts/.
     """
     return hq_paths.charts_dir().parent
+
+
+def default_registry_file():
+    """charts/registry.json via the charts-folder resolver (CHARTS_HOME first)."""
+    return hq_paths.charts_file("registry.json")
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 SHA = re.compile(r"^[0-9a-fA-F]{7,40}$")
 SEG = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -688,14 +694,14 @@ def chart_in_tree(root, row):
     return None
 
 
-def cmd_registry(root):
+def cmd_registry(root, registry=None):
     """Check the registry and every workspace. Writes nothing.
 
     A registered chart whose file is not in this tree is named and not opened.
     It is not a failure. A chart whose file is here is parsed, including staleness.
     """
     root = Path(root)
-    rows, problems = load_registry(registry_file(root))
+    rows, problems = load_registry(Path(registry) if registry is not None else registry_file(root))
     lines = []
     loaded = rows is not None
     if rows is None:
@@ -980,8 +986,9 @@ def main(argv=None):
         if args.cmd == "handoff":
             return cmd_handoff(args.path, args.area, args.repo)
         if args.cmd == "registry":
-            root = Path(args.root) if args.root else default_target_root()
-            return cmd_registry(root)
+            if args.root:
+                return cmd_registry(Path(args.root))
+            return cmd_registry(default_target_root(), registry=default_registry_file())
         return cmd_touched(args.diff, args.root)
     except hq_paths.HQPathError as err:
         raise SystemExit("check.py: %s" % err)
