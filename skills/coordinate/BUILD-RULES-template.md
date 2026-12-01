@@ -74,9 +74,9 @@ Both review `git -C <your worktree> diff <integration branch>...HEAD`. Every rev
 2. Read each file's part once. Never print or read the whole diff in one go.
 3. End with a `Cross-file:` line. It names each effect a change in one file has on another file (a caller, a shared rule, a doc that now says the wrong thing), or says "none found".
 
-Codex runs after the Claude reviewer, with a hard timeout. The command is `timeout 900 codex --ask-for-approval never exec --sandbox read-only -C <your worktree> - < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). `--ask-for-approval never` goes before `exec`. `--sandbox read-only` is the Codex CLI mode for this review. It lets the run read files and run commands that do not change files, and it does not stop to ask. Pass no `--search`. Pass no sandbox that can edit.
+Codex runs after the Claude reviewer, with a hard timeout. The command is `timeout 900 codex --ask-for-approval never exec --sandbox read-only -C <your worktree> - < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). `--ask-for-approval never` goes before `exec`. That flag is what keeps the run from stopping to ask. `--sandbox read-only` lets the run read files and run commands that do not change files. Pass no `--search`. Pass no sandbox that can edit.
 
-The Codex brief says this. Report bugs only. You may read files in the worktree. You may run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command this file names. A whole-tree suite still waits for the test slot in your brief. You must not edit a file, commit, or push. Do not search the web. If a command is refused because it would write, say so in the verdict. Do not ask for a sandbox that can edit.
+The Codex brief says this. Report bugs only. You may read files in the worktree. You may run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command on the `Tests:` line under `## This run` in the run folder's `BUILD-RULES.md`. A whole-tree suite still waits for the test slot named on that line. You must not edit a file, commit, or push. Do not search the web. If a command is refused because it would write, say so in the verdict. Do not ask for a sandbox that can edit.
 
 End with this verdict line, after the `Cross-file:` line:
 

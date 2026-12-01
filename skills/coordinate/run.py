@@ -944,6 +944,15 @@ def _clause_verdict(rest):
         return "skip"
     if re.search(r"(?i)\bno verdict\b|\bgave none\b", text):
         return "no verdict"
+    # An unresolved count is not a verdict. It must not turn "no verdict" into a pass.
+    if re.fullmatch(r"(?i)unresolved\s*:?\s*\d+", text):
+        return "aside"
+    labeled = re.fullmatch(r"(?i)findings\s*:\s*(.*)", text)
+    if labeled:
+        value = labeled.group(1).strip().rstrip(".")
+        if not value or _bare_clean(value):
+            return "clean"
+        return "found"
     if _explicit_finding(text):
         return "found"
     if _is_clean(text):

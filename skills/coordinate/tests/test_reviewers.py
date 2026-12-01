@@ -1,11 +1,18 @@
 """Reviewer briefs may read the diff. Codex ends with a verdict line."""
+import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES = ROOT / "BUILD-RULES-template.md"
+RUN = ROOT / "run.py"
 
 # A reviewer brief that says any of these tells the reviewer not to read the diff.
+# "do not execute" already covers "do not execute commands". A bare "no commands"
+# is only a ban when it is its own sentence, so a note that names commands does not fail.
 READ_BLOCK = (
     "do not run commands",
     "don't run commands",
@@ -18,9 +25,6 @@ READ_BLOCK = (
     "can't run commands",
     "do not execute",
     "don't execute",
-    "do not execute commands",
-    "don't execute commands",
-    "no commands",
     "run no commands",
     "execute no commands",
     "do not open files",
@@ -39,6 +43,8 @@ def read_block(text):
     for phrase in READ_BLOCK:
         if phrase in low:
             return phrase
+    if re.search(r"(?:^|[.!?]\s+)no commands?[.!]?(?:\s|$)", low):
+        return "no commands"
     return None
 
 
@@ -90,16 +96,57 @@ class CodexBriefTests(unittest.TestCase):
         for where, text in briefs:
             self.assertIsNone(read_block(text), "%s blocks a read: %s" % (where, read_block(text)))
         review = next(text for where, text in briefs if where.endswith("review"))
-        self.assertIn("codex --ask-for-approval never exec --sandbox read-only", review)
+        self.assertIn("timeout 900 codex --ask-for-approval never exec --sandbox read-only -C <your worktree> -", review)
         self.assertNotIn("exec --ask-for-approval", review)
         self.assertLess(review.index("--ask-for-approval never"), review.index(" exec --sandbox read-only"))
+        self.assertIn("That flag is what keeps the run from stopping to ask.", review)
+        self.assertLess(
+            review.index("That flag is what keeps the run from stopping to ask."),
+            review.index("`--sandbox read-only` lets the run read files"),
+        )
         self.assertNotIn("workspace-write", review)
         self.assertNotIn("danger-full-access", review)
         for tool in ("git diff", "git log", "git show", "cat", "rg"):
             self.assertIn(tool, review)
-        self.assertIn("test command this file names", review)
+        self.assertIn(
+            "the test command on the `Tests:` line under `## This run` in the run folder's `BUILD-RULES.md`",
+            review,
+        )
+        self.assertNotIn("this file names", review)
+        self.assertNotIn("in your brief", review)
         self.assertIn("must not edit a file, commit, or push", review)
         self.assertIn("Findings: <list or none>; Unresolved: <n>", review)
+        self.assertIn("An answer with no `Findings:` line is no verdict.", review)
+        self.assertIn(
+            "If Codex gives no verdict (usage limit, at capacity, empty output, no `Findings:` line, or any other reason), use one fresh Claude reviewer instead.",
+            review,
+        )
+        self.assertIn("This stand-in is the planned backup.", review)
         self.assertLess(review.index("First, one fresh Claude"), review.index("Codex is second"))
         report = RULES.read_text(encoding="utf-8").split("## Report", 1)[1]
         self.assertIn("unresolved count", report.split("Codex:", 1)[1].split("\n", 1)[0])
+
+
+def reviewers(*args):
+    return subprocess.run([sys.executable, str(RUN), "reviewers", *args], capture_output=True, text=True)
+
+
+class NoVerdictStaysTests(unittest.TestCase):
+    def test_an_unresolved_count_does_not_replace_a_missing_verdict(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            (folder / "t-1.md").write_text("Ticket: t-1 Fake\nCodex: no verdict ...; Unresolved: 0\n", encoding="utf-8")
+            (folder / "t-2.md").write_text(
+                "Ticket: t-2 Fake\nCodex: no verdict (usage limit); stand-in: pass; unresolved 0\n",
+                encoding="utf-8",
+            )
+            (folder / "t-3.md").write_text("Ticket: t-3 Fake\nCodex: Findings: none; Unresolved: 0\n", encoding="utf-8")
+            (folder / "t-4.md").write_text(
+                "Ticket: t-4 Fake\nCodex: Findings: a double charge; Unresolved: 1\n",
+                encoding="utf-8",
+            )
+            r = reviewers("--dir", d, "--rules", RULES)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Codex: ran 4, no verdict 2, found something 1", r.stdout)
+            self.assertIn("Claude stand-in: ran 1, no verdict 0, found something 0", r.stdout)
+            self.assertIn("Flag: Codex gave no verdict on t-1, t-2", r.stdout)
