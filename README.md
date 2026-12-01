@@ -44,19 +44,28 @@ Grok Bot can load third-party skill plugins, but there is no documented, support
 | `magician-catalog` | A — prose | Builder briefing and merge-receipt catalog |
 | `magician-mistakes-playbook` | A — prose | Lessons from past coordinate and review misses |
 | `content-intake` | B — portable | Scripts live in the skill folder. Hermes linking is optional (`HERMES_HOME` / `HERMES_ROOT`) |
-| `walkthrough` | B — portable | Runners in the skill folder. Chart/map fixtures via `--chart` / `--map` / `$TARGET_ROOT`. ElevenLabs key from `$ELEVENLABS_API_KEY` only |
+| `walkthrough` | B — portable | Runners in the skill folder. Chart/map fixtures via `--chart` / `--map` / `$CHARTS_HOME` or `$HQ_ROOT/charts`. ElevenLabs key from `$ELEVENLABS_API_KEY` only |
 | `local-gpu-audio-transcription` | B — portable | Uses `$TRANSCRIBE_RUNNER` and `$TRANSCRIBE_PY`; no hardcoded machine path |
 | `claude-accounts` | C — live profiles | Vendored checkers; profiles stay in `$HQ_ROOT/accounts` and `$HQ_ROOT/machines` |
-| `coordinate` | C — live state | Vendored scripts in this folder (`$C`). Run state, `decisions.md`, and house charts stay in `$TARGET_ROOT` / `$HQ_ROOT` |
-| `draft-chart` | C — live charts | Vendored `check.py` and `FORMAT.md`. Charts live in `$CHARTS_HOME` or `$TARGET_ROOT/charts` |
-| `verify-model` | C — live models | Vendored `verify.py`. Models stay in `$CHARTS_HOME` or `$TARGET_ROOT/charts` |
+| `coordinate` | C — live state | Vendored scripts in this folder (`$C`). Run state, `decisions.md`, and house charts stay in an HQ checkout (`$HQ_ROOT`) |
+| `draft-chart` | C — live charts | Vendored `check.py` and `FORMAT.md`. Charts live in `$CHARTS_HOME` or `$HQ_ROOT/charts` |
+| `verify-model` | C — live models | Vendored `verify.py`. Models stay in `$CHARTS_HOME` or `$HQ_ROOT/charts` |
 
 ## Target trees and environment
 
-Several skills need a live tree (rulings, profiles, charts, run state) that this plugin does not ship:
+Several skills need a live **HQ checkout** (rulings, profiles, charts, run state) that this plugin does not ship. `$HQ_ROOT` must be an HQ checkout: a tree with a `charts/` folder, and usually `accounts/`, `machines/`, and `decisions.md`. It is not this plugin repo.
 
-- `$TARGET_ROOT` or `$HQ_ROOT` — the project or house tree (default: current working directory)
-- `$CHARTS_HOME` — folder of `*.chart.json` and TLA models (default: `$TARGET_ROOT/charts` or `$HQ_ROOT/charts`)
+Scripts that locate those files resolve in this order:
+
+1. `$CHARTS_HOME` — the charts folder itself (chart files and `charts/check.py` only)
+2. `$HQ_ROOT/charts` (and `$HQ_ROOT/accounts`, `$HQ_ROOT/machines`, `$HQ_ROOT/decisions.md` for those files). `$TARGET_ROOT` is accepted as an alias of `$HQ_ROOT`.
+3. A walk up from the current working directory to a folder that looks like an HQ checkout
+4. A clear error that names `HQ_ROOT`
+
+They never walk up from the skill script's own path (which, in a plugin install, is the plugin cache, not HQ).
+
+- `$HQ_ROOT` — an HQ checkout
+- `$CHARTS_HOME` — folder of `*.chart.json` and TLA models, when it is not `$HQ_ROOT/charts`
 - `$ELEVENLABS_API_KEY` — optional, for walkthrough voice; never committed
 - `$TRANSCRIBE_RUNNER` / `$TRANSCRIBE_PY` — local GPU transcription runner and script
 - `$HERMES_HOME` or `$HERMES_ROOT` — optional Hermes install for content-intake linking

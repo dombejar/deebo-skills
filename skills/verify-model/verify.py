@@ -19,21 +19,26 @@ import sys
 import tempfile
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 SKILL_DIR = Path(__file__).resolve().parent
 
 
 def default_home():
-    env = os.environ.get("CHARTS_HOME")
-    if env:
-        return Path(env)
-    root = os.environ.get("TARGET_ROOT") or os.environ.get("HQ_ROOT")
-    if root:
-        return Path(root) / "charts"
-    cwd = Path.cwd()
-    return cwd / "charts" if (cwd / "charts").is_dir() else cwd
-
-
-HOME = default_home()
+    return hq_paths.charts_dir()
 JAR_NAME = "tla2tools.jar"
 
 BOUND = "Bound: 3 made-up tickets (t1, t2 and t3), 2 rungs. t2 waits on t1. t3 waits on t2."
@@ -112,7 +117,12 @@ def find_jar():
         path = Path(env).resolve()
         if path.is_file():
             return path
-    for path in (Path.home() / ".cache" / "tla" / JAR_NAME, SKILL_DIR / JAR_NAME, HOME / JAR_NAME):
+    homes = [Path.home() / ".cache" / "tla" / JAR_NAME, SKILL_DIR / JAR_NAME]
+    try:
+        homes.append(hq_paths.charts_dir() / JAR_NAME)
+    except hq_paths.HQPathError:
+        pass
+    for path in homes:
         if path.is_file():
             return path
     return None
@@ -502,7 +512,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("cmd", nargs="?", default="verify", choices=("verify", "replay", "read"))
     ap.add_argument("path", nargs="?")
-    ap.add_argument("--home", help="folder that holds ticket.tla (default: $CHARTS_HOME, $TARGET_ROOT/charts, $HQ_ROOT/charts, or cwd/charts)")
+    ap.add_argument("--home", help="folder that holds ticket.tla (default: $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up to an HQ checkout)")
     args = ap.parse_args(argv)
     home = Path(args.home).resolve() if args.home else default_home()
     if args.cmd == "verify":

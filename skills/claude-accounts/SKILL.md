@@ -6,7 +6,7 @@ description: >-
 ---
 # Claude accounts
 
-Account identity lives in profile files under `$HQ_ROOT/accounts/` (or `$TARGET_ROOT/accounts/` if that is where the operator keeps them). Read the profile before you work on an account, and follow its `Data:` line. This plugin does not ship those profiles.
+Account identity lives in profile files under `$HQ_ROOT/accounts/`. `$HQ_ROOT` must be an HQ checkout. Read the profile before you work on an account, and follow its `Data:` line. This plugin does not ship those profiles.
 
 The checker in this skill folder can verify a live session against a named profile without printing tokens:
 

@@ -1,6 +1,6 @@
 """Check account profiles: the secret, id and email lint, the shape lint, and each profile's live check.
 
-Profiles live in the target tree (default `$HQ_ROOT/accounts` or `$TARGET_ROOT/accounts`, else cwd).
+Profiles live in an HQ checkout (default `$HQ_ROOT/accounts`, or a cwd walk-up to an HQ checkout).
 This plugin does not ship those profiles.
 
 Run:
@@ -20,19 +20,26 @@ import shutil
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 SKILL_DIR = Path(__file__).resolve().parent
 
 
 def default_root():
-    env = os.environ.get("HQ_ROOT") or os.environ.get("TARGET_ROOT")
-    if env:
-        cand = Path(env) / "accounts"
-        return cand if cand.is_dir() else Path(env)
-    cwd = Path.cwd()
-    return cwd / "accounts" if (cwd / "accounts").is_dir() else cwd
-
-
-ROOT = default_root()
+    return hq_paths.hq_subdir("accounts")
 
 
 def _load_machines_check():
@@ -97,7 +104,7 @@ def make_runner(extra, base=None, which=shutil.which, environ=None):
     def run(argv, **kw):
         found = which(argv[0])
         return (base or machines_check.RUNNER)([found or argv[0]] + list(argv[1:]),
-                                               env=clean_env(extra, environ), cwd=str(Path(ROOT).parent if Path(ROOT).name == "accounts" else Path(ROOT)), **kw)
+                                               env=clean_env(extra, environ), cwd=str(hq_paths.hq_root()), **kw)
     return run
 
 
@@ -170,7 +177,7 @@ def profile_problems(name, text):
 
 
 def cmd_lint(root, extra):
-    root = Path(root)
+    root = Path(root) if root else default_root()
     probs = []
     profiles = machines_check.list_profiles(root)
     texts = {p: machines_check.read_text(p)[0] for p in profiles}
@@ -194,6 +201,7 @@ def cmd_lint(root, extra):
 
 
 def cmd_live(root, names, do_record, today):
+    root = Path(root) if root else default_root()
     paths, unknown = machines_check.pick_profiles(root, names)
     if unknown:
         print("no profile for: %s" % ", ".join(unknown))
@@ -214,7 +222,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["signin"]:  # kept out of machines' shared parser: only accounts has sign-ins
         return cmd_signin()
-    a = machines_check.build_parser(__doc__.splitlines()[0], ROOT).parse_args(argv)
+    a = machines_check.build_parser(__doc__.splitlines()[0]).parse_args(argv)
     if a.cmd == "lint":
         return cmd_lint(a.root, a.paths)
     return cmd_live(a.root, a.names, a.record, a.today)

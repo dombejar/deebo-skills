@@ -1,0 +1,116 @@
+{
+  "id": "ticket",
+  "initial": "to_build",
+  "coverage": [
+    "skills/coordinate/page.py"
+  ],
+  "confirmed": "aaaaaaaa",
+  "description": "Made-up ticket states for plugin tests. Not a house chart. Column order matches the coordinate examples.",
+  "states": {
+    "to_build": {
+      "description": "Ready to build",
+      "on": {
+        "to_building": {
+          "target": "building",
+          "description": "Move to building"
+        },
+        "to_review": {
+          "target": "review",
+          "description": "Move to review"
+        },
+        "to_done": {
+          "target": "done",
+          "description": "Move to done"
+        },
+        "to_stuck": {
+          "target": "stuck",
+          "description": "Move to stuck"
+        }
+      }
+    },
+    "building": {
+      "description": "In progress",
+      "on": {
+        "to_to_build": {
+          "target": "to_build",
+          "description": "Move to to build"
+        },
+        "to_review": {
+          "target": "review",
+          "description": "Move to review"
+        },
+        "to_done": {
+          "target": "done",
+          "description": "Move to done"
+        },
+        "to_stuck": {
+          "target": "stuck",
+          "description": "Move to stuck"
+        }
+      }
+    },
+    "review": {
+      "description": "In review",
+      "on": {
+        "to_to_build": {
+          "target": "to_build",
+          "description": "Move to to build"
+        },
+        "to_building": {
+          "target": "building",
+          "description": "Move to building"
+        },
+        "to_done": {
+          "target": "done",
+          "description": "Move to done"
+        },
+        "to_stuck": {
+          "target": "stuck",
+          "description": "Move to stuck"
+        }
+      }
+    },
+    "done": {
+      "description": "Merged",
+      "on": {
+        "to_to_build": {
+          "target": "to_build",
+          "description": "Move to to build"
+        },
+        "to_building": {
+          "target": "building",
+          "description": "Move to building"
+        },
+        "to_review": {
+          "target": "review",
+          "description": "Move to review"
+        },
+        "to_stuck": {
+          "target": "stuck",
+          "description": "Move to stuck"
+        }
+      }
+    },
+    "stuck": {
+      "description": "Needs help",
+      "on": {
+        "to_to_build": {
+          "target": "to_build",
+          "description": "Move to to build"
+        },
+        "to_building": {
+          "target": "building",
+          "description": "Move to building"
+        },
+        "to_review": {
+          "target": "review",
+          "description": "Move to review"
+        },
+        "to_done": {
+          "target": "done",
+          "description": "Move to done"
+        }
+      }
+    }
+  }
+}

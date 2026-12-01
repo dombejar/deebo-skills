@@ -13,7 +13,7 @@ This plugin (`deebo-skills`) holds Dom-authored skills. pstack and Matt Pocock s
 - Dom-authored skills in this plugin live under `skills/<name>/SKILL.md`: `coordinate`, `walkthrough`, `draft-chart`, `verify-model`, `content-intake`, `claude-accounts`, `local-gpu-audio-transcription`, `magician-catalog`, and `magician-mistakes-playbook`.
 - Matt Pocock skills (including `to-spec`, `to-tickets`, `tdd`, `diagnosing-bugs`, `code-review`, `improve-codebase-architecture`, `research`, `handoff`) come from the `mattpocock-skills` plugin. Extra questions that an HQ fork added stay in the target tree's docs, not in this plugin.
 - pstack skills come from the official pstack plugin. Keep this plugin's `/coordinate` skill and the model ladder. Still excluded: `/interrogate`, `/arena`, and panels.
-- Chart commands are vendored here: `$SKILL_DIR/check.py` in `draft-chart`, `$SKILL_DIR/verify.py` in `verify-model`. Chart files themselves stay in `$CHARTS_HOME` or `$TARGET_ROOT/charts`. Walkthrough runs `$SKILL_DIR/driver.py` in `walkthrough`.
+- Chart commands are vendored here: `$SKILL_DIR/check.py` in `draft-chart`, `$SKILL_DIR/verify.py` in `verify-model`. Chart files themselves stay in `$CHARTS_HOME` or `$HQ_ROOT/charts`. `$HQ_ROOT` must be an HQ checkout. Walkthrough runs `$SKILL_DIR/driver.py` in `walkthrough`.
 
 Issue labels for triage, when the target tree uses them: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. No PHI in any issue, PR, or report.
 
@@ -35,7 +35,7 @@ Issue labels for triage, when the target tree uses them: `needs-triage`, `needs-
 
 pstack, once adopted, can replace or wrap ketchup / escalation, `/correct` and `/reflect` (keep `friction.py` as the data source), verification and statechart skills (keep `driver.py`, `check.py`, and `verify.py` as what they run), `/unslop` and `/technical-writing`, principles as skills, and builder briefs that open with `/poteto-mode`. Name the pstack skill in the brief when that swap has landed.
 
-Live identity and rulings stay in the target tree: `decisions.md`, account and machine profiles, house charts, and run state. Locate them with `$TARGET_ROOT` or `$HQ_ROOT` (default: the current workspace).
+Live identity and rulings stay in the target tree: `decisions.md`, account and machine profiles, house charts, and run state. Locate them with `$HQ_ROOT` (an HQ checkout) or `$CHARTS_HOME` for chart files. If neither is set, scripts walk up from the current working directory and error naming `HQ_ROOT` if they cannot find the tree.
 
 ## Merge rule
 

@@ -5,7 +5,7 @@ description: "When a change touches house chart ticket, the files it covers, the
 
 # Verify the ticket model
 
-Model files live in the target tree (`$CHARTS_HOME`, or `$TARGET_ROOT/charts`, or `$HQ_ROOT/charts`), not in this skill folder. The checker is `$SKILL_DIR/verify.py`. For the ticket-lifecycle model (`ticket.tla`, next to house chart `ticket`), run:
+Model files live in `$CHARTS_HOME` or `$HQ_ROOT/charts`, not in this skill folder. `$HQ_ROOT` must be an HQ checkout. If neither is set, the checker walks up from the current working directory; if that fails, it errors and names `HQ_ROOT`. The checker is `$SKILL_DIR/verify.py`. For the ticket-lifecycle model (`ticket.tla`, next to house chart `ticket`), run:
 
 ```
 python -I $SKILL_DIR/verify.py --home "$CHARTS_HOME"

@@ -9,6 +9,21 @@ import json
 import re
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 CONFIRMED = re.compile(r'"confirmed"\s*:\s*"([0-9a-fA-F]{7,40})"')
 CONFIRMED_ONLY = re.compile(r'^\s*"confirmed"\s*:\s*"[0-9a-fA-F]{7,40}"\s*,?\s*$')
 # A coverage entry on its own line. A state line is "name": { and does not match.
@@ -21,7 +36,10 @@ def charts_mod():
     global _MOD
     if _MOD is not None:
         return _MOD
-    path = Path(__file__).resolve().parents[2] / "charts" / "check.py"
+    try:
+        path = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
+    except hq_paths.HQPathError as err:
+        raise ValueError(str(err)) from None
     if not path.is_file():
         raise ValueError("chart command is not at %s" % path)
     spec = importlib.util.spec_from_file_location("chartcheck", path)

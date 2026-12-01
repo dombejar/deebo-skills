@@ -1,0 +1,194 @@
+"""HQ_ROOT / CHARTS_HOME / cwd-walk-up resolution for plugin scripts that locate HQ files."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+SKILLS = REPO / "skills"
+PAGE = SKILLS / "coordinate" / "page.py"
+FIXTURE_CHART = REPO / "tests" / "fixtures" / "charts" / "ticket.chart.json"
+PYTHON = sys.executable
+
+SENTINEL = "DEEBO_HQ_CHECK_SENTINEL = True\n"
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture
+def hq_paths():
+    return _load("hq_paths", SKILLS / "hq_paths.py")
+
+
+def ticket_chart_text():
+    return FIXTURE_CHART.read_text(encoding="utf-8")
+
+
+def make_hq(tmp_path, *, with_check=False, with_accounts=True, with_machines=True):
+    hq = tmp_path / "hq"
+    charts = hq / "charts"
+    charts.mkdir(parents=True)
+    (charts / "ticket.chart.json").write_text(ticket_chart_text(), encoding="utf-8")
+    (charts / "registry.json").write_text("[]\n", encoding="utf-8")
+    if with_accounts:
+        (hq / "accounts").mkdir()
+    if with_machines:
+        (hq / "machines").mkdir()
+        (hq / "machines" / "studio.md").write_text(
+            "# studio\n\n## How to reach it\n\n| SSH alias | `studio` |\n",
+            encoding="utf-8",
+        )
+    if with_check:
+        # A tiny stub the tests can recognize; not a full checker.
+        (charts / "check.py").write_text(SENTINEL + "def iter_charts(root):\n    return []\n", encoding="utf-8")
+    return hq
+
+
+def make_charts_only(tmp_path, *, with_check=False):
+    charts = tmp_path / "just-charts"
+    charts.mkdir()
+    (charts / "ticket.chart.json").write_text(ticket_chart_text(), encoding="utf-8")
+    if with_check:
+        (charts / "check.py").write_text(SENTINEL + "def iter_charts(root):\n    return []\n", encoding="utf-8")
+    return charts
+
+
+def test_hq_root_set(tmp_path, monkeypatch, hq_paths):
+    hq = make_hq(tmp_path, with_check=True)
+    monkeypatch.setenv("HQ_ROOT", str(hq))
+    monkeypatch.delenv("CHARTS_HOME", raising=False)
+    monkeypatch.delenv("TARGET_ROOT", raising=False)
+    monkeypatch.chdir(tmp_path)  # not inside the HQ tree
+    assert hq_paths.hq_root() == hq.resolve()
+    assert hq_paths.charts_dir() == (hq / "charts").resolve()
+    assert hq_paths.charts_file("ticket.chart.json") == (hq / "charts" / "ticket.chart.json").resolve()
+    check = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
+    assert check == (hq / "charts" / "check.py").resolve()
+    data = json.loads(hq_paths.charts_file("ticket.chart.json").read_text(encoding="utf-8"))
+    assert data["id"] == "ticket"
+
+    page = _load("page_hq_root", PAGE)
+    page.reset_ticket_states()
+    assert page.house_chart("ticket") == (hq / "charts" / "ticket.chart.json").resolve()
+    assert "to_build" in page.ticket_states()
+
+
+def test_charts_home_set(tmp_path, monkeypatch, hq_paths):
+    charts = make_charts_only(tmp_path, with_check=True)
+    monkeypatch.setenv("CHARTS_HOME", str(charts))
+    monkeypatch.delenv("HQ_ROOT", raising=False)
+    monkeypatch.delenv("TARGET_ROOT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert hq_paths.charts_dir() == charts.resolve()
+    assert hq_paths.charts_file("ticket.chart.json").name == "ticket.chart.json"
+    check = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
+    assert check == (charts / "check.py").resolve()
+    # no HQ_ROOT and cwd is not an HQ tree: hq_root should error, charts_dir should not
+    with pytest.raises(hq_paths.HQPathError, match="HQ_ROOT"):
+        hq_paths.hq_root()
+
+    page = _load("page_charts_home", PAGE)
+    page.reset_ticket_states()
+    assert page.house_chart("ticket") == (charts / "ticket.chart.json").resolve()
+
+
+def test_walk_up_from_inside_tree(tmp_path, monkeypatch, hq_paths):
+    hq = make_hq(tmp_path, with_check=True)
+    monkeypatch.delenv("CHARTS_HOME", raising=False)
+    monkeypatch.delenv("HQ_ROOT", raising=False)
+    monkeypatch.delenv("TARGET_ROOT", raising=False)
+    inner = hq / "docs" / "notes"
+    inner.mkdir(parents=True)
+    monkeypatch.chdir(inner)
+    assert hq_paths.hq_root() == hq.resolve()
+    assert hq_paths.charts_dir() == (hq / "charts").resolve()
+    # also from the charts folder itself
+    monkeypatch.chdir(hq / "charts")
+    assert hq_paths.hq_root() == hq.resolve()
+
+    page = _load("page_walk_up", PAGE)
+    page.reset_ticket_states()
+    assert page.house_chart("ticket") == (hq / "charts" / "ticket.chart.json").resolve()
+
+
+@pytest.mark.no_hq_env
+def test_error_names_hq_root(tmp_path, monkeypatch, hq_paths):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.chdir(empty)
+    monkeypatch.delenv("CHARTS_HOME", raising=False)
+    monkeypatch.delenv("HQ_ROOT", raising=False)
+    monkeypatch.delenv("TARGET_ROOT", raising=False)
+    with pytest.raises(hq_paths.HQPathError, match="HQ_ROOT"):
+        hq_paths.charts_dir()
+    with pytest.raises(hq_paths.HQPathError, match="HQ_ROOT"):
+        hq_paths.hq_root()
+
+    state = empty / "state.json"
+    state.write_text(json.dumps({
+        "run": {"title": "T"},
+        "tickets": [{"id": "a-1", "title": "First", "state": "to_build"}],
+        "log": [{"time": "09:00", "text": "Run started."}],
+    }), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("CHARTS_HOME", "HQ_ROOT", "TARGET_ROOT")}
+    r = subprocess.run(
+        [PYTHON, "-I", str(PAGE), "build", "--state", str(state), "--out", str(empty / "out.html")],
+        cwd=empty,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode != 0
+    said = r.stderr + r.stdout
+    assert "HQ_ROOT" in said
+
+
+def test_page_build_with_hq_root(tmp_path, monkeypatch):
+    hq = make_hq(tmp_path)
+    state = {
+        "run": {"title": "T"},
+        "tickets": [{"id": "a-1", "title": "First", "state": "to_build"}],
+        "log": [{"time": "09:00", "text": "Run started."}],
+    }
+    state_path = tmp_path / "state.json"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    out = tmp_path / "page.html"
+    env = {k: v for k, v in os.environ.items() if k not in ("CHARTS_HOME", "TARGET_ROOT")}
+    env["HQ_ROOT"] = str(hq)
+    r = subprocess.run(
+        [PYTHON, "-I", str(PAGE), "build", "--state", str(state_path), "--out", str(out)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    assert out.is_file()
+    assert "Tickets" in out.read_text(encoding="utf-8")
+
+
+def test_chartline_and_friction_find_check_py(tmp_path, monkeypatch, hq_paths):
+    hq = make_hq(tmp_path, with_check=True)
+    monkeypatch.setenv("HQ_ROOT", str(hq))
+    monkeypatch.delenv("CHARTS_HOME", raising=False)
+    monkeypatch.chdir(tmp_path)
+    chartline = _load("chartline_hq", SKILLS / "coordinate" / "chartline.py")
+    chartline._MOD = None
+    path = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
+    assert path == (hq / "charts" / "check.py").resolve()
+    # friction.charts() loads the same way
+    friction = _load("friction_hq", SKILLS / "coordinate" / "friction.py")
+    friction._CHARTS = None
+    mod = friction.charts()
+    assert getattr(mod, "DEEBO_HQ_CHECK_SENTINEL", False) is True

@@ -1,6 +1,6 @@
 """Check machine profiles: the secret lint, the shape lint, and each profile's live check.
 
-Profiles live in the target tree (default `$HQ_ROOT/machines` or `$TARGET_ROOT/machines`, else cwd).
+Profiles live in an HQ checkout (default `$HQ_ROOT/machines`, or a cwd walk-up to an HQ checkout).
 This plugin does not ship those profiles.
 
 Run:
@@ -22,16 +22,23 @@ import subprocess
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 def default_root():
-    env = os.environ.get("HQ_ROOT") or os.environ.get("TARGET_ROOT")
-    if env:
-        cand = Path(env) / "machines"
-        return cand if cand.is_dir() else Path(env)
-    cwd = Path.cwd()
-    return cwd / "machines" if (cwd / "machines").is_dir() else cwd
-
-
-ROOT = default_root()
+    return hq_paths.hq_subdir("machines")
 RUNNER = subprocess.run
 TIMEOUT = 60
 
@@ -313,15 +320,17 @@ def pick_profiles(root, names):
     return paths, [p.stem for p in paths if not p.exists() or p.name.lower() == "readme.md"]
 
 
-def build_parser(description, root):
+def build_parser(description, root=None):
     """The lint and live command line both checkers share."""
     ap = argparse.ArgumentParser(description=description)
     sub = ap.add_subparsers(dest="cmd", required=True)
     lint = sub.add_parser("lint", help="shape, index, email and secret lint")
-    lint.add_argument("--root", default=str(root))
+    lint.add_argument("--root", default=None if root is None else str(root),
+                      help="profiles folder; default: $HQ_ROOT/machines (or /accounts) from an HQ checkout")
     lint.add_argument("paths", nargs="*", help="extra files or folders to scan for secrets")
     live = sub.add_parser("live", help="run live checks")
-    live.add_argument("--root", default=str(root))
+    live.add_argument("--root", default=None if root is None else str(root),
+                      help="profiles folder; default: $HQ_ROOT/machines (or /accounts) from an HQ checkout")
     live.add_argument("--record", action="store_true", help="write results into the profiles")
     live.add_argument("--today", default=datetime.date.today().isoformat())
     live.add_argument("names", nargs="*", help="profile names (file names without .md); default all")
@@ -329,7 +338,7 @@ def build_parser(description, root):
 
 
 def cmd_lint(root, extra):
-    root = Path(root)
+    root = Path(root) if root else default_root()
     probs = []
     profiles = list_profiles(root)
     for p in profiles:
@@ -349,6 +358,7 @@ def cmd_lint(root, extra):
 
 
 def cmd_live(root, names, do_record, today):
+    root = Path(root) if root else default_root()
     paths, unknown = pick_profiles(root, names)
     if unknown:
         print("no profile for: %s" % ", ".join(unknown))
@@ -374,7 +384,7 @@ def cmd_live(root, names, do_record, today):
 
 
 def main(argv=None):
-    a = build_parser(__doc__.splitlines()[0], ROOT).parse_args(argv)
+    a = build_parser(__doc__.splitlines()[0]).parse_args(argv)
     if a.cmd == "lint":
         return cmd_lint(a.root, a.paths)
     return cmd_live(a.root, a.names, a.record, a.today)

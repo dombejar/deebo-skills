@@ -22,13 +22,28 @@ import subprocess
 import sys
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 sys.path.insert(0, str(Path(__file__).parent))
 import run  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-HQ = HERE.parents[1]
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-SCRIPTS = ("run.py", "page.py", "kit.py", "style.css")  # what run.py size needs (page.py reads style.css); a builder runs it on itself (HQ #23)
+SCRIPTS = ("run.py", "page.py", "kit.py", "style.css", "featuremap.py", "prose.py", "chartline.py")  # what run.py needs at import and for pick/report; page.py reads style.css; a builder runs it on itself (HQ #23)
+HQ_PATHS = HERE.parent / "hq_paths.py"  # needed by page.py and run.py to find charts and machines
 COPIED = ("BUILD-RULES.md", "coordinator.txt", "run-state.json")
 # alive: the saved PID runs and is a claude process, so a PID reused after a reboot is not taken for the builder.
 # Where `ps -o` is missing (Git Bash, in the tests), kill -0 alone decides.
@@ -54,8 +69,10 @@ def ssh(alias, script):
     return out
 
 
-def alias(machine, hq=HQ):
+def alias(machine, hq=None):
     """The SSH alias in the machine's HQ profile, from its "SSH alias" table row."""
+    if hq is None:
+        hq = hq_paths.hq_root()
     if not WORD.fullmatch(machine):
         raise ValueError("machine %r is not a profile name" % machine)
     prof = Path(hq) / "machines" / (machine + ".md")
@@ -122,6 +139,8 @@ def start(a):
             s += put(swap((Path(a.run) / name).read_text(encoding="utf-8-sig"), pairs), '"$R/%s"' % name)
     for name in SCRIPTS:
         s += put((HERE / name).read_text(encoding="utf-8"), '"$R/scripts/%s"' % name)
+    if HQ_PATHS.is_file():
+        s += put(HQ_PATHS.read_text(encoding="utf-8"), '"$R/scripts/hq_paths.py"')
     s += 'n=1; while [ -e "$R/logs/$ID-$n.log" ]; do n=$((n+1)); done\nL="$R/logs/$ID-$n.log"\n'
     s += put(swap(brief, pairs), '"$L.brief"')
     line = "start-builder: model=%s effort=%s machine=%s" % (a.model, a.effort, a.machine)

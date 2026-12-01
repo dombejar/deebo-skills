@@ -71,6 +71,21 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 sys.path.insert(0, str(Path(__file__).parent))
 import featuremap  # noqa: E402
 import page  # noqa: E402
@@ -546,9 +561,12 @@ def profile_ok(name, machines, live):
         raise ValueError("no profile for %s" % name)
     if not live:
         return
-    checker = Path(__file__).resolve().parents[2] / "machines" / "check.py"
+    try:
+        checker = hq_paths.hq_script("machines", "check.py", vendored=hq_paths.vendored_machines_check())
+    except hq_paths.HQPathError as err:
+        raise ValueError(str(err)) from None
     if not checker.is_file():
-        raise ValueError("no live check script (machines/check.py beside this install)")
+        raise ValueError("no live check script (machines/check.py); %s" % hq_paths.HQ_ROOT_HINT)
     r = subprocess.run(
         [sys.executable, "-I", str(checker), "live", name, "--root", str(root)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -582,7 +600,10 @@ def edit_queue(state, a):
             raise ValueError("--into is main or trial")
     elif a.suite or a.into:
         raise ValueError("start and finish take a machine; leave out --suite and --into")
-    machines = a.machines or str(Path(__file__).resolve().parents[2] / "machines")
+    try:
+        machines = a.machines or str(hq_paths.hq_subdir("machines"))
+    except hq_paths.HQPathError as err:
+        raise ValueError(str(err)) from None
     profile_ok(machine, machines, live=a.action != "finish")
     row = find_slot(state, machine)
     created = row is None

@@ -109,7 +109,7 @@ The "so what" lens follows the topic, not the format. Pick one:
 
 ## Step 4: file it
 
-"Target tree" here means `$TARGET_ROOT` or `$HQ_ROOT` (default the current workspace), not this skill folder. The workspaces sit inside that checkout. If it has no workspace folders, a drop that fits a workspace is a question for the operator, not a write.
+"HQ checkout" here means `$HQ_ROOT` (or a walk up from the current working directory to a tree with a `charts/` folder). `$HQ_ROOT` must be an HQ checkout, not this skill folder. The workspaces sit inside that checkout. If it has no workspace folders, a drop that fits a workspace is a question for the operator, not a write.
 
 Decide whose it is first: match the drop against each workspace's `WORKSPACE.yaml` entity.
 

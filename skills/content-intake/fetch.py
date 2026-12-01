@@ -30,6 +30,21 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+def _load_hq_paths():
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for folder in (here, *here.parents):
+        cand = folder / "hq_paths.py"
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("hq_paths", cand)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise ImportError("hq_paths.py is missing; keep it in the plugin skills/ folder, or copy it beside this script")
+
+
+hq_paths = _load_hq_paths()
+
 HERE = Path(__file__).resolve().parent
 
 # The evidence levels this script can reach, best first. The skill text quotes them as they are.
@@ -58,18 +73,8 @@ KEEP_QUERY = {"v"}  # the only URL query key kept (YouTube's video id); all othe
 
 
 def _machines_check_path():
-    """The vendored machines checker in this plugin, or $HQ_ROOT/machines/check.py."""
-    candidates = [HERE.parent / "claude-accounts" / "machines" / "check.py"]
-    root = os.environ.get("HQ_ROOT") or os.environ.get("TARGET_ROOT")
-    if root:
-        candidates.append(Path(root) / "machines" / "check.py")
-    candidates.append(HERE.parents[1] / "machines" / "check.py")
-    for path in candidates:
-        if path.is_file():
-            return path
-    raise FileNotFoundError(
-        "machines/check.py not found; expected skills/claude-accounts/machines/check.py in this plugin"
-    )
+    """The machines checker: $HQ_ROOT/machines/check.py, a cwd walk-up, or this plugin's vendored copy."""
+    return hq_paths.hq_script("machines", "check.py", vendored=hq_paths.vendored_machines_check())
 
 
 @functools.lru_cache(maxsize=None)
