@@ -958,24 +958,27 @@ def main(argv=None):
     reg = sub.add_parser("registry", help="check the registry, the charts, and written nones")
     reg.add_argument("--root", default=None, help="HQ checkout; default: $HQ_ROOT or a cwd walk-up")
     args = ap.parse_args(argv)
-    if args.cmd == "lint":
-        if args.root:
-            root = Path(args.root)
-        elif args.paths:
-            root = Path.cwd()  # unused when paths are given
-        else:
-            root = default_charts_root()
-        return cmd_lint(root, args.paths)
-    if args.cmd == "render":
-        return cmd_render(args.path)
-    if args.cmd == "report":
-        return cmd_report(args.path, args.repo)
-    if args.cmd == "handoff":
-        return cmd_handoff(args.path, args.area, args.repo)
-    if args.cmd == "registry":
-        root = Path(args.root) if args.root else default_target_root()
-        return cmd_registry(root)
-    return cmd_touched(args.diff, args.root)
+    try:
+        if args.cmd == "lint":
+            if args.root:
+                root = Path(args.root)
+            elif args.paths:
+                root = Path.cwd()  # unused when paths are given
+            else:
+                root = default_charts_root()
+            return cmd_lint(root, args.paths)
+        if args.cmd == "render":
+            return cmd_render(args.path)
+        if args.cmd == "report":
+            return cmd_report(args.path, args.repo)
+        if args.cmd == "handoff":
+            return cmd_handoff(args.path, args.area, args.repo)
+        if args.cmd == "registry":
+            root = Path(args.root) if args.root else default_target_root()
+            return cmd_registry(root)
+        return cmd_touched(args.diff, args.root)
+    except hq_paths.HQPathError as err:
+        raise SystemExit("check.py: %s" % err)
 
 
 if __name__ == "__main__":

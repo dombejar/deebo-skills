@@ -13,6 +13,11 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 SKILLS = REPO / "skills"
 PAGE = SKILLS / "coordinate" / "page.py"
+FRICTION = SKILLS / "coordinate" / "friction.py"
+DRAFT_CHECK = SKILLS / "draft-chart" / "check.py"
+VERIFY = SKILLS / "verify-model" / "verify.py"
+ACCOUNTS_CHECK = SKILLS / "claude-accounts" / "check.py"
+MACHINES_CHECK = SKILLS / "claude-accounts" / "machines" / "check.py"
 FIXTURE_CHART = REPO / "tests" / "fixtures" / "charts" / "ticket.chart.json"
 PYTHON = sys.executable
 
@@ -40,7 +45,7 @@ def make_hq(tmp_path, *, with_check=False, with_accounts=True, with_machines=Tru
     charts = hq / "charts"
     charts.mkdir(parents=True)
     (charts / "ticket.chart.json").write_text(ticket_chart_text(), encoding="utf-8")
-    (charts / "registry.json").write_text("[]\n", encoding="utf-8")
+    (charts / "registry.json").write_text('{"charts": []}\n', encoding="utf-8")
     if with_accounts:
         (hq / "accounts").mkdir()
     if with_machines:
@@ -185,10 +190,123 @@ def test_chartline_and_friction_find_check_py(tmp_path, monkeypatch, hq_paths):
     monkeypatch.chdir(tmp_path)
     chartline = _load("chartline_hq", SKILLS / "coordinate" / "chartline.py")
     chartline._MOD = None
-    path = hq_paths.hq_script("charts", "check.py", vendored=hq_paths.vendored_charts_check())
-    assert path == (hq / "charts" / "check.py").resolve()
-    # friction.charts() loads the same way
+    mod = chartline.charts_mod()
+    assert getattr(mod, "DEEBO_HQ_CHECK_SENTINEL", False) is True
+    assert Path(mod.__file__).resolve() == (hq / "charts" / "check.py").resolve()
+    found = chartline.load_charts(hq / "charts")
+    assert list(found) == []
     friction = _load("friction_hq", SKILLS / "coordinate" / "friction.py")
     friction._CHARTS = None
-    mod = friction.charts()
-    assert getattr(mod, "DEEBO_HQ_CHECK_SENTINEL", False) is True
+    fmod = friction.charts()
+    assert getattr(fmod, "DEEBO_HQ_CHECK_SENTINEL", False) is True
+
+
+def _clean_env(*drop):
+    skip = set(drop) | {"CHARTS_HOME", "HQ_ROOT", "TARGET_ROOT"}
+    return {k: v for k, v in os.environ.items() if k not in skip}
+
+
+def test_target_root_alias(tmp_path, monkeypatch, hq_paths):
+    hq = make_hq(tmp_path)
+    monkeypatch.setenv("TARGET_ROOT", str(hq))
+    monkeypatch.delenv("HQ_ROOT", raising=False)
+    monkeypatch.delenv("CHARTS_HOME", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert hq_paths.hq_root() == hq.resolve()
+    assert hq_paths.charts_dir() == (hq / "charts").resolve()
+    page = _load("page_target_root", PAGE)
+    page.reset_ticket_states()
+    assert page.house_chart("ticket") == (hq / "charts" / "ticket.chart.json").resolve()
+
+
+def test_charts_home_beats_hq_root(tmp_path, monkeypatch, hq_paths):
+    hq = make_hq(tmp_path)
+    other = tmp_path / "other" / "charts"
+    other.mkdir(parents=True)
+    (other / "ticket.chart.json").write_text(
+        ticket_chart_text().replace('"id": "ticket"', '"id": "other_ticket"', 1)
+        if '"id": "ticket"' in ticket_chart_text()
+        else ticket_chart_text(),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HQ_ROOT", str(hq))
+    monkeypatch.setenv("CHARTS_HOME", str(other))
+    monkeypatch.delenv("TARGET_ROOT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert hq_paths.charts_dir() == other.resolve()
+    assert hq_paths.charts_file("ticket.chart.json") == (other / "ticket.chart.json").resolve()
+    # CHARTS_HOME does not change hq_root; it only wins for charts files
+    assert hq_paths.hq_root() == hq.resolve()
+    page = _load("page_charts_wins", PAGE)
+    page.reset_ticket_states()
+    assert page.house_chart("ticket") == (other / "ticket.chart.json").resolve()
+
+
+def test_friction_main_registry_from_charts_home(tmp_path):
+    """friction.py main() follows charts_dir(), so CHARTS_HOME is enough."""
+    alt = tmp_path / "alt-hq"
+    charts = alt / "charts"
+    charts.mkdir(parents=True)
+    (charts / "registry.json").write_text('{"charts": []}\n', encoding="utf-8")
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    env = _clean_env()
+    env["CHARTS_HOME"] = str(charts)
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    assert "Chart staleness" in r.stdout
+    assert "no HQ checkout found" not in (r.stderr + r.stdout)
+
+
+def test_friction_main_registry_from_hq_root(tmp_path):
+    hq = make_hq(tmp_path)
+    claude = tmp_path / "emptyclaude"
+    claude.mkdir()
+    env = _clean_env()
+    env["HQ_ROOT"] = str(hq)
+    r = subprocess.run(
+        [PYTHON, "-I", str(FRICTION), "--root", str(claude)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    assert "Chart staleness" in r.stdout
+
+
+@pytest.mark.no_hq_env
+@pytest.mark.parametrize(
+    "script,args,label",
+    [
+        (DRAFT_CHECK, ["lint"], "check.py:"),
+        (DRAFT_CHECK, ["registry"], "check.py:"),
+        (VERIFY, [], "verify.py:"),
+        (ACCOUNTS_CHECK, ["lint"], "check.py:"),
+        (MACHINES_CHECK, ["lint"], "check.py:"),
+    ],
+)
+def test_hq_path_error_is_one_line(tmp_path, script, args, label):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    env = _clean_env()
+    r = subprocess.run(
+        [PYTHON, "-I", str(script), *args],
+        cwd=empty,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode != 0
+    said = r.stderr
+    assert "Traceback" not in said
+    assert "HQ_ROOT" in said
+    lines = [ln for ln in said.splitlines() if ln.strip()]
+    assert len(lines) == 1, said
+    assert lines[0].startswith(label)

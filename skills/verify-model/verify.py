@@ -514,16 +514,19 @@ def main(argv=None):
     ap.add_argument("path", nargs="?")
     ap.add_argument("--home", help="folder that holds ticket.tla (default: $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up to an HQ checkout)")
     args = ap.parse_args(argv)
-    home = Path(args.home).resolve() if args.home else default_home()
-    if args.cmd == "verify":
-        if args.path:
-            ap.error("verify takes no trace")
-        return verify(home)
-    if not args.path:
-        ap.error("%s needs a file" % args.cmd)
-    if args.cmd == "replay":
-        return replay(home, args.path)
-    return read_transcript(args.path)
+    try:
+        home = Path(args.home).resolve() if args.home else default_home()
+        if args.cmd == "verify":
+            if args.path:
+                ap.error("verify takes no trace")
+            return verify(home)
+        if not args.path:
+            ap.error("%s needs a file" % args.cmd)
+        if args.cmd == "replay":
+            return replay(home, args.path)
+        return read_transcript(args.path)
+    except hq_paths.HQPathError as err:
+        raise SystemExit("verify.py: %s" % err)
 
 
 if __name__ == "__main__":

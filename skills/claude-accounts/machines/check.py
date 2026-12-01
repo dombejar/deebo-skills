@@ -385,9 +385,12 @@ def cmd_live(root, names, do_record, today):
 
 def main(argv=None):
     a = build_parser(__doc__.splitlines()[0]).parse_args(argv)
-    if a.cmd == "lint":
-        return cmd_lint(a.root, a.paths)
-    return cmd_live(a.root, a.names, a.record, a.today)
+    try:
+        if a.cmd == "lint":
+            return cmd_lint(a.root, a.paths)
+        return cmd_live(a.root, a.names, a.record, a.today)
+    except hq_paths.HQPathError as err:
+        raise SystemExit("check.py: %s" % err)
 
 
 if __name__ == "__main__":

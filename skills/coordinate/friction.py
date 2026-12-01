@@ -8,7 +8,7 @@ charts. It writes no file, keeps no command text and no content, and does not co
 
 With no --root, every ~/.claude* folder on this machine is a root (for example
 ~/.claude and ~/.claude-personal, plus any other account config dirs). With no --charts, the
-registry is read from $CHARTS_HOME, $HQ_ROOT, or a cwd walk-up to an HQ checkout. Weeks start Monday, America/New_York. A field
+registry is read from $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up to an HQ checkout. Weeks start Monday, America/New_York. A field
 that cannot be read is named, and that row adds no number. A week with no blocks
 prints zeros.
 
@@ -965,11 +965,23 @@ def chart_staleness_text(root):
     return "\n" + "\n".join(lines) + "\n"
 
 
+
+def default_charts_tree():
+    """The HQ tree whose charts/registry.json is read.
+
+    The registry lives in the charts folder, so this follows charts_dir()
+    (CHARTS_HOME -> $HQ_ROOT/charts -> a cwd walk-up) and uses that folder's
+    parent. CHARTS_HOME is the charts folder itself; registry_file() and
+    chart_in_tree() expect the HQ checkout above it.
+    """
+    return hq_paths.charts_dir().parent
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", action="append", default=[], help="a Claude config folder (repeatable). Default: every ~/.claude*")
     ap.add_argument("--hooks", action="append", default=[], help="a hook log file or folder (repeatable)")
-    ap.add_argument("--charts", help="the HQ tree whose charts/registry.json is read. Default: $HQ_ROOT or a cwd walk-up")
+    ap.add_argument("--charts", help="the HQ tree whose charts/registry.json is read. Default: $CHARTS_HOME, $HQ_ROOT/charts, or a cwd walk-up")
     args = ap.parse_args(argv)
     try:
         roots = [Path(p) for p in args.root] if args.root else default_roots()
@@ -979,7 +991,7 @@ def main(argv=None):
         for path in args.hooks:
             if not Path(path).exists():
                 raise ValueError("--hooks %s is not a file or folder" % path)
-        charts_root = Path(args.charts) if args.charts else hq_paths.hq_root()
+        charts_root = Path(args.charts) if args.charts else default_charts_tree()
         if args.charts and not charts_root.is_dir():
             raise ValueError("--charts %s is not a folder" % args.charts)
         sys.stdout.reconfigure(errors="replace")
