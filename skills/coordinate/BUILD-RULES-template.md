@@ -64,19 +64,27 @@ Your window has a soft limit and a hard limit, in tokens. The run sets them in `
 
 Each reviewer, Codex and each screenshot check runs in its own fresh session, and only its findings come back to you. Do not read screenshots into your own window unless you must.
 
-Use two reviewers before reporting, in this order. First, one fresh Claude reviewer checks the diff against this repo's rules (Standards) and the ticket's acceptance criteria (Spec). Second, Codex. Keep these two separate, because they find different bugs. Run no other code review tool on a single ticket. These two replace the `code-review` step in the implement skill.
+Use two reviewers before reporting, in this order. First, one fresh Claude reviewer checks the diff against this repo's rules (Standards) and the ticket's acceptance criteria (Spec). Codex is second. It is the later reviewer, and it still runs on every ticket. Keep these two separate, because they find different bugs. Run no other code review tool on a single ticket. These two replace the `code-review` step in the implement skill.
 
 Both review `git -C <your worktree> diff <integration branch>...HEAD`. Every reviewer brief names that worktree and that range. First run `git -C <your worktree> diff --stat <integration branch>...HEAD`. Empty output means the wrong folder or range, so fix that before you review. Save that diff to a file named with your ticket id. The report states the range.
 
 **Read by file.** Every reviewer brief carries the `--stat` output and the saved diff's path, and says these three things:
 
-1. Read the diff one changed file at a time, in `--stat` order: `git -C <your worktree> diff <integration branch>...HEAD -- <file>`. A reviewer told not to run commands reads the saved diff in parts instead.
+1. Read the diff one changed file at a time, in `--stat` order: `git -C <your worktree> diff <integration branch>...HEAD -- <file>`. Read that file, and run that command.
 2. Read each file's part once. Never print or read the whole diff in one go.
 3. End with a `Cross-file:` line. It names each effect a change in one file has on another file (a caller, a shared rule, a doc that now says the wrong thing), or says "none found".
 
-Codex runs with a hard timeout: `timeout 900 codex exec ... < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). The Codex brief says "Report bugs only. Do not run commands."
+Codex runs after the Claude reviewer, with a hard timeout. The command is `timeout 900 codex exec --sandbox read-only --ask-for-approval never -C <your worktree> - < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). `--sandbox read-only --ask-for-approval never` is the Codex CLI mode for this review. It lets the run read files and run commands that do not change files, and it does not stop to ask. Pass no `--search`. Pass no sandbox that can edit.
 
-Codex can exit 0 when it fails, so read its output before you write the Codex line. If Codex gives no verdict (usage limit, at capacity or any other reason), use one fresh Claude reviewer instead. Give it the Codex brief and the saved diff. This stand-in is the planned backup. The Codex line says which one ran.
+The Codex brief says this. Report bugs only. You may read files in the worktree. You may run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command this file names. A whole-tree suite still waits for the test slot in your brief. You must not edit a file, commit, or push. Do not search the web. If a command is refused because it would write, say so in the verdict. Do not ask for a sandbox that can edit.
+
+End with this verdict line, after the `Cross-file:` line:
+
+`Findings: <list or none>; Unresolved: <n>`
+
+An answer with no `Findings:` line is no verdict.
+
+Codex can exit 0 when it fails, so read its output before you write the Codex line. If Codex gives no verdict (usage limit, at capacity, empty output, no `Findings:` line, or any other reason), use one fresh Claude reviewer instead. Give it the Codex brief and the saved diff. This stand-in is the planned backup. The Codex line names the unresolved count, and which stand-in ran when Codex gave no verdict.
 
 Start Codex only after your last logic commit. Run Codex (or its stand-in) again only if a fix round changed logic, not words or tests. At most 2 fix rounds. Then report what is left. Do not loop.
 
@@ -113,7 +121,7 @@ New tests: <count, and "each 3/3 pass"; or "none">
 Range reviewed: <worktree> <range>
 Merge conflict: <files fixed in any merge of the integration tip into this branch, by you or an earlier builder, or "none">
 Standards+Spec: <one line>
-Codex: <one line; name the stand-in if one ran>
+Codex: <one line with the unresolved count; name the stand-in if one ran>
 Browser: <the click test's total line; screen changes only>
 Design: <"9/9 yes", or each "no" with its screen and new, older or report-only; the ticket filed for each new "no" left at the limit; any new "no" a fix round closed; screen changes only>
 Dom check: <"4/4 yes", or each "no" with its screen, new or older, any ticket as in Design, and any new "no" a fix round closed; "off" if phone checks are off; screen changes only>
