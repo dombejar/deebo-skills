@@ -227,3 +227,17 @@ def test_lint_keeps_a_line_separator_inside_text(tmp_path):
     path.write_text(json.dumps(good_line(text="a b"), ensure_ascii=False) + "\n", encoding="utf-8")
     r = run_lint(path)
     assert r.returncode == 0, r.stdout
+
+
+def test_lint_reports_a_lone_surrogate_in_an_id(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    path.write_text(json.dumps(good_line())[:-1].replace('"A1"', '"A1\\ud800"') + "}\n", encoding="utf-8")
+    assert_reported(run_lint(path), "line 1")
+
+
+def test_lint_reports_deep_lists_inside_a_record(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    rec = json.dumps(good_line())[:-1] + ', "check": ' + "[" * 1500 + "]" * 1500 + "}"
+    path.write_text(rec + "\n", encoding="utf-8")
+    r = run_lint(path)
+    assert "Traceback" not in r.stderr, r.stderr[-500:]

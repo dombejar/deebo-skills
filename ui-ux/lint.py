@@ -41,11 +41,16 @@ def _blank(value) -> bool:
 
 
 def _text_values(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for v in value:
-            yield from _text_values(v)
+    # A loop, not recursion: a deeply nested field must not crash the lint.
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, list):
+            stack.extend(v)
+        elif isinstance(v, dict):
+            stack.extend(v.values())
 
 
 def lint_records(records) -> list[str]:
@@ -57,18 +62,19 @@ def lint_records(records) -> list[str]:
             probs.append(f"line {n}: not a JSON object")
             continue
         rid = rec.get("id")
-        name = rid if isinstance(rid, str) and rid.strip() else f"line {n}"
+        m = ID_RX.fullmatch(rid) if isinstance(rid, str) else None
+        # Only a well-formed id is echoed bare; anything else goes by line number.
+        name = rid if m else f"line {n}"
 
         if _blank(rid) or not isinstance(rid, str):
             probs.append(f"line {n}: no id")
         else:
-            m = ID_RX.fullmatch(rid)
             if not m:
-                probs.append(f"{name}: id {rid!r} is not a group letter and a number")
+                probs.append(f"{name}: id {ascii(rid)} is not a group letter and a number")
             elif rec.get("group") != m.group(1):
-                probs.append(f"{name}: id {rid} is not in its group {rec.get('group')!r}")
+                probs.append(f"{name}: id {rid} is not in its group {ascii(rec.get('group'))}")
             if rid in seen:
-                probs.append(f"{rid}: number used twice (lines {seen[rid]} and {n})")
+                probs.append(f"{name}: number used twice (lines {seen[rid]} and {n})")
             else:
                 seen[rid] = n
 
@@ -81,14 +87,16 @@ def lint_records(records) -> list[str]:
             probs.append(f"{name}: no kind")
         else:
             for k in kinds:
-                if k not in KINDS:
-                    probs.append(f"{name}: kind {k!r} is not one of {', '.join(KINDS)}")
+                if not isinstance(k, str):
+                    probs.append(f"{name}: a kind is not text")
+                elif k not in KINDS:
+                    probs.append(f"{name}: kind {ascii(k)} is not one of {', '.join(KINDS)}")
 
         fits = rec.get("fits")
         if _blank(fits) or not isinstance(fits, str):
             probs.append(f"{name}: no fit")
         elif fits not in FITS:
-            probs.append(f"{name}: fit {fits!r} is not one of {', '.join(FITS)}")
+            probs.append(f"{name}: fit {ascii(fits)} is not one of {', '.join(FITS)}")
 
         if _blank(rec.get("from")) or not isinstance(rec.get("from"), str):
             probs.append(f"{name}: no source")
@@ -98,12 +106,17 @@ def lint_records(records) -> list[str]:
             probs.append(f"{name}: no sure mark")
         else:
             for s in sure:
-                if s not in SURE:
-                    probs.append(f"{name}: sure mark {s!r} is not one of {', '.join(SURE)}")
+                if not isinstance(s, str):
+                    probs.append(f"{name}: a sure mark is not text")
+                elif s not in SURE:
+                    probs.append(f"{name}: sure mark {ascii(s)} is not one of {', '.join(SURE)}")
+
+        if "check" in rec and (_blank(rec["check"]) or not isinstance(rec["check"], str)):
+            probs.append(f"{name}: check is not a name")
 
         for key in rec:
             if key not in REQUIRED_FIELDS and key not in OPTIONAL_FIELDS:
-                probs.append(f"{name}: unknown field {key!r}")
+                probs.append(f"{name}: unknown field {ascii(key)}")
 
         for value in rec.values():
             for text in _text_values(value):
@@ -121,7 +134,7 @@ def _no_repeated_keys(pairs):
     keys = [k for k, _ in pairs]
     for k in keys:
         if keys.count(k) > 1:
-            raise _RepeatedKey(f"field {k!r} given twice")
+            raise _RepeatedKey(f"field {ascii(k)} given twice")
     return dict(pairs)
 
 
