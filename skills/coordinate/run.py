@@ -247,43 +247,79 @@ def take_top_line(text, pattern):
     return (found[0] if found else None), "".join(kept), len(found)
 
 
-FEEL_RESULTS = ("pass", "near", "fail", "not measured")
-FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near, fail or not measured), "
-              "then its parts split on \" | \", with fail, near and not measured counts")
-
-
+# Worst last, as ORDER in ui-ux/uiux_core.py. warn comes with the project file (ticket 184).
+FEEL_RESULTS = ("pass", "near", "warn", "not measured", "fail")
+FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near, warn, not measured or fail), "
+              "then its parts split on \" | \", with scan, probe, fail, near and not measured parts, "
+              "its first word the worst result its counts show")
 FEEL_LINE = re.compile(r"^Feel\s*:")
 FEEL_IDS = r"[A-Z]\d+(?:, [A-Z]\d+)*"  # check.py joins the line numbers with ", "
-FEEL_RX = re.compile(r"(pass|near|fail|not measured) \| scan (?:yes|no) \| probe (?:yes|no) \| fail (\d+)(?: \((%s)\))?"
-                     r" \| near (\d+) \| not measured (\d+)(?: \| older \(([^()]*)\))?" % FEEL_IDS)
+_COUNT = r"(0|[1-9]\d*)"
+FEEL_PARTS = {
+    "scan": re.compile(r"scan (?:yes|no)"),
+    "probe": re.compile(r"probe (?:yes|no)"),
+    "fail": re.compile(r"fail %s(?: \((%s)\))?" % (_COUNT, FEEL_IDS)),
+    "near": re.compile(r"near %s" % _COUNT),
+    "not measured": re.compile(r"not measured %s" % _COUNT),
+    "warn": re.compile(r"warn %s(?: \((%s)\))?" % (_COUNT, FEEL_IDS)),
+}
+FEEL_NEEDS = ("scan", "probe", "fail", "near", "not measured")  # warn and the project part came later, so they may be absent
+FEEL_WORDS = re.compile(r"(?:scan|probe|fail|near|not measured|warn|older)\b")
 
 
 def _ids(text):
     return [x.strip() for x in text.split(",") if x.strip()]
 
 
+def _counted(m):
+    """(count, ids) of a fail or warn part, or None when they disagree."""
+    count, ids = int(m.group(1)), _ids(m.group(2) or "")
+    return (count, ids) if len(ids) == count and len(set(ids)) == count else None
+
+
 def feel_problems(value):
-    """What is wrong with a Feel line (ticket 183). It must be the last line of ui-ux/check.py, as it printed, with
-    its first word the worst result its counts show. A fail is refused unless each failed line is marked " | older (<lines>)"."""
-    m = FEEL_RX.fullmatch(value.strip())  # one line, spaced as check.py prints it
-    if not m:
+    """What is wrong with a Feel line (ticket 183). It must be the last line of ui-ux/check.py, as it printed: one line,
+    split on " | ", each known part once, other parts (such as the project part) free. Its first word is the worst result
+    its counts show. A fail is refused unless each failed line is marked " | older (<lines>)"."""
+    line = value.strip()
+    if not value.startswith(" ") or value[1:2].isspace() or "\n" in line:
         return [FEEL_SHAPE]
-    head, fails, named, nears, unmeasured, older = m.groups()
-    fails, nears, unmeasured = int(fails), int(nears), int(unmeasured)
-    failed = _ids(named or "")
-    if len(failed) != fails or len(set(failed)) != fails or (not fails and named is not None):
+    parts = line.split(" | ")
+    if parts[0] not in FEEL_RESULTS:
         return [FEEL_SHAPE]
-    worst = "fail" if fails else "not measured" if unmeasured else "near" if nears else "pass"
-    if head != worst:
+    found, older = {}, None
+    for part in parts[1:]:
+        if part.startswith("older"):
+            m = re.fullmatch(r"older \(([^()]*)\)", part)
+            if not m or older is not None:
+                return [FEEL_SHAPE]
+            older = _ids(m.group(1))
+            if not older or len(set(older)) != len(older):
+                return ["Feel's older mark must name each line once, as \" | older (<lines>)\""]
+            continue
+        key = next((k for k, rx in FEEL_PARTS.items() if rx.fullmatch(part)), None)
+        if key is None:
+            if not part or part != part.strip() or FEEL_WORDS.match(part):
+                return [FEEL_SHAPE]  # a known part written wrong, or spaced wrong
+        elif key in found:
+            return [FEEL_SHAPE]
+        else:
+            found[key] = FEEL_PARTS[key].fullmatch(part)
+    if any(k not in found for k in FEEL_NEEDS):
         return [FEEL_SHAPE]
-    problems, marked = [], []
-    if older is not None:
-        marked = _ids(older)
-        if not marked or len(set(marked)) != len(marked):
-            problems.append("Feel's older mark must name each line once, as \" | older (<lines>)\"")
-        stray = [x for x in marked if x not in failed]
-        if stray:
-            problems.append("Feel marks older on a line that did not fail: %s" % ", ".join(stray))
+    fail = _counted(found["fail"])
+    warn = _counted(found["warn"]) if "warn" in found else (0, [])
+    if fail is None or warn is None:
+        return [FEEL_SHAPE]
+    (fails, failed), warns = fail, warn[0]
+    nears, unmeasured = int(found["near"].group(1)), int(found["not measured"].group(1))
+    worst = "fail" if fails else "not measured" if unmeasured else "warn" if warns else "near" if nears else "pass"
+    if parts[0] != worst:
+        return [FEEL_SHAPE]
+    problems, marked = [], older or []
+    stray = [x for x in marked if x not in failed]
+    if stray:
+        problems.append("Feel marks older on a line that did not fail: %s" % ", ".join(stray))
     left = [x for x in failed if x not in marked]
     if left:
         problems.append("Feel shows a fail: %s. Fix it, or mark a fault in a part this ticket did not change "
@@ -327,6 +363,8 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems.append("lines are out of order or repeated (a list line starts with \"- \")")
     if found[0].strip():
         problems.append("there is text before the first line")
+    if re.search(r"^Feel[ \t]+:", text, re.M):
+        problems.append("write the Feel line as \"Feel:\", with no space before the colon (it says \"Feel :\")")
     feel = dict(pairs).get("Feel", pulled_feel)
     if pulled_feel_n > 1:
         problems.append("Feel is repeated")

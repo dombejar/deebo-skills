@@ -109,7 +109,6 @@ class FeelLine(unittest.TestCase):
                     "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 2",
                     "Feel: not measured | scan yes | probe yes | fail 0 | near 0 | not measured 0",
                     "Feel: near | scan yes | probe yes | fail 0 | near 0 | not measured 0",
-                    "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | whatever",
                     "Feel: pass | scan yes | probe yes | fail 0 (I2) | near 0 | not measured 0",
                     "Feel: fail | scan yes | probe yes | fail 2 (I2) | near 0 | not measured 0",
                     "Feel: fail | scan yes | probe yes | fail 2 (I2, I2) | near 0 | not measured 0 | older (I2)"):
@@ -124,6 +123,43 @@ class FeelLine(unittest.TestCase):
     def test_an_older_mark_must_name_each_line_once(self):
         for bad in (FAIL_I2 + " | older ()", FAIL_I2 + " | older (I2, I2)"):
             self.assertRefused(report(feel=bad + "\n"), "older")
+
+
+    def test_the_eight_part_line_with_warn_and_the_project_part_passes(self):
+        # ticket 184 adds "warn N (ids)" and a project part at the end, and "warn" as a first word
+        for good in ("Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 0 | no project file",
+                     "Feel: warn | scan yes | probe no | fail 0 | near 1 | not measured 0 | warn 1 (J2) | changed J2 to warn",
+                     "Feel: near | scan yes | probe yes | fail 0 | near 2 | not measured 0 | warn 0 | changed none"):
+            self.assertOk(report(feel=good + "\n"))
+
+    def test_warn_is_not_a_fail_but_a_fail_beside_it_still_is(self):
+        self.assertRefused(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I2) | near 0 | not measured 0"
+                                       " | warn 1 (J2) | changed J2 to warn\n"), "Feel shows a fail", "I2")
+        self.assertOk(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I2) | near 0 | not measured 0"
+                                  " | warn 1 (J2) | changed J2 to warn | older (I2)\n"))
+
+    def test_the_first_word_must_be_the_worst_result_with_warn_in_the_order(self):
+        for bad in ("Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 1 (J2) | changed none",
+                    "Feel: warn | scan yes | probe yes | fail 0 | near 0 | not measured 1 | warn 1 (J2) | changed none",
+                    "Feel: warn | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 0 | changed none",
+                    "Feel: warn | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 2 (J2) | changed none"):
+            self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
+
+    def test_three_or_more_older_fails_pass_the_word_limit(self):
+        ids = "A1, A2, B1, C3, D4"
+        self.assertOk(report(feel="Feel: fail | scan yes | probe yes | fail 5 (%s) | near 0 | not measured 0"
+                                  " | warn 0 | no project file | older (%s)\n" % (ids, ids)))
+
+    def test_the_colon_spacing_and_the_counts_are_as_printed(self):
+        for bad in ("Feel:pass | scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel:  pass | scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel:\tpass | scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel: pass | scan yes | probe yes | fail 00 | near 0 | not measured 0",
+                    "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | near 0"):
+            self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
+
+    def test_a_feel_line_with_a_space_before_the_colon_is_refused(self):
+        self.assertRefused(report(feel="Feel : " + FAIL_I2[6:] + "\n", screen=False), "Feel :")
 
 
 class OldRules(unittest.TestCase):
