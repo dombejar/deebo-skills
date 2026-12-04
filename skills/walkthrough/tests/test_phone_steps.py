@@ -182,6 +182,15 @@ class PhoneStepsTest(unittest.TestCase):
             w, h = png_size(self.out / f["file"])
             self.assertGreater(w, 3 * h)  # a strip: frames side by side
 
+    def test_tap_to_answer_time_holds_with_frames_on(self):
+        self.assertEqual(self.run_cli(LATE, "--frames", "--step-timeout", "8"), 0)
+        tap, answer = self.report()["steps"][1:3]
+        self.assertIsInstance(tap["frames_ms"], int)
+        self.assertGreater(tap["frames_ms"], 0)
+        # the button answers after a set 600 ms; the frames eat part of that wait
+        self.assertGreaterEqual(tap["ms"] + tap["frames_ms"] + answer["ms"], 500)
+        self.assertNotIn("frames_ms", answer)
+
     def test_no_frames_without_the_flag(self):
         self.assertEqual(self.run_cli(WIDE), 0)
         self.assertEqual(list(self.out.glob("frames-*")), [])

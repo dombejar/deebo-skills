@@ -664,10 +664,12 @@ def browse(args, steps, out, report):
                     if not vid:
                         rec["ms"] = ms_since(began)
                     if not vid and getattr(args, "frames", False) and step["do"] in ("click", "tap"):
+                        framed = time.perf_counter()  # the page keeps going while the frames are taken
                         shots, at = frames(page, args, report)
                         sheet = sheet or browser.new_page()
                         strip(sheet, shots, at, out / f"frames-step-{i}.png")
                         rec["frames"] = {"file": f"frames-step-{i}.png", "at_ms": at}
+                        rec["frames_ms"] = ms_since(framed)
                 except Exception as e:
                     if not vid and "ms" not in rec:
                         rec["ms"] = ms_since(began)
