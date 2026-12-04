@@ -15,9 +15,12 @@ HERE = Path(__file__).resolve().parent
 LINES = HERE / "lines.jsonl"
 CHECKS_DIR = HERE / "checks"
 
-PASS, NEAR, NOT_MEASURED, FAIL = "pass", "near", "not measured", "fail"
-# Worst last: a line takes the worst result of its findings.
-ORDER = (PASS, NEAR, NOT_MEASURED, FAIL)
+PASS, NEAR, WARN, NOT_MEASURED, FAIL = "pass", "near", "warn", "not measured", "fail"
+# Worst last: a line takes the worst result of its findings. A warn is a fail
+# that a project's file moved to warn: it is shown, and it does not block.
+ORDER = (PASS, NEAR, WARN, NOT_MEASURED, FAIL)
+# The words a check may give. Only the project file moves a line to warn.
+CHECK_RESULTS = (PASS, NEAR, NOT_MEASURED, FAIL)
 
 KNOWN_APPS = ("phone", "desk")
 PARTS = ("scan", "probe")
@@ -56,6 +59,38 @@ class Finding:
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+
+class NoScale(BaseException):
+    """A check asked for a scale the project's design file does not give.
+
+    A BaseException, so a check's own `except Exception` cannot swallow it
+    and pass a line that was never measured.
+    """
+
+
+# The project file in use, set by check.py before any check runs. None: no project file.
+_PROJECT = None
+
+
+def use_project(project) -> None:
+    global _PROJECT
+    _PROJECT = project
+
+
+def scale(name: str) -> list[float]:
+    """The steps of one scale from the project's design file, such as scale("space").
+
+    A check that needs a scale calls this. With no design file, or no such
+    scale in it, the check's line is "not measured: no scale".
+    """
+    if _PROJECT is None:
+        raise NoScale(f'no scale "{name}": no project file, so no design file')
+    if _PROJECT.design_file is None:
+        raise NoScale(f'no scale "{name}": the project file names no design file')
+    if name not in _PROJECT.scales:
+        raise NoScale(f'no scale "{name}" in {_PROJECT.design_file.name}')
+    return list(_PROJECT.scales[name])
 
 
 def judge(value: float, limit: float, near: float, higher_is_better: bool = True) -> str:
@@ -137,8 +172,8 @@ def _bad_finding(check: Check, f) -> str:
     """Why a check's finding cannot be taken, or ""."""
     if not isinstance(f, Finding):
         return f"something that is not a Finding ({type(f).__name__})"
-    if f.result not in ORDER:
-        return f"the result word {f.result!r}, not one of {', '.join(ORDER)}"
+    if f.result not in CHECK_RESULTS:
+        return f"the result word {f.result!r}, not one of {', '.join(CHECK_RESULTS)}"
     if f.line != check.line:
         return f"a finding for line {f.line!r}, not {check.line}"
     if not isinstance(f.part, dict):
@@ -172,6 +207,9 @@ def collect(check: Check, produce) -> tuple[list[Finding], bool]:
                 out.append(Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} gave {why}"))
                 return out, False
             out.append(f)
+    except NoScale as exc:
+        out.append(Finding(check.line, NOT_MEASURED, {}, note=str(exc)))
+        return out, False
     except BaseException as exc:  # even sys.exit() in a check must not stop the run
         if isinstance(exc, KeyboardInterrupt):
             raise
@@ -211,12 +249,21 @@ def line_results(findings: list[Finding], asked: list[str]) -> dict[str, str]:
     return out
 
 
-def feel_line(results: dict[str, str], scan: bool, probe: bool) -> str:
-    """The one summary line for a builder's report (line T6). Split it on ' | '."""
+def feel_line(results: dict[str, str], scan: bool, probe: bool, project: str = "no project file") -> str:
+    """The one summary line for a builder's report (line T6). Split it on ' | '.
+
+    project: "no project file", or which lines the project changed, such as
+    "changed J2 to warn" or "changed none".
+    """
     by = {r: [lid for lid, res in results.items() if res == r] for r in ORDER}
     head = next((r for r in reversed(ORDER) if by[r]), PASS)
-    fail = f"fail {len(by[FAIL])}" + (f" ({', '.join(by[FAIL])})" if by[FAIL] else "")
+
+    def counted(word):
+        ids = by[word]
+        return f"{word} {len(ids)}" + (f" ({', '.join(ids)})" if ids else "")
+
     return " | ".join([
         f"Feel: {head}", f"scan {'yes' if scan else 'no'}", f"probe {'yes' if probe else 'no'}",
-        fail, f"near {len(by[NEAR])}", f"not measured {len(by[NOT_MEASURED])}",
+        counted(FAIL), f"near {len(by[NEAR])}", f"not measured {len(by[NOT_MEASURED])}",
+        counted(WARN), project,
     ])
