@@ -1166,11 +1166,36 @@ class WalkGateTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.gate()["status"], "failed")
 
+    def test_a_line_that_also_names_a_model_is_not_a_plain_none(self):
+        # the brackets must not span the line: text after the closing bracket means the app calls a model
+        for line in ("- App model: none (CLAUDE.md) for the UI; gpt-4o-mini for search (t-12)", "- App model: none (CLAUDE.md) and fake-model-2 (t-12)",
+                     "- App model: none (CLAUDE.md), fake-model-2", "- App model: none (CLAUDE.md (t-12))", "- App model: `none (CLAUDE.md)` for the UI",
+                     "- App model: none (CLAUDE.md)."):
+            self.app(line)
+            r = self.walk()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.gate()["status"], "failed", line)
+            self.assertIn("Ask Dom", r.stdout)
+        self.app("- App model:   `none  (CLAUDE.md, t-12)`  ")  # spaces alone change nothing
+        self.assertEqual(self.walk().returncode, 0)
+        self.assertEqual(self.gate()["why"], "The build rules say the app calls no model. Source: CLAUDE.md, t-12.")
+
+    def test_a_word_that_says_no_model_is_known_is_not_a_model_call(self):
+        self.app()
+        before = self.state.read_bytes()
+        for word in ("unclear", "unspecified", "unknown", "missing", "unconfirmed", "Unclear", "still unconfirmed"):
+            r = self.walk("5 of 5", word)
+            self.assertNotEqual(r.returncode, 0, word)
+            self.assertIn("neither", r.stderr)
+            self.assertEqual(self.state.read_bytes(), before, word)
+        self.assertEqual(self.walk("5 of 5", "fake-unclear-2").returncode, 0)  # part of a name is still a name
+        self.assertEqual(self.gate()["status"], "passed")
+
     def test_rules_named_by_flag_are_the_ones_read(self):
         self.app()
         other = self.dir / "other" / "BUILD-RULES.md"
         other.parent.mkdir()
-        other.write_bytes(TABLE.replace("- Routing table:", "- app model: None (ticket t-3).\n- Routing table:").replace("\n", "\r\n").encode("utf-8-sig"))
+        other.write_bytes(TABLE.replace("- Routing table:", "- app model: None (ticket t-3)\n- Routing table:").replace("\n", "\r\n").encode("utf-8-sig"))
         self.assertEqual(self.walk().returncode, 0)
         self.assertEqual(self.gate()["status"], "failed")
         self.assertEqual(self.walk("5 of 5", "none shown", "PASS", "--rules", other).returncode, 0)
