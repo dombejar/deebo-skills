@@ -68,13 +68,13 @@ Extra output: `walkthrough.mp4`, `captions.json` (`index`, `caption`, `start`, `
 
 Per-ticket videos are off by default. Make a video for Dom only when he asks. Instead, run one walk per batch. The walk records a video for its own review only. A batch is all the tickets on one integration branch. Walk that branch after its last ticket and any whole-branch review fixes, before it merges to the main branch.
 
-1. Start the real app with its real model on. Use made-up data only, and make it plainly fake (for example `Test Client 01`). The blind review cannot tell a realistic made-up name from a real one, so it answers `FIX`, and that holds the merge.
+1. Start the real app, with its real model on if it calls one. Use made-up data only, and make it plainly fake (for example `Test Client 01`). The blind review cannot tell a realistic made-up name from a real one, so it answers `FIX`, and that holds the merge.
 2. Run `walkthrough.py run --mode video` with the project's steps. Give every step a caption, because a step with no caption gets no frame. Set `--step-timeout` longer than the slowest model call. Do not use `--voice`. Video mode is what makes the frames for the review. The video stays in `--out` and does not go to Dom.
 3. Run the privacy review below on that output. A failed step writes no review pack, so the review cannot run.
 4. Write the result as one line: `Walk on made-up data: <passed> of <total> steps passed. Model called: <name, or none shown>. Privacy review: PASS, FIX or not run.`
-5. Name the model from the app's log or its answer, not from its settings.
+5. Name the model from the app's log or its answer, not from its settings. If no call shows, or the app calls no model, write `none shown`, never another word such as `unknown`.
 
-The merge waits until all steps pass, the privacy review says `PASS`, and you can show a model call. If you cannot show a model call, the walk does not count: ask Dom.
+The merge waits until all steps pass, the privacy review says `PASS`, and you can show a model call. An app that calls no model needs no model call, when the `App model` line in the run's build rules says so (`skills/coordinate/SKILL.md`, section 2). For any other app, a walk with no model call does not count: ask Dom. The coordinator gives the line from step 4 to `run.py walk`, which applies this rule.
 
 ## Review pack and the privacy review (before a walk or a video counts)
 
