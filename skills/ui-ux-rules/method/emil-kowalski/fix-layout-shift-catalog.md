@@ -5,14 +5,15 @@
 > We changed it:
 > - Cut the macOS System Settings steps for scrollbars; the sentence now just says to test with scrollbars always visible.
 > - Changed three mentions of watching a video to watching the page load.
+> - Reworded "the report" from the cut script to the agent's own before-and-after table.
 >
 > Hidden characters: none.
 
 # Layout Shift Catalog
 
-Causes of layout shift, grouped by what arrives or changes late. Each row says how the shift shows up in the report, why it happens, and the fix. Every fix follows the same rule: make the final size known before the content arrives.
+Causes of layout shift, grouped by what arrives or changes late. Each row says how the shift shows up in your before-and-after table, why it happens, and the fix. Every fix follows the same rule: make the final size known before the content arrives.
 
-The report names the element that *moved*. The cause is usually something above it or beside it that *changed size*. Look up the cause, not the element that moved.
+The table names the element that *moved*. The cause is usually something above it or beside it that *changed size*. Look up the cause, not the element that moved.
 
 ---
 
@@ -198,4 +199,4 @@ The Layout Instability API reports elements whose start position changed between
 - an element that grows without moving anything (a box growing at the bottom of the page),
 - shifts entirely outside the viewport.
 
-Watch every page load for movement the report doesn't list. Text whose width changes in place is the most common miss: if nothing beside it moves, the API sees nothing, but the user sees the text jitter.
+Watch every page load for movement the table doesn't list. Text whose width changes in place is the most common miss: if nothing beside it moves, the API sees nothing, but the user sees the text jitter.

@@ -8,14 +8,15 @@
 > - Cut the Save the Report step, its storage command and JSON, and the line that names a command to re-run.
 > - Filled the blanks: suggested commands became method files in this folder, and the last step points to polish.md.
 > - Dropped the link to audit.native.md, which was not copied.
+> - Pointed native projects at ios.md and android.md; the document-them line now names the method file that fits each issue.
 >
 > Hidden characters: none.
 
-Run systematic **technical** quality checks and generate a comprehensive report. Don't fix issues; document them for other commands to address.
+Run systematic **technical** quality checks and generate a comprehensive report. Don't fix issues; document them, and name the method file that fits each one.
 
 This is a code-level audit, not a design critique. Check what's measurable and verifiable in the implementation.
 
-**Web only.** Native platforms (`ios` / `android` / `adaptive`) are not covered here.
+**Web only.** Native platforms (`ios` / `android` / `adaptive`) are covered by [ios.md](ios.md) and [android.md](android.md) instead.
 
 ## Diagnostic Scan
 

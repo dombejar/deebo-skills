@@ -6,12 +6,13 @@
 > - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
 > - Cut the YAML frontmatter at the top.
 > - Wrote the two dark theme-color values as rgb(10 10 10), the same color, because a hex color starting with a digit is not allowed here.
+> - Linked our copies of animate and review-animations; named the skill that was not copied as "not copied here".
 >
 > Hidden characters: none.
 
 # Feeling Native On Mobile
 
-A fix-it skill. It does ONE thing: take a web app that feels like a website on a phone and remove, one by one, the tells that give it away. It does not design motion (that's `animate`), review motion (that's `review-animations`), or build for React Native (that's `animate-expo`). The rules here are about the platform layer — viewport, touch, scroll, safe areas, the browser chrome — where a handful of lines decide whether the app feels installed or embedded.
+A fix-it skill. It does ONE thing: take a web app that feels like a website on a phone and remove, one by one, the tells that give it away. It does not design motion (that's [animate.md](animate.md)), review motion (that's [review-animations.md](review-animations.md)), or build for React Native (that's `animate-expo`, not copied here). The rules here are about the platform layer — viewport, touch, scroll, safe areas, the browser chrome — where a handful of lines decide whether the app feels installed or embedded.
 
 ## Operating Posture
 

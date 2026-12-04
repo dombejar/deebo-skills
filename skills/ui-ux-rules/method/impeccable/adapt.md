@@ -5,6 +5,8 @@
 > We changed it:
 > - Dropped the link to adapt.native.md, which is not copied here; kept the sentence that points native projects elsewhere.
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+> - Pointed native projects at ios.md and android.md, and removed the name of a file that was not copied.
+> - Kept the "Additional context needed" lines in every file that has one; they only ask what to learn about the project.
 >
 > Hidden characters: none.
 
@@ -12,7 +14,7 @@
 
 Adapt an existing design to a different context: another screen size, device, platform, or use case. The trap is treating adaptation as scaling. The job is rethinking the experience for the new context.
 
-**Web only** (mobile web included). Native platforms (`ios` / `android` / `adaptive`) route to a native adaptation guide instead; if the project is native, switch to it now.
+**Web only** (mobile web included). Native platforms (`ios` / `android` / `adaptive`) are covered by [ios.md](ios.md) and [android.md](android.md) instead; if the project is native, use those.
 
 ---
 
@@ -210,7 +212,7 @@ When the adaptation feels native to each context, do the final pass with [polish
 
 ## Reference Material
 
-The sections below were previously `responsive-design.md` and live inline now so the adapt flow has its deep responsive reference in one place.
+The sections below are the deep responsive reference for the adapt flow.
 
 ### Responsive Design
 

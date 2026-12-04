@@ -6,12 +6,13 @@
 > - Deleted the hidden rule comments, the sentence about the design hook, and the `shot` and `font-fetch` commands.
 > - Dropped the codex tags around four bullets; the bullets stay.
 > - Changed the body measure from 65-75ch to 45-75ch, to match list line J17.
+> - Dropped the clause on not announcing the checklist.
 >
 > Hidden characters: none.
 
 # Craft floor
 
-Load this after the direction is settled, and build without announcing the checklist. A pinned brief or the committed visual world overrides anything here except a line marked as a ban; your own habit does not.
+Load this after the direction is settled. A pinned brief or the committed visual world overrides anything here except a line marked as a ban; your own habit does not.
 
 ## Verify
 

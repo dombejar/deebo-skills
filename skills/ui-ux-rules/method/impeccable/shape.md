@@ -4,6 +4,8 @@
 >
 > We changed it:
 > - Dropped the link to new-work.md, which is not copied here; kept its name as plain text.
+> - Reworded the maker's new-work file as a separate design task not covered here.
+> - Changed the question-tool rule to: ask, then stop until the person answers.
 >
 > Hidden characters: none.
 
@@ -17,7 +19,7 @@ Do not write code or choose visual direction yet.
 
 ### Cadence
 
-- Use the structured question tool when available; otherwise ask and stop.
+- Ask, then stop until the person answers.
 - Ask two or three related questions per round, then wait. One round is the default; add a second only when the answers expose a material gap.
 - Do not dump a questionnaire, repeat settled facts, or turn obvious facts into menus. Assert the likely reading and invite correction.
 - A sparse prompt requires at least one answer round. A precise prompt may need only a compact confirmation.
@@ -41,11 +43,11 @@ Run only for material unresolved decisions:
 - What must remain untouched? What would make the result feel wrong even if it looked polished?
 - Which platform, framework, performance, accessibility, localization, or delivery constraints are binding?
 
-Never ask for CSS values or canned aesthetic lanes. New-work owns visual-world and concept choices.
+Never ask for CSS values or canned aesthetic lanes. A new visual identity is a separate design task; it is not covered here.
 
 ## Phase 2: Resolve the design direction
 
-For new surfaces, brand expansion, or replacement, follow new-work.md through visual authority, any world workshop, and concept choice. Reuse discovery, then return before its contract, persistence, or implementation. Inside an established world, use its concept process only when composition or interaction remains materially open.
+For new surfaces, brand expansion, or replacement, a new visual identity is a separate design task; it is not covered here. Reuse discovery for the brief. Inside an established world, use its concept process only when composition or interaction remains materially open.
 
 ## Phase 3: Write the brief
 

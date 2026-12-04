@@ -7,6 +7,8 @@
 > - Cut the step that reads a saved critique snapshot, and the step that closes it.
 > - Dropped the mention of the `bolder` command; the text now says to recommend a redesign.
 > - Changed "detector result" to "automated finding" since no detector is named here.
+> - Reworded the maker's design file as the project's own design notes.
+> - Replaced the cut scan step with a plain check by eye.
 >
 > Hidden characters: none.
 
@@ -18,7 +20,7 @@ An automated finding is defect evidence, not proof of quality. Inspect the rende
 
 ## 1. Establish the system
 
-Read DESIGN.md and representative tokens, shared components, patterns, and neighboring flows. If no formal system exists, use coherent project conventions.
+Read the project's design notes (its tokens and rules) if it has them, and representative tokens, shared components, patterns, and neighboring flows. If no formal system exists, use coherent project conventions.
 
 Classify each drift before fixing it:
 
@@ -94,8 +96,8 @@ Walk the complete path again with mouse, keyboard, and touch where applicable. C
 - loading, empty, error, success, disabled, long-content, and missing-content states;
 - zoom, contrast, focus, semantics, and screen-reader names;
 - console errors, layout shift, interaction latency, and image loading everywhere; supported browsers on the web; supported OS versions, runtime warnings, and dropped frames on native;
-- agreement with DESIGN.md, neighboring features, and the user's scope.
+- agreement with the project's design notes, neighboring features, and the user's scope.
 
-Fix real defects and document only narrow intentional exceptions. A clean scan does not replace visual judgment.
+Fix real defects and document only narrow intentional exceptions. Check by eye; no tool result replaces visual judgment.
 
 Finish with a source diff: remove accidental churn, orphaned code, redundant values, and temporary artifacts. Ship only when the feature is functionally complete and consistently finished across the path.

@@ -5,6 +5,7 @@
 > We changed it:
 > - Cut the parenthetical that names the maker's setup command.
 > - Kept the rest whole; no blanks or hand-offs were in this file.
+> - Reworded the maker's project file as the project's own product notes.
 >
 > Hidden characters: none.
 
@@ -487,7 +488,7 @@ Choose personas based on the interface type:
 
 #### Project-Specific Personas
 
-If PRODUCT.md has a `## Users` section, derive 1–2 additional personas from it and from `## Brand Commitments`:
+If the project's product notes (who uses it, and its brand commitments) describe its users, derive 1–2 additional personas from them:
 
 1. Read the target audience description
 2. Identify the primary user archetype not covered by the 5 predefined personas
@@ -496,11 +497,11 @@ If PRODUCT.md has a `## Users` section, derive 1–2 additional personas from it
 ```
 ##### [Role]: "[Name]"
 
-**Profile**: [2-3 key characteristics derived from PRODUCT.md]
+**Profile**: [2-3 key characteristics derived from the project's product notes]
 
 **Behaviors**: [3-4 specific behaviors based on the described audience]
 
 **Red Flags**: [3-4 things that would alienate this specific user type]
 ```
 
-Only generate project-specific personas when PRODUCT.md describes real users. Don't invent audience details; use the 5 predefined personas when no context exists.
+Only generate project-specific personas when the project's product notes describe real users. Don't invent audience details; use the 5 predefined personas when no context exists.

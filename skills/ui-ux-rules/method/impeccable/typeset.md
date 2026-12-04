@@ -8,6 +8,8 @@
 > - Dropped links to new-work.md and live.md, which are not copied here.
 > - Reworded the two mentions of the detector's findings as plain advice.
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+> - Reworded the maker's new-work file as a separate design task not covered here.
+> - Reduced the sub-agent rule to the order of the checks.
 >
 > Hidden characters: none.
 
@@ -21,11 +23,11 @@ Typography carries information, hierarchy, and voice. Improve it inside the esta
 - **Operate + Read:** stability, scanability, and measure come first. A single well-tuned family and fixed role scale are often right.
 - **Native:** follow [ios.md](ios.md) or [android.md](android.md), including platform scaling and accessibility behavior.
 
-If typography replacement would create a new identity, route through new-work.md and update DESIGN.md. Otherwise preserve confirmed families and improve their use.
+If typography replacement would create a new identity, a new visual identity is a separate design task; it is not covered here. Otherwise preserve confirmed families and improve their use.
 
 ## Two isolated assessments
 
-When a sub-agent tool is available and permitted, run these independently; otherwise run them yourself in this order. Do not let mechanical findings anchor the design assessment.
+Run these checks in this order. Do not let mechanical findings anchor the design assessment.
 
 1. **Typographic assessment:** inspect representative pages and styles. Answer every question below with a file, selector, or computed value:
    - **Authority and fit:** Which faces, weights, and roles are established? Do they fit the product and selected world, or are they unexamined defaults? Is every family necessary?

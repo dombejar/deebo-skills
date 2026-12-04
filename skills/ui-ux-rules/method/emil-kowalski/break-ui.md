@@ -6,12 +6,13 @@
 > - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
 > - Cut the YAML frontmatter at the top.
 > - Pointed the catalog link at `break-ui-catalog.md`.
+> - Named the skills that were not copied as "not copied here", and linked our copy of review-animations.
 >
 > Hidden characters: none.
 
 # Breaking UI
 
-An adversarial skill. It does ONE thing: take a piece of UI that looks right with demo data, find the realistic worst case for every value it renders, put both datasets behind a toggle, and report what broke. It does not redesign the component (that's `prototype`), critique its taste (that's `emil-design-eng`), or review its motion (that's `review-animations`).
+An adversarial skill. It does ONE thing: take a piece of UI that looks right with demo data, find the realistic worst case for every value it renders, put both datasets behind a toggle, and report what broke. It does not redesign the component (that's `prototype`, not copied here), critique its taste (that's `emil-design-eng`, not copied here), or review its motion (that's [review-animations.md](review-animations.md)).
 
 ## Operating Posture
 

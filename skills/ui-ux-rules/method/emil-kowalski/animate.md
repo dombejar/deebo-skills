@@ -7,12 +7,13 @@
 > - Cut the YAML frontmatter at the top.
 > - Pointed the recipes links at `animate-recipes.md`.
 > - Dropped the path to a skill file that was not copied; the sentence now says to pick a library built for it.
+> - Named the skills that were not copied as "not copied here", and linked our copy of review-animations.
 >
 > Hidden characters: none.
 
 # Building Animations
 
-A construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`), critique a diff (that's `review-animations`), hunt for places that could animate (that's `find-animation-opportunities`), or build for React Native (that's `animate-expo`).
+A construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`, not copied here), critique a diff (that's [review-animations.md](review-animations.md)), hunt for places that could animate (that's `find-animation-opportunities`, not copied here), or build for React Native (that's `animate-expo`, not copied here).
 
 ## Operating Posture
 

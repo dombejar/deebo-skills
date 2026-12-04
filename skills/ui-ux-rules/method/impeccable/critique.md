@@ -9,17 +9,19 @@
 > - Cut the DEGRADED banners; this removed U+FE0F, which only made a warning sign show as an emoji.
 > - Added a short Evidence From the Page step in place of the detector step; it only says to look and note what you saw.
 > - Filled the blanks: suggested commands became method files in this folder, and the questions line says to ask and wait.
+> - Reworded the maker's project files as the project's own product notes, and "the chat response" as "the report".
+> - Dropped the rules on message layout; kept the method of writing the report, then asking what to fix first.
 >
 > Hidden characters: none.
 
 ### Purpose
 
-Resolve one stable target, assess it as a design director, synthesize a design critique, and ask the user what to improve next. The chat response is the deliverable.
+Resolve one stable target, assess it as a design director, synthesize a design critique, and ask the user what to improve next. The report is the deliverable.
 
 ### Hard Invariants
 
 - Viewable targets require inspection of the live page when you can open it.
-- The question is the LAST thing in the response. Write the entire report out first, then ask; nothing follows the question. Prose emitted after a structured question is withheld until the user answers it, so a report written after the question reads as if the critique never ran.
+- Write the entire report first, then ask the person what to fix first.
 - A run that ends with neither the targeted questions nor a literal `Questions skipped: <reason>` line is an incomplete run. The report is not the finish; the close is.
 
 ### Setup
@@ -40,7 +42,7 @@ Evaluate:
 - **Emotional journey**: peak-end rule, emotional valleys, reassurance at high-stakes moments.
 - **Nielsen heuristics**: consult the Heuristics Scoring Guide in [critique-rubric.md](critique-rubric.md); score all 10 heuristics 0-4, marking any heuristic the mode-applicability rule allows as `n/a` instead of forcing a number.
 
-- **Persona red flags**: select personas with the Selecting Personas table in [critique-rubric.md](critique-rubric.md), plus 1-2 project-specific ones from PRODUCT.md's `## Users` when it has one, and walk each through the primary action.
+- **Persona red flags**: select personas with the Selecting Personas table in [critique-rubric.md](critique-rubric.md), plus 1-2 project-specific ones from the project's product notes (who uses it, and its brand commitments) when they describe users, and walk each through the primary action.
 
 Read [critique-rubric.md](critique-rubric.md) before scoring.
 
@@ -56,7 +58,7 @@ When the target can be viewed, open it in a fresh tab and look at it at the phon
 
 Write one report from Assessment A and the page evidence. Do not simply concatenate; weave the findings together.
 
-The chat response is the primary user-facing deliverable. Present the full structured critique below in chat; do not replace it with a summary and a link.
+The report is the primary deliverable. Present the full structured critique below; do not replace it with a summary and a link.
 
 Structure your feedback as a design director would:
 
@@ -109,7 +111,7 @@ For each issue, tag with **P0-P3 severity** (see [Issue Severity below](#issue-s
 #### Persona Red Flags
 > *Use Assessment A's persona red flags; it selected the personas from [critique-rubric.md](critique-rubric.md).*
 
-Assessment A selected 2-3 personas most relevant to this interface type (the selection table in critique-rubric.md). If the project's product notes describe its users, also generate 1-2 project-specific personas from it and from its brand commitments.
+Assessment A selected 2-3 personas most relevant to this interface type (the selection table in critique-rubric.md). If the project's product notes (who uses it, and its brand commitments) describe its users, also generate 1-2 project-specific personas from it and from its brand commitments.
 
 For each selected persona, walk through the primary user action and list specific red flags found:
 
@@ -141,13 +143,13 @@ Every finding that survived synthesis, one row each: `| ID | P | H | Where | Wha
 - Don't soften criticism. Developers need honest feedback to ship great design.
 ### Deliver the Report
 
-Write the full report into the chat response now. This is the deliverable.
+Write the full report now. This is the deliverable.
 
 ### Ask the User
 
 **After presenting findings**, use targeted questions based on what was actually found. Ask the person, and wait for the answer. These answers will shape the action plan.
 
-Ask in the same message that carries the report, with the report written out first and the question last. Do not split the two across turns: a turn that ends on the report is a turn that ends, and the questions never arrive. Order within the message is what matters, because prose emitted after a structured question is withheld until the user answers.
+Write the report first, then ask.
 
 Ask questions along these lines (adapt to the specific findings; do not ask generic questions):
 

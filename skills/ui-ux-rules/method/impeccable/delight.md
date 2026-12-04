@@ -4,6 +4,7 @@
 >
 > We changed it:
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+> - Reworded the maker's design file as the project's own design notes.
 >
 > Hidden characters: none.
 
@@ -20,7 +21,7 @@ Make the experience memorable at moments that earn it. Delight is not a layer of
 
 ## Find the opportunity
 
-Inspect the target, DESIGN.md, product voice, repeated-use frequency, and emotional context. Look for:
+Inspect the target, the project's design notes (its tokens and rules) if it has them, product voice, repeated-use frequency, and emotional context. Look for:
 
 - effort worth acknowledging;
 - waiting that can become informative;

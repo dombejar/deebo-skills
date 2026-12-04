@@ -7,6 +7,8 @@
 > - Cut the live-mode section and its parameter example, which only serve the maker's live server.
 > - Dropped links to new-work.md and live.md, which are not copied here.
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+> - Reworded the maker's new-work file as a separate design task not covered here.
+> - Reduced the sub-agent rule to the order of the checks.
 >
 > Hidden characters: none.
 
@@ -20,11 +22,11 @@ Layout turns product priority into reading order, grouping, rhythm, and usable s
 - **Operate + Read:** predictable structure, stable density, and navigable linearity are affordances.
 - **Native:** follow [ios.md](ios.md) or [android.md](android.md) for navigation, insets, adaptation, and touch targets.
 
-Preserve the established visual world. A layout command changes structure inside it; identity replacement belongs to new-work.md.
+Preserve the established visual world. A layout command changes structure inside it; a new visual identity is a separate design task; it is not covered here.
 
 ## Two isolated assessments
 
-When a sub-agent tool is available and permitted, run these independently; otherwise run them yourself in this order.
+Run these checks in this order.
 
 1. **Layout assessment:** inspect representative states and viewports. Answer every question below with rendered or source evidence:
    - **Reading order:** Apply the squint test. With detail blurred, can you still identify the primary element, the secondary element, and the major groups in order?

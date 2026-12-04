@@ -6,6 +6,7 @@
 > - Cut the live-mode section and its parameter example, which only serve the maker's live server.
 > - Dropped links to new-work.md and live.md, which are not copied here.
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+> - Reworded the maker's design file as the project's own design notes, and its new-work file as a separate design task not covered here.
 >
 > Hidden characters: none.
 
@@ -22,7 +23,7 @@ Introduce color as hierarchy, meaning, and atmosphere. Preserve confirmed brand 
 
 ## Audit before choosing
 
-Read DESIGN.md, tokens, assets, current themes, and representative states. Identify:
+Read the project's design notes (its tokens and rules) if it has them, plus tokens, assets, current themes, and representative states. Identify:
 
 - which colors are confirmed brand commitments;
 - current surface, text, action, and semantic roles;
@@ -31,7 +32,7 @@ Read DESIGN.md, tokens, assets, current themes, and representative states. Ident
 - light/dark or data-visualization requirements;
 - whether the task asks for more color or a new identity.
 
-If a new identity is required, use new-work.md. Ask only when a binding brand decision cannot be inferred.
+A new visual identity is a separate design task; it is not covered here. Ask only when a binding brand decision cannot be inferred.
 
 ## Choose a strategy
 
