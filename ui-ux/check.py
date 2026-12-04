@@ -10,7 +10,7 @@ Usage:
   python ui-ux/check.py --list                                    # each check and its line
 
 Prints one line per finding, each line's result, and one `Feel:` line for a
-builder's report. Exit 0: pass or near. Exit 1: a fail or a line not
+builder's report. Exit 0: pass, near or warn. Exit 1: a fail or a line not
 measured. Exit 2: refused.
 """
 from __future__ import annotations
@@ -134,10 +134,15 @@ def main(argv=None) -> int:
         found, failed_loads = run_probes(args.page, app, ready["probe"])
         findings += found
 
-    # A line the project moved to warn: its fails show as warn, and do not block.
+    # A fail shows as warn, and does not block, on a line the project moved to
+    # warn, or on one whose check file sets HOUSE = WARN and the project does
+    # not move to fail. A check never gives warn itself.
+    house = {c.line: getattr(c.module, "HOUSE", FAIL) for c in used if c.module is not None}
     for f in findings:
-        if f.result == FAIL and pf is not None and pf.changed.get(f.line, {}).get("to") == WARN:
-            f.result = WARN
+        if f.result == FAIL:
+            to = pf.changed.get(f.line, {}).get("to") if pf is not None else None
+            if (to or house.get(f.line, FAIL)) == WARN:
+                f.result = WARN
     results = line_results(findings, asked)
     feel = feel_line(results, scan=project is not None, probe=bool(args.page),
                      project=pf.changed_text() if pf is not None else "no project file")

@@ -53,7 +53,7 @@ Each finding names the line, the part (a file and line number, or an element on 
 - `pass`: within the limit.
 - `near`: just short of the limit. It is not a fail.
 - `fail`: past the limit.
-- `warn`: past the limit, on a line the project file moved to warn. It is shown, and it does not block.
+- `warn`: past the limit, on a line that warns. It is shown, and it does not block. A line warns when the project file moves it to warn, or when it is a house warn line (below) and the project file does not move it to fail.
 - `not measured`: the check could not run, with the reason. It is never a pass.
 
 These are not measured, each with its reason:
@@ -90,9 +90,20 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
 - `icon_family`: the one icon family the project uses.
 - `pictures`: pictures of screens the project likes, for the reviewer.
 - `questions`: the project's own question list for the reviewer.
-- `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why. Every house line is a fail, so `fail` only states that on purpose.
+- `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why. On a house fail line, `fail` only states that on purpose. On a house warn line, `fail` makes it block.
 
 The command refuses a project file with an unknown field, a changed line with no reason, a line number the list does not have, or a file it names that does not exist. Each refusal names what is wrong.
+
+## Fail or warn: the house rule
+
+A broken line fails when its source was checked and its words give a number. Every other broken line warns. `house_result(line)` in `scanlib.py` reads it from `lines.jsonl`:
+
+- The source was checked: the line's `sure` holds `C` and not `E`. An `E` marks a part that was not checked, as line A11 says. The list writes `H` on house lines, the ones a house choice or an audit gave (25 of its 27 `H` lines say so in `from`), so `H` does not mean checked.
+- Its words give a number: its `text` holds a digit.
+
+So of the Scan lines in groups G, H and I, I3 and I5 fail, and the others warn. I2 and H1 came first and set no `HOUSE`, so they fail as before.
+
+The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
 
 ## How to add a check
 
@@ -105,9 +116,11 @@ Every line with a Scan or a Probe already names its check in `lines.jsonl`: line
 
    A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it. Even a check's own `except Exception` does not hide that. No house check reads a scale yet: the checks for J1, J2, K4, N2 and O8 come later.
 
+   A check sets `HOUSE = house_result(LINE)`, from `scanlib.py`, when its line may be a house warn line. Its file still gives `fail`, never `warn`: the command turns the fails of a house warn line into warns. A check with no `HOUSE` is a house fail line, as I2 and H1 are.
+
    Each one yields a `Finding` for each fault. A scan finding has `part={"file": path, "line": n}`. A probe finding has `part={"page": run.label, "element": ...}`. Use `judge(value, limit, near)` from `uiux_core.py` to get pass, near or fail.
 2. Add `tests/standins/<name>/` with two kinds of folder:
-   - `bad/`, or `bad-<case>/`: a small made-up page that breaks the line, and `expect.json`. It holds `kind` (`scan` or `probe`), `app`, and the `part` and `value` the output must name, and may add `limit`.
+   - `bad/`, or `bad-<case>/`: a small made-up page that breaks the line, and `expect.json`. It holds `kind` (`scan` or `probe`), `app`, and the `part` and `value` the output must name, and may add `limit`. A house warn line adds `"result": "warn"`.
    - `clean/`, or `clean-<case>/`: a small made-up page that keeps the line. The tests run each part of the check on it, at each kind of app the line fits.
 
 The scan never imports Playwright. Import it in a probe check only inside `measure`. The page code lives in `probe.py` only.

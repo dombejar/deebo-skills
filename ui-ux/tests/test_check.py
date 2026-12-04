@@ -101,7 +101,7 @@ def feel(out: str) -> dict:
              else "near" if n_near else "pass")
     assert head == worst, rows[0]
     return {"line": rows[0], "head": head, "scan": scan == "scan yes", "probe": probe == "probe yes",
-            "fail": n_fail, "near": n_near, "nm": n_nm, "failed": fail}
+            "fail": n_fail, "near": n_near, "nm": n_nm, "failed": fail, "warned": warn}
 
 
 def findings(out: str, prefix: str) -> list[str]:
@@ -149,15 +149,16 @@ def clean_cases():
 @pytest.mark.parametrize("folder,exp", list(bad_cases()))
 def test_bad_standin_names_its_line_part_and_value(folder, exp, site):
     line = folder.parent.name.upper()
+    result = exp.get("result", "fail")  # "warn" for a line whose check sets HOUSE = WARN
     where = ("--project", folder) if exp["kind"] == "scan" else ("--page", site(folder / "index.html"))
     res = run("--app", exp["app"], "--line", line, *where)
-    assert res.returncode == 1, res.stdout + res.stderr
-    hits = findings(res.stdout, f"{line} fail")
+    assert res.returncode == (1 if result == "fail" else 0), res.stdout + res.stderr
+    hits = findings(res.stdout, f"{line} {result}")
     assert any(exp["part"] in ln and exp["value"] in ln for ln in hits), res.stdout
     if "limit" in exp:
         assert any(exp["limit"] in ln for ln in hits), res.stdout
     f = feel(res.stdout)
-    assert f["head"] == "fail" and line in f["failed"], f["line"]
+    assert f["head"] == result and line in f["failed" if result == "fail" else "warned"], f["line"]
 
 
 @pytest.mark.parametrize("folder,part,app", list(clean_cases()))
