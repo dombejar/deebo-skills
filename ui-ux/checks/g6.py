@@ -45,7 +45,8 @@ def scan_project(files):
         if e in (".html", ".htm"):
             html_files.append(path)
     for path, clean, rule in faces:
-        if rule.get("font-display") is None:
+        # A local() face is a fallback: it loads nothing, so it needs no font-display.
+        if "url(" in (rule.get("src") or "").lower() and rule.get("font-display") is None:
             fam = (rule.get("font-family") or "").strip("\"' ")
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(clean, rule.start)},
                           f'@font-face "{fam}" with no font-display', LIMIT)

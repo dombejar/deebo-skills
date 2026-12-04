@@ -61,7 +61,8 @@ def test_the_data_file_names_the_check_and_the_check_is_a_scan(rec):
 @pytest.mark.parametrize("rec", [r for r in GROUP if r["id"] not in BUILT_BEFORE], ids=lambda r: r["id"])
 def test_each_check_holds_its_line_as_the_house_rule_says(rec):
     sure = set(rec["sure"])
-    want = "fail" if "C" in sure and "E" not in sure and re.search(r"\d", rec["text"]) else "warn"
+    checked = bool(sure & {"C", "R"}) and not sure & {"E", "H"}
+    want = "fail" if checked and re.search(r"\d", rec["text"]) else "warn"
     assert house_result(rec["id"]) == want
     assert module(rec["id"].lower()).HOUSE == want
     for exp in (STANDINS / rec["id"].lower()).glob("bad*/expect.json"):
@@ -69,11 +70,21 @@ def test_each_check_holds_its_line_as_the_house_rule_says(rec):
 
 
 def test_the_house_rule_on_its_own_words():
-    assert [r["id"] for r in GROUP if house_result(r["id"]) == "fail"] == ["I3", "I5"]
-    assert house_result("H4") == "warn"    # a number, but its source mark is R
-    assert house_result("H5") == "warn"    # C and E: a part was not checked
+    assert [r["id"] for r in GROUP if house_result(r["id"]) == "fail"] == ["H4", "I3", "I5"]
+    assert house_result("H4") == "fail"    # R alone: read in full, and 0.97 and 100 to 160 ms
     assert house_result("H1") == "fail"    # R and C, and 44
-    assert house_result("F1") == "warn"    # H: a house number, not a checked source
+    assert house_result("H5") == "warn"    # C and E: a part was not checked
+    assert house_result("I2") == "warn"    # C, but no number (its check sets no HOUSE, so it fails)
+    assert house_result("I12") == "warn"   # F: found once, not checked
+    assert house_result("F1") == "warn"    # H: a house number
+    assert house_result("C3") == "warn"    # R and H: a house line, though R and a number
+    assert house_result("C5") == "warn"    # R and H, and 15
+
+
+def test_an_r_line_with_a_number_fails_and_blocks():
+    res = run("--app", "phone", "--line", "H4", "--project", STANDINS / "h4" / "bad")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert any(ln.startswith("H4 fail:") for ln in res.stdout.splitlines()), res.stdout
 
 
 @pytest.mark.parametrize("rec", [r for r in GROUP if r["id"] not in BUILT_BEFORE], ids=lambda r: r["id"])

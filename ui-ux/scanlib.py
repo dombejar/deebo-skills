@@ -28,13 +28,13 @@ def house_result(line: str) -> str:
     """What a broken line gives when no project file changes it: fail or warn.
 
     A line fails when its source was checked and its words give a number:
-    its `sure` holds C (checked against the source) and not E (a part of it
-    was not checked), and its text holds a digit. Every other line warns.
-    The list writes H on house lines, not on checked ones.
+    its `sure` holds C (checked word for word) or R (read in full), holds
+    neither E (a part was not checked) nor H (a house line), and its text
+    holds a digit. Every other line warns.
     """
     rec = load_lines()[line]
     sure = set(rec["sure"])
-    checked = "C" in sure and "E" not in sure
+    checked = bool(sure & {"C", "R"}) and not sure & {"E", "H"}
     return FAIL if checked and re.search(r"\d", rec["text"]) else WARN
 
 

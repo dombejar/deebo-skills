@@ -1,1 +1,1 @@
-{"kind": "scan", "app": "phone", "part": "index.html:4", "value": "<button class=\"buy\"> with no pressed look", "result": "warn"}
+{"kind": "scan", "app": "phone", "part": "index.html:4", "value": "<button class=\"buy\"> with no pressed look", "result": "fail"}

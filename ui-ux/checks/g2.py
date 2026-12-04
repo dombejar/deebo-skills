@@ -2,10 +2,13 @@
 
 Reads each <img> tag (any case) in markup and JSX files: it needs `width` and
 `height` attributes, or an inline style that sets both. A JSX <Image> (capital
-I) needs both, or `fill`. Leaves out comments, <picture>, <source>, CSS
+I) needs both, or `fill`. A tag with a JSX spread ({...props}) may carry the
+size, so it is left out. Leaves out comments, <picture>, <source>, CSS
 background pictures and aspect-ratio.
 """
 from __future__ import annotations
+
+import re
 
 from scanlib import MARKUP_FILES, blank_comments, line_of, house_result, jsx_prop_object, style_attr_decls, tags, top_keys
 from uiux_core import FAIL, Finding
@@ -29,6 +32,8 @@ def _style_keys(tag) -> set[str]:
 def _missing(tag, allow_fill: bool) -> str | None:
     if allow_fill and tag.attr("fill") is not None:
         return None
+    if re.search(r"\{\s*\.\.\.", tag.attrs):
+        return None   # a JSX spread ({...props}) may carry the size: cannot tell
     sk = _style_keys(tag)
     no_w = tag.attr("width") is None and "width" not in sk
     no_h = tag.attr("height") is None and "height" not in sk

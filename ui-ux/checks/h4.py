@@ -77,16 +77,21 @@ def scan_project(files):
             seen.add((sel, "scale"))
             yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale({_num(scale)})", LIMIT)
         base = _norm(r.selector)
-        group = [r] + [b for _, _, b in rules if ":active" not in b.selector and _norm(b.selector) == base]
-        times = [d for g in group for name, d, _, _ in transitions(g)
+        parts = {_norm(s) for s in base.split(",")}
+        group = [r] + [b for _, _, b in rules if ":active" not in b.selector
+                       and parts & {_norm(s) for s in b.selector.split(",")}]
+        named = [d for g in group for name, d, _, _ in transitions(g)
                  if name in ("transform", "all", "scale")]
+        times = [d for d in named if d is not None]
         if (base, "time") in seen:
             continue
         seen.add((base, "time"))
+        if named and not times:
+            continue   # a time held in var(--x): cannot tell
         if not times:
             yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale with no transition", LIMIT)
             continue
-        d = times[-1] or 0
+        d = times[-1]
         if 100 <= d <= 160:
             continue
         near = 90 <= d <= 170

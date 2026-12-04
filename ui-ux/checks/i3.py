@@ -4,7 +4,9 @@ Reads each duration of each transition part and each animation in CSS (style
 sheets and <style> blocks), and Tailwind `duration-500` / `duration-[600ms]`
 classes on markup tags. The role comes from the selector (or the tag's name,
 id and classes), first match wins: press, toast, dialog or sheet, dropdown,
-all else. Out by at most 10 ms is near; more is a fail.
+all else. A side menu (sidebar, side nav, offcanvas) counts as a sheet. Out
+by at most 10 ms is near; more is a fail. So exactly 300 ms, a common `.3s`,
+is near for all else: "under 300" leaves 300 out, by 0 ms.
 Leaves out: a 0 or missing duration, infinite animations (spinners),
 delays, durations in JS, durations held in var(--x), keyframe frames,
 inline style="" attributes, and any text in comments.
@@ -26,7 +28,7 @@ FILES = tuple(dict.fromkeys(STYLE_FILES + MARKUP_FILES))
 ROLES = (
     ("press", re.compile(r":active"), "a press", (100, 160)),
     ("toast", re.compile(r"toast|snackbar|notification|notice", re.I), "a toast", (None, 400)),
-    ("dialog", re.compile(r"dialog|modal|sheet|drawer|overlay|backdrop|lightbox", re.I),
+    ("dialog", re.compile(r"dialog|modal|sheet|drawer|overlay|backdrop|lightbox|sidebar|side-?nav|offcanvas", re.I),
      "a dialog or a sheet", (200, 500)),
     ("dropdown", re.compile(r"dropdown|menu|popover|select(?!ed)|listbox|combobox|autocomplete", re.I),
      "a dropdown", (150, 250)),

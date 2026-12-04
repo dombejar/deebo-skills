@@ -28,7 +28,7 @@ FILES = tuple(dict.fromkeys(STYLE_FILES + MARKUP_FILES + SCRIPTS))
 ENTER = {"in": "io", "enter": "ee", "show": "sh", "open": "oc", "appear": "ad"}
 EXIT = {"out": "io", "exit": "ee", "leave": "ee", "hide": "sh", "close": "oc", "disappear": "ad"}
 
-OPEN = (r"(?:\.open|\.is-open|\.show|\.visible|\.active|\[open\]"
+OPEN = (r"(?:\.open|\.is-open|\.show|\.visible|\[open\]"
         r"|\[data-state=[\"']?open[\"']?\]|\[aria-expanded=[\"']?true[\"']?\])")
 OPEN_SEL = re.compile(r"^(.+?)" + OPEN + r"$")
 DURATION = re.compile(r"duration\s*:\s*(\d*\.?\d+)")

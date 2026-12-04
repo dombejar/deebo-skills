@@ -20,7 +20,7 @@ HOUSE = house_result(LINE)
 LIMIT = "CSS for a fade; a motion library for springs, layout, exits, drags"
 FILES = (".jsx", ".tsx", ".js", ".mjs", ".ts", ".vue", ".svelte", ".astro")
 
-NOT_A_FADE = re.compile(r"(?<![\w:.-])(?:layout\w*|drag\w*|whileDrag|exit|variants)(?![\w:.-])")
+NOT_A_FADE = re.compile(r"(?<![\w:.-])(?:layout\w*|drag\w*|while(?!InView|Hover)\w+|exit|variants|style|on[A-Z]\w*)(?![\w:.-])")
 STATE_PROPS = ("initial", "animate", "whileInView", "whileHover")
 GSAP = re.compile(r"gsap\.(to|from|fromTo)\s*\(")
 GSAP_OK = {"opacity", "autoAlpha", "duration", "ease", "delay", "stagger"}

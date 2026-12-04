@@ -1,1 +1,1 @@
-{"kind": "scan", "app": "phone", "part": "index.html:3", "value": "active:scale-90", "result": "warn"}
+{"kind": "scan", "app": "phone", "part": "index.html:3", "value": "active:scale-90", "result": "fail"}

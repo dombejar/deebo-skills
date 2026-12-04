@@ -96,12 +96,9 @@ The command refuses a project file with an unknown field, a changed line with no
 
 ## Fail or warn: the house rule
 
-A broken line fails when its source was checked and its words give a number. Every other broken line warns. `house_result(line)` in `scanlib.py` reads it from `lines.jsonl`:
+A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
 
-- The source was checked: the line's `sure` holds `C` and not `E`. An `E` marks a part that was not checked, as line A11 says. The list writes `H` on house lines, the ones a house choice or an audit gave (25 of its 27 `H` lines say so in `from`), so `H` does not mean checked.
-- Its words give a number: its `text` holds a digit.
-
-So of the Scan lines in groups G, H and I, I3 and I5 fail, and the others warn. I2 and H1 came first and set no `HOUSE`, so they fail as before.
+So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. I2 and H1 came first and set no `HOUSE`, so they fail as before.
 
 The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
 
