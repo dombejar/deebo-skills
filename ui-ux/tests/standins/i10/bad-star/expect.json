@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:7", "value": "* animation-duration: 0.01ms under reduced motion drops fades too", "result": "warn"}

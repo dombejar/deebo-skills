@@ -1,0 +1,10 @@
+.card { transition: opacity 200ms ease; }
+.card.fresh { animation: pop 200ms ease; }
+@keyframes pop { from { transform: scale(0.9); } to { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:1", "value": "body touch-action: pan-x pan-y", "result": "warn"}

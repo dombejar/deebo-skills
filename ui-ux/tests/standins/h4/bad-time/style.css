@@ -1,0 +1,6 @@
+.buy {
+  transition: transform 300ms ease-out;
+}
+.buy:active {
+  transform: scale(0.97);
+}

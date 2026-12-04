@@ -1,0 +1,124 @@
+"""Line H4: Every tappable part has a pressed look: about 0.97 size, in 100 to 160 ms.
+
+Reads CSS rules whose selector holds :active and that scale the part
+(transform: scale(...) / scale3d(...) or the scale property): the scale must be
+0.95 to 0.98 and the transition for transform (on the same selector without
+:active, or on the pressed rule) must run 100 to 160 ms (NEAR within 10 ms).
+Reads Tailwind active:scale-N classes in markup. Reads each <button> and
+role="button" tag in markup and asks for a pressed look.
+Leaves out: links, inputs, disabled buttons, scaleX/scaleY, JS-driven press
+effects, and Tailwind duration classes (the time is checked in CSS only).
+"""
+from __future__ import annotations
+
+import re
+
+from scanlib import (MARKUP_FILES, house_result, STYLE_FILES, blank_comments, css_rules, line_of,
+                     tags, transitions)
+from uiux_core import FAIL, NEAR, Finding
+
+LINE = "H4"
+HOUSE = house_result(LINE)
+LIMIT = "scale 0.95 to 0.98, in 100 to 160 ms"
+FILES = STYLE_FILES + MARKUP_FILES
+
+SCALE_FN = re.compile(r"scale(?:3d)?\(\s*(-?[\d.]+)(%?)", re.I)
+TW_SCALE = re.compile(r"active:scale-(?:\[(-?[\d.]+)\]|(\d+))(?![\w.-])")
+BARE_BUTTON = re.compile(r"(?<![\w.#=\-\"'])button(?![\w-])")
+
+
+def _num(x: float) -> str:
+    return f"{x:g}"
+
+
+def _scale_of(rule):
+    """The first number of the scale a rule sets, or None."""
+    for prop, value, _ in rule.decls():
+        if prop == "transform":
+            m = SCALE_FN.search(value)
+            if m:
+                return float(m.group(1)) / (100 if m.group(2) else 1)
+        elif prop == "scale":
+            m = re.match(r"(-?[\d.]+)(%?)", value)
+            if m:
+                return float(m.group(1)) / (100 if m.group(2) else 1)
+    return None
+
+
+def _norm(sel: str) -> str:
+    return " ".join(sel.replace(":active", "").split())
+
+
+def scan_project(files):
+    sheets = []   # (path, text)
+    markup = []
+    for path, text in sorted(files):
+        text = blank_comments(path, text)
+        low = path.lower()
+        if low.endswith(STYLE_FILES):
+            sheets.append((path, text))
+        if low.endswith(MARKUP_FILES):
+            markup.append((path, text))
+
+    rules = []
+    for path, text in sheets:
+        for r in css_rules(path, text):
+            if not r.is_at and not any("keyframes" in a.lower() for a in r.at_rules):
+                rules.append((path, text, r))
+
+    pressed = [(p, t, r) for p, t, r in rules if ":active" in r.selector and _scale_of(r) is not None]
+
+    seen = set()
+    for path, text, r in pressed:
+        n = line_of(text, r.start)
+        sel = " ".join(r.selector.split())
+        scale = _scale_of(r)
+        if not 0.95 <= scale <= 0.98 and (sel, "scale") not in seen:
+            seen.add((sel, "scale"))
+            yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale({_num(scale)})", LIMIT)
+        base = _norm(r.selector)
+        group = [r] + [b for _, _, b in rules if ":active" not in b.selector and _norm(b.selector) == base]
+        times = [d for g in group for name, d, _, _ in transitions(g)
+                 if name in ("transform", "all", "scale")]
+        if (base, "time") in seen:
+            continue
+        seen.add((base, "time"))
+        if not times:
+            yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale with no transition", LIMIT)
+            continue
+        d = times[-1] or 0
+        if 100 <= d <= 160:
+            continue
+        near = 90 <= d <= 170
+        yield Finding(LINE, NEAR if near else FAIL, {"file": path, "line": n},
+                      f"{base} transition transform {_num(d)}ms", LIMIT)
+
+    for path, text in markup:
+        for m in TW_SCALE.finditer(text):
+            v = float(m.group(1)) if m.group(1) else int(m.group(2)) / 100
+            if not 0.95 <= v <= 0.98:
+                shown = m.group(0)
+                yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, m.start())},
+                              f"{shown} scale({_num(v)})", LIMIT)
+
+    selectors = [r.selector for _, _, r in pressed]
+    for path, text in markup:
+        for tag in tags(text, sorted(set(re.findall(r"<([A-Za-z][\w-]*)", text)))):
+            is_button = tag.name.lower() == "button"
+            role = (tag.attr("role") or "").strip("'\" ").lower() == "button"
+            if not (is_button or role) or tag.attr("disabled") is not None:
+                continue
+            classes = tag.classes()
+            covered = any(c.startswith("active:scale-") for c in classes)
+            for sel in selectors:
+                if is_button and BARE_BUTTON.search(sel):
+                    covered = True
+                if role and re.search(r"\[role=[\"']?button[\"']?\]", sel):
+                    covered = True
+                if any(re.search(r"\." + re.escape(c) + r"(?![\w-])", sel) for c in classes):
+                    covered = True
+            if not covered:
+                cls = tag.attr("class") if tag.attr("class") is not None else tag.attr("className")
+                shown = f'<{tag.name}' + (f' class="{" ".join(cls.split())}"' if cls else "") + ">"
+                yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, tag.start)},
+                              f"{shown} with no pressed look"[:110], LIMIT)

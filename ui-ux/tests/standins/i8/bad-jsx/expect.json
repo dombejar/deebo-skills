@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "Note.jsx:5", "value": "motion.div exit 0.3s, not shorter than entrance 0.2s", "result": "warn"}
