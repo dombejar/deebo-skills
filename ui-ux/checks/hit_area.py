@@ -13,7 +13,7 @@ NEAR = 2
 
 # Returns each visible tappable thing with its size. A link inside running
 # text is left out (WCAG's inline exception); so is a visually hidden one
-# (1 px or less). A checkbox or radio counts the label that holds it.
+# (1 px or less, or moved off the page). A checkbox or radio counts the label that holds it.
 MEASURE = r"""() => {
   const q = 'a[href], button, input:not([type=hidden]), select, textarea, summary, '
     + '[role=button], [role=link], [role=checkbox], [role=radio], [role=switch], '
@@ -28,6 +28,8 @@ MEASURE = r"""() => {
       w = Math.max(w, r.width); h = Math.max(h, r.height);
     }
     if (w <= 1 || h <= 1) continue;
+    const r0 = el.getBoundingClientRect();
+    if (r0.right <= 0 || r0.bottom <= 0) continue;  // moved off the page, as a skip link
     const parent = el.parentElement;
     if (cs.display === 'inline' && parent &&
         (parent.innerText || '').trim().length > (el.innerText || '').trim().length) continue;

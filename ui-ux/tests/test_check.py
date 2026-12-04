@@ -218,3 +218,30 @@ def test_tailwind_class_in_markup_is_found_and_a_style_sheet_rule_is_not(tmp_pat
     res = run("--app", "phone", "--project", tmp_path)
     hits = [ln for ln in res.stdout.splitlines() if ln.startswith("I2 fail")]
     assert len(hits) == 1 and "index.html:3" in hits[0], res.stdout
+
+
+def test_transition_all_in_every_written_form_and_not_in_comments(tmp_path):
+    (tmp_path / "a.css").write_text(
+        ".a { transition: opacity 1s,\n   all 1s; }\n"
+        ".b { transition: 0.3s ease all; }\n"
+        "/* .c { transition: all 1s; } */\n"
+        ".d { transition: opacity 1s; }\n",
+        encoding="utf-8")
+    (tmp_path / "b.js").write_text("const s = {\n  transition: `0.3s all`,\n};\n", encoding="utf-8")
+    res = run("--app", "phone", "--project", tmp_path)
+    hits = [ln for ln in res.stdout.splitlines() if ln.startswith("I2 fail")]
+    places = sorted(ln.split(": ")[1] for ln in hits)
+    assert places == ["a.css:1", "a.css:3", "b.js:2"], res.stdout
+
+
+@pytest.mark.browser
+def test_a_redirecting_page_spoils_no_other_page(tmp_path):
+    (tmp_path / "target.html").write_text("<p>A made-up target.</p>", encoding="utf-8")
+    redir = tmp_path / "redir.html"
+    redir.write_text("<meta http-equiv='refresh' content='0;url=target.html'><p>hi</p>",
+                     encoding="utf-8")
+    bad = STANDINS / "hit_area" / "index.html"
+    res = run("--app", "phone", "--page", redir, "--page", bad)
+    assert any(ln.startswith("H1 fail") and "button#close" in ln
+               for ln in res.stdout.splitlines()), res.stdout
+    assert "browser failed" not in res.stdout

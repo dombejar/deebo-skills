@@ -78,7 +78,10 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
                 for label in pages:
                     page = context.new_page()
                     try:
-                        why = _load(page, page_url(label))
+                        try:
+                            why = _load(page, page_url(label))
+                        except Exception as exc:  # one bad page spoils no other page
+                            why = str(exc).splitlines()[0]
                         if why:
                             failed.append(f"failed load: {label}: {why}")
                             findings += _not_measured(checks, [label], "the page failed to load")
@@ -107,6 +110,12 @@ def _load(page, url: str) -> str:
         return str(exc).splitlines()[0]
     if resp is not None and resp.status >= 400:
         return f"HTTP {resp.status}"
-    if not page.evaluate(HAS_CONTENT):
+    try:
+        has_content = page.evaluate(HAS_CONTENT)
+    except Exception:
+        # The page moved on (a redirect) while we looked. Wait for it once.
+        page.wait_for_load_state("load", timeout=LOAD_TIMEOUT_MS)
+        has_content = page.evaluate(HAS_CONTENT)
+    if not has_content:
         return "the page has nothing on it"
     return ""
