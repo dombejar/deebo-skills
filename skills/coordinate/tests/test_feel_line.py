@@ -88,7 +88,7 @@ class FeelLine(unittest.TestCase):
 
     def test_a_fail_count_under_a_pass_word_is_still_a_fail(self):
         self.assertRefused(report(feel="Feel: pass | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0\n"),
-                           "Feel shows a fail", "I2")
+                           "Feel is not the last line of ui-ux/check.py")
 
     def test_a_line_that_is_not_the_check_summary_is_refused(self):
         for bad in ("Feel: ran it, looks fine\n", "Feel: great | scan yes | probe yes | fail 0 | near 0 | not measured 0\n",
@@ -104,12 +104,51 @@ class FeelLine(unittest.TestCase):
         self.assertOk(report(feel="Feel: not measured | scan yes | probe no | fail 0 | near 0 | not measured 3\n"))
 
 
+    def test_a_line_that_is_not_exactly_the_check_summary_is_refused(self):
+        for bad in ("Feel: pass | fail 0 | near 0 | not measured 0",
+                    "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 2",
+                    "Feel: not measured | scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel: near | scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | whatever",
+                    "Feel: pass | scan yes | probe yes | fail 0 (I2) | near 0 | not measured 0",
+                    "Feel: fail | scan yes | probe yes | fail 2 (I2) | near 0 | not measured 0",
+                    "Feel: fail | scan yes | probe yes | fail 2 (I2, I2) | near 0 | not measured 0 | older (I2)"):
+            self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
+
+    def test_an_older_mark_must_name_each_line_once(self):
+        for bad in (FAIL_I2 + " | older ()", FAIL_I2 + " | older (I2, I2)"):
+            self.assertRefused(report(feel=bad + "\n"), "older")
+
+
+class OldRules(unittest.TestCase):
+    """A run that started before this change keeps its own copy of the rules, with no Feel line in the shape."""
+
+    def check_old(self, text):
+        old = "".join(l for l in RULES.read_text(encoding="utf-8").splitlines(keepends=True) if not l.startswith("Feel:"))
+        with tempfile.TemporaryDirectory() as d:
+            rules = Path(d) / "BUILD-RULES.md"
+            rules.write_text(old, encoding="utf-8")
+            f = Path(d) / "t-1.md"
+            f.write_text(text, encoding="utf-8")
+            return run("report", "--file", f, "--rules", rules)
+
+    def test_an_old_copy_still_refuses_a_fail_on_a_feel_line(self):
+        r = self.check_old(report(feel=FAIL_I2 + "\n"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Feel shows a fail", r.stderr)
+
+    def test_an_old_copy_takes_a_good_feel_line_or_none(self):
+        self.assertEqual(self.check_old(report()).returncode, 0)
+        self.assertEqual(self.check_old(report(feel="")).returncode, 0)
+
+
 class Template(unittest.TestCase):
     def test_the_template_names_the_check_command_and_the_older_mark(self):
         text = RULES.read_text(encoding="utf-8")
         self.assertIn("python ui-ux/check.py", text)
         self.assertIn("Feel:", text)
         self.assertIn("older (", text)
+        self.assertIn("python <plugin folder>/ui-ux/check.py", text)
         shape = text.split("## Report", 1)[1]
         feel = next(l for l in shape.splitlines() if l.startswith("Feel:"))
         self.assertIn("screen changes only", feel)

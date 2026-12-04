@@ -252,34 +252,41 @@ FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near
               "then its parts split on \" | \", with fail, near and not measured counts")
 
 
+FEEL_LINE = re.compile(r"^Feel\s*:")
+FEEL_RX = re.compile(r"(pass|near|fail|not measured) \| scan (?:yes|no) \| probe (?:yes|no) \| fail (\d+)(?: \(([^()]*)\))?"
+                     r" \| near (\d+) \| not measured (\d+)(?: \| older \(([^()]*)\))?")
+
+
+def _ids(text):
+    return [x.strip() for x in text.split(",") if x.strip()]
+
+
 def feel_problems(value):
-    """What is wrong with a Feel line (ticket 183). A fail is refused unless each failed line is marked " | older (<lines>)"."""
-    parts = [p.strip() for p in " ".join(value.split()).split(" | ")]
-    fail = [re.fullmatch(r"fail (\d+)(?: \(([^()]*)\))?", p) for p in parts[1:]]
-    fail = [m for m in fail if m]
-    has = lambda word: any(re.fullmatch(r"%s \d+" % word, p) for p in parts[1:])
-    if parts[0] not in FEEL_RESULTS or len(fail) != 1 or not has("near") or not has("not measured"):
+    """What is wrong with a Feel line (ticket 183). It must be the last line of ui-ux/check.py, as it printed, with
+    its first word the worst result its counts show. A fail is refused unless each failed line is marked " | older (<lines>)"."""
+    m = FEEL_RX.fullmatch(" ".join(value.split()))
+    if not m:
         return [FEEL_SHAPE]
-    count = int(fail[0].group(1))
-    failed = [x.strip() for x in (fail[0].group(2) or "").split(",") if x.strip()]
-    problems, older = [], []
-    for p in parts:
-        if p.startswith("older"):
-            m = re.fullmatch(r"older \(([^()]*)\)", p)
-            if not m:
-                problems.append("Feel's older mark is not written \"older (<lines>)\"")
-            else:
-                older += [x.strip() for x in m.group(1).split(",") if x.strip()]
-    stray = [x for x in older if x not in failed]
-    if stray:
-        problems.append("Feel marks older on a line that did not fail: %s" % ", ".join(stray))
-    if count or parts[0] == "fail":
-        if count and len(failed) != count:
-            return problems + [FEEL_SHAPE]
-        left = [x for x in failed if x not in older]
-        if left or not failed:
-            problems.append("Feel shows a fail: %s. Fix it, or mark a fault in a part this ticket did not change "
-                            "by adding \" | older (%s)\"" % (", ".join(left) or "no line named", ", ".join(left)))
+    head, fails, named, nears, unmeasured, older = m.groups()
+    fails, nears, unmeasured = int(fails), int(nears), int(unmeasured)
+    failed = _ids(named or "")
+    if len(failed) != fails or len(set(failed)) != fails or (not fails and named is not None):
+        return [FEEL_SHAPE]
+    worst = "fail" if fails else "not measured" if unmeasured else "near" if nears else "pass"
+    if head != worst:
+        return [FEEL_SHAPE]
+    problems, marked = [], []
+    if older is not None:
+        marked = _ids(older)
+        if not marked or len(set(marked)) != len(marked):
+            problems.append("Feel's older mark must name each line once, as \" | older (<lines>)\"")
+        stray = [x for x in marked if x not in failed]
+        if stray:
+            problems.append("Feel marks older on a line that did not fail: %s" % ", ".join(stray))
+    left = [x for x in failed if x not in marked]
+    if left:
+        problems.append("Feel shows a fail: %s. Fix it, or mark a fault in a part this ticket did not change "
+                        "by adding \" | older (%s)\"" % (", ".join(left), ", ".join(left)))
     return problems
 
 
@@ -299,6 +306,10 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     # an old run copy of the rules has no Charts line, so pull it out before the shape swallows it
     if charts is not None and "Charts" not in keys:
         pulled_charts, body, pulled_charts_n = take_top_line(body, CHARTS_LINE)
+    # an old run copy of the rules has no Feel line, so pull it out and still check it
+    pulled_feel, pulled_feel_n = None, 0
+    if "Feel" not in keys:
+        pulled_feel, body, pulled_feel_n = take_top_line(body, FEEL_LINE)
     found = re.split(r"^(%s):" % "|".join(re.escape(k) for k in keys), body, flags=re.M)
     pairs = list(zip(found[1::2], found[2::2]))  # a value runs to the next key, so a list under a key counts
     order = [list(keys).index(k) for k, _ in pairs]
@@ -315,7 +326,9 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems.append("lines are out of order or repeated (a list line starts with \"- \")")
     if found[0].strip():
         problems.append("there is text before the first line")
-    feel = dict(pairs).get("Feel")
+    feel = dict(pairs).get("Feel", pulled_feel)
+    if pulled_feel_n > 1:
+        problems.append("Feel is repeated")
     if feel is not None and feel.strip():
         problems += feel_problems(feel)
     why = page.prose.problem(text, surface="report")
