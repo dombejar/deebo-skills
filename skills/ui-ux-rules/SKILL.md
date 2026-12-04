@@ -14,6 +14,11 @@ The rules come from `ui-ux/lines.jsonl` at the plugin's root. Change them there 
 
 The `method/` folder is for the reason and the method behind a rule, from outside sources, each with its license.
 
+The method copies, each with a "Changed by us" note and its license beside it ([method/README.md](method/README.md) says what each teaches):
+
+- From Emil Kowalski's skills (MIT): [mobile-native](method/emil-kowalski/mobile-native.md), [fix-layout-shift](method/emil-kowalski/fix-layout-shift.md), [fix-layout-shift-catalog](method/emil-kowalski/fix-layout-shift-catalog.md), [animate](method/emil-kowalski/animate.md), [animate-recipes](method/emil-kowalski/animate-recipes.md), [break-ui](method/emil-kowalski/break-ui.md), [break-ui-catalog](method/emil-kowalski/break-ui-catalog.md), [review-animations](method/emil-kowalski/review-animations.md), [review-animations-standards](method/emil-kowalski/review-animations-standards.md).
+- From `impeccable` (Apache-2.0): [shape](method/impeccable/shape.md), [distill](method/impeccable/distill.md), [critique](method/impeccable/critique.md), [critique-rubric](method/impeccable/critique-rubric.md), [harden](method/impeccable/harden.md), [clarify](method/impeccable/clarify.md), [onboard](method/impeccable/onboard.md), [optimize](method/impeccable/optimize.md), [delight](method/impeccable/delight.md), [adapt](method/impeccable/adapt.md), [audit](method/impeccable/audit.md), [polish](method/impeccable/polish.md), [layout](method/impeccable/layout.md), [typeset](method/impeccable/typeset.md), [colorize](method/impeccable/colorize.md), [animate](method/impeccable/animate.md), [craft-floor](method/impeccable/craft-floor.md), [ios](method/impeccable/ios.md), [android](method/impeccable/android.md).
+
 <!-- rules:start: written by rules.py --write from ui-ux/lines.jsonl; do not edit by hand -->
 
 ## All apps
