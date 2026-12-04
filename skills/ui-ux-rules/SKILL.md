@@ -10,9 +10,9 @@ description: >-
 
 Read these before you write or change a screen. Read the part for all apps. Then read the part for your kind of app: a phone app, or a dense desktop tool (a staff tool that packs a lot on one screen). Follow each rule as written. Each rule keeps its number from the UI and UX list, so a review or a ticket can name it.
 
-Do not edit the rules here by hand. They come from the Rule lines of `ui-ux/lines.jsonl` at the plugin's root. To change a rule, change that file, then run `python skills/ui-ux-rules/rules.py --write`. The lint, `python skills/ui-ux-rules/rules.py`, fails when this file and the list disagree. It also runs in `python -m pytest` and `python scripts/selfcheck.py`.
+The rules come from `ui-ux/lines.jsonl` at the plugin's root. Change them there and run `python skills/ui-ux-rules/rules.py --write`, never here by hand.
 
-The `method/` folder beside this file is for the reason and the method behind a rule, taken from outside sources, each with its license. It holds no outside text yet.
+The `method/` folder is for the reason and the method behind a rule, from outside sources, each with its license.
 
 <!-- rules:start: written by rules.py --write from ui-ux/lines.jsonl; do not edit by hand -->
 

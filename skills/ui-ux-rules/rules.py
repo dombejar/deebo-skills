@@ -81,6 +81,8 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
         probs.append("the rules:start and rules:end markers must each appear once, in that order")
         block_start = block_end = -1
     else:
+        if START not in split[0]:
+            probs.append("the rules:start marker is not the one rules.py --write writes")
         block_start = len(split[0])
         block_end = block_start + len(split[1])
 
@@ -107,7 +109,9 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
             continue
         if words != rec["text"]:
             probs.append(f"{lid}: its words differ from the list")
-        if not inside:
+        if rec.get("fits") not in PARTS:
+            probs.append(f"{lid}: its fits value {rec.get('fits')!r} is not All, Phone or Desk")
+        elif not inside:
             probs.append(f"{lid}: sits outside the rule block")
         elif part != PARTS.get(rec.get("fits")):
             probs.append(f"{lid}: fits {rec.get('fits')} but sits in the part {part!r}")
@@ -116,7 +120,9 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
         if n > 1:
             probs.append(f"{lid}: appears {n} times")
     for r in rules:
-        if r["id"] not in seen:
+        if r.get("fits") not in PARTS and r["id"] not in seen:
+            probs.append(f"{r['id']}: its fits value {r.get('fits')!r} is not All, Phone or Desk")
+        elif r["id"] not in seen:
             probs.append(f"{r['id']}: the skill misses this Rule line")
 
     if not probs and split is not None and split[1] != _block(records):

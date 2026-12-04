@@ -291,3 +291,25 @@ def test_render_marks_an_empty_part():
     block = mod.render([r for r in rule_records() if r["fits"] == "All"])
     assert "## Phone app" in block and "## Dense desktop tool" in block
     assert block.count(mod.EMPTY) == 2
+
+
+def test_lint_fails_on_an_edited_start_marker(tmp_path):
+    mod = rules_mod()
+    text = SKILL.read_text(encoding="utf-8").replace("do not edit by hand", "hand edited", 1)
+    probs = mod.lint(copy_skill(tmp_path, text), DATA)
+    assert any("marker" in p for p in probs), probs
+
+
+def test_lint_names_a_rule_line_with_an_unknown_fit(tmp_path):
+    mod = rules_mod()
+    recs = list_records()
+    for r in recs:
+        if r["id"] == "T1":
+            r["fits"] = "Tablet"
+    data = tmp_path / "lines.jsonl"
+    data.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+    t1 = next(r for r in rule_records() if r["id"] == "T1")
+    skill = copy_skill(tmp_path, SKILL.read_text(encoding="utf-8").replace(f"- T1: {t1['text']}\n", "", 1))
+    for path in (SKILL, skill):
+        probs = mod.lint(path, data)
+        assert any("T1" in p and "'Tablet' is not All, Phone or Desk" in p for p in probs), probs
