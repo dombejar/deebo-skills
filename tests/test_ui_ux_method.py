@@ -236,3 +236,53 @@ def test_the_hidden_check_finds_zero_width_and_bidi_and_takes_a_note():
     noted = "> **Changed by us.** Hidden characters: U+200B, U+202E, each explained.\n\nab​c ‮"
     assert unexplained_hidden(noted) == []
     assert hidden("plain text, emoji \U0001F600, accents é") == set()
+
+
+# --- numbers agree with the list ---------------------------------------------------------------
+
+# (list line, words of that line, copy, words the copy must hold). Each pair names the same thing.
+AGREE = [
+    ("I3", "a press 100 to 160 ms", "impeccable/animate.md", "| 100–160 ms | immediate feedback"),
+    ("I3", "a dropdown 150 to 250", "impeccable/animate.md", "| 150–250 ms | a dropdown"),
+    ("I3", "a dialog or a sheet 200 to 500", "impeccable/animate.md", "| 200–500 ms | a dialog, a sheet"),
+    ("I3", "all else under 300", "impeccable/animate.md", "| under 300 ms |"),
+    ("I3", "a dropdown 150 to 250", "emil-kowalski/animate.md", "| Dropdowns, selects | 150–250ms |"),
+    ("H4", "100 to 160 ms", "emil-kowalski/animate.md", "| Button press feedback | 100–160ms |"),
+    ("I9", "30 to 80 ms apart", "emil-kowalski/animate.md", "30–80ms stagger"),
+    ("J17", "45 to 75 characters", "impeccable/craft-floor.md", "body measure 45–75ch"),
+    ("J17", "45 to 75 characters", "impeccable/typeset.md", "45–75ch range"),
+    ("K8", "never tighter than -0.04 em", "impeccable/craft-floor.md", "Tracking stops at -0.04em"),
+    ("B2", "3 to 5 sections", "impeccable/ios.md", "Tab bar for 3–5 top-level sections"),
+    ("H1", "44 on a phone", "impeccable/android.md", "**44×44 dp minimum**"),
+    ("H3", "16 or more on a phone", "emil-kowalski/mobile-native.md", "Input font size 16px at the minimum"),
+    ("D6", "30 to 40% more width", "impeccable/harden.md", "30-40% space budget"),
+    ("G1", "under 0.1", "impeccable/optimize.md", "CLS < 0.1"),
+    ("F12", "300 ms", "impeccable/harden.md", "debounce(handleSearch, 300)"),
+    ("P12", "3 to 7 steps", "impeccable/onboard.md", "3-7 steps max per tour"),
+]
+# Numbers the copies gave before we fitted them to the list. None may come back in a copied body.
+GONE = [
+    ("impeccable/animate.md", "500–800 ms"),
+    ("impeccable/animate.md", "100-150 ms"),
+    ("impeccable/craft-floor.md", "65-75ch"),
+    ("impeccable/ios.md", "2–5 top-level"),
+    ("impeccable/android.md", "48×48 dp minimum"),
+]
+
+
+def list_text():
+    return {r["id"]: r["text"] for r in map(json.loads, filter(str.strip, DATA.read_text(encoding="utf-8").split("\n")))}
+
+
+@pytest.mark.parametrize("line, words, copy, phrase", AGREE, ids=[f"{a[0]}-{a[2]}" for a in AGREE])
+def test_a_copy_gives_the_lists_number(line, words, copy, phrase):
+    assert words in list_text()[line]
+    _, body = split_note((METHOD / copy).read_text(encoding="utf-8"))
+    assert phrase in body
+
+
+@pytest.mark.parametrize("copy, old", GONE, ids=[f"{c}-{o}" for c, o in GONE])
+def test_a_number_we_fitted_to_the_list_is_gone_from_the_copy_and_named_in_its_note(copy, old):
+    note, body = split_note((METHOD / copy).read_text(encoding="utf-8"))
+    assert old not in body
+    assert re.search(r"to match list line [A-T]\d+|because list line [A-T]\d+", note)

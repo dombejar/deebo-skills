@@ -1,12 +1,19 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/fix-layout-shift/SKILL.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: G1, G2, G3, G4, G5, G6, G7, F6, F7.
+>
+> We changed it:
+> - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
+> - Cut the YAML frontmatter at the top.
+> - Cut the measuring script, its config, every command and both shell blocks; the measuring steps are now plain sentences.
+> - Phase 2 and Phase 6 now say: measure each route at both widths, throttled, with the browser's own layout-shift readings, before and after.
+> - Cut the script-run sign-in step; the user signs in themselves and a saved signed-in state the project already has is used.
+> - Cut the before and after video steps and file names; the table column now shows before and after layout-shift numbers.
+> - Pointed the catalog link at `fix-layout-shift-catalog.md`.
+>
+> Hidden characters: none.
+
 # Fixing Layout Shift
-
-## Initial Response
-
-When this skill is first invoked without a specific question, respond only with:
-
-> I'm ready to load every page of your app on a slow connection, record every layout shift, and fix the cause of each one, my standards come from Emil Kowalski's design engineering philosophy.
-
-Do not provide any other information until the user asks a question.
 
 A hunting skill. It does ONE thing: find content that moves when the user didn't move it, trace each move to its cause, fix that cause, and prove the fix with a before and after measurement. It does not polish visuals (that's `emil-design-eng`), stress-test with long data (that's `break-ui`), or tune motion (that's `review-animations`).
 

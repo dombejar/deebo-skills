@@ -1,3 +1,12 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/delight.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: I13, P1, I7, I12
+>
+> We changed it:
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 > **Additional context needed**: the brand's emotional range.
 
 Make the experience memorable at moments that earn it. Delight is not a layer of generic whimsy; it is product character revealed through a useful interaction, a humane response, or an unexpectedly considered detail.
@@ -67,4 +76,4 @@ For authored motion, load [animate.md](animate.md). Respect screen readers, keyb
 - Muted, keyboard, touch, and localized paths work.
 - The result feels like the selected world, not a generic “delight” treatment.
 
-When the personality feels earned, hand off to `{{command_prefix}}impeccable polish` for the final pass.
+When the personality feels earned, do the final pass with [polish.md](polish.md).

@@ -1,3 +1,12 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/shape.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: A1, A19, E1, E5
+>
+> We changed it:
+> - Dropped the link to new-work.md, which is not copied here; kept its name as plain text.
+>
+> Hidden characters: none.
+
 # Shape
 
 Discover what should be made and how it should work, then return a confirmed design brief without code.
@@ -36,7 +45,7 @@ Never ask for CSS values or canned aesthetic lanes. New-work owns visual-world a
 
 ## Phase 2: Resolve the design direction
 
-For new surfaces, brand expansion, or replacement, follow [new-work.md](new-work.md) through visual authority, any world workshop, and concept choice. Reuse discovery, then return before its contract, persistence, or implementation. Inside an established world, use its concept process only when composition or interaction remains materially open.
+For new surfaces, brand expansion, or replacement, follow new-work.md through visual authority, any world workshop, and concept choice. Reuse discovery, then return before its contract, persistence, or implementation. Inside an established world, use its concept process only when composition or interaction remains materially open.
 
 ## Phase 3: Write the brief
 

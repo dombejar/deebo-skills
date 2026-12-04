@@ -1,3 +1,16 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/typeset.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: J17, K4, K6, K8, K10, G6
+>
+> We changed it:
+> - Cut the step that runs the maker's `detect` command and its shell block; the second pass is now a plain source check.
+> - Cut the live-mode section and its parameter example, which only serve the maker's live server.
+> - Dropped links to new-work.md and live.md, which are not copied here.
+> - Reworded the two mentions of the detector's findings as plain advice.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 Typography carries information, hierarchy, and voice. Improve it inside the established visual world; do not replace the identity unless the user asked to.
 
 ---
@@ -8,11 +21,11 @@ Typography carries information, hierarchy, and voice. Improve it inside the esta
 - **Operate + Read:** stability, scanability, and measure come first. A single well-tuned family and fixed role scale are often right.
 - **Native:** follow [ios.md](ios.md) or [android.md](android.md), including platform scaling and accessibility behavior.
 
-If typography replacement would create a new identity, route through [new-work.md](new-work.md) and update DESIGN.md. Otherwise preserve confirmed families and improve their use.
+If typography replacement would create a new identity, route through new-work.md and update DESIGN.md. Otherwise preserve confirmed families and improve their use.
 
 ## Two isolated assessments
 
-When a sub-agent tool is available and permitted, run these independently; otherwise run them yourself in this order. Do not let detector findings anchor the design assessment.
+When a sub-agent tool is available and permitted, run these independently; otherwise run them yourself in this order. Do not let mechanical findings anchor the design assessment.
 
 1. **Typographic assessment:** inspect representative pages and styles. Answer every question below with a file, selector, or computed value:
    - **Authority and fit:** Which faces, weights, and roles are established? Do they fit the product and selected world, or are they unexamined defaults? Is every family necessary?
@@ -21,13 +34,7 @@ When a sub-agent tool is available and permitted, run these independently; other
    - **Reading:** Does body copy stay within a comfortable 45–75 character measure? Are line height, paragraph rhythm, contrast, and tracking tuned to the actual face, width, language, and surface?
    - **Stress:** What happens with long headings, localization expansion, zoom, narrow containers, missing weights, and font fallback?
    - **Delivery:** Are only used assets loaded? Do fallback metrics, loading strategy, and variable-font settings avoid invisible text and disruptive reflow?
-2. **Mechanical scan:** run:
-
-```bash
-{{scripts_path}}/impeccable detect --json --scope type [target files or dirs]
-```
-
-Also inspect dynamic or arbitrary font values the detector cannot interpret. Synthesize both assessments before editing, noting what each caught alone. A clean scan is a floor, not proof of good typography.
+2. **Mechanical check:** inspect dynamic or arbitrary font values in the source. Synthesize both assessments before editing, noting what each caught alone. A clean check is a floor, not proof of good typography.
 
 ## Set the system
 
@@ -64,7 +71,7 @@ After Matthew Butterick's *Practical Typography*, paraphrased; where his numbers
 - `pretty` pulls a word down beside a lone last word. It does not fill the last line, and a two-word tail is fine.
 - In a column too narrow for either to help, edit the copy or widen the column.
 - Break a heading by hand only between phrases, and check the break at every width the heading renders at. A hard break that lands mid-line on a phone is worse than the default wrap.
-- An uneven break can carry meaning: a headline that lands on one word for weight, a poster line, a pull quote. Make it deliberate with a hard break or a wrap set on that element, and keep it rare. The detector's `straggler` and `unbalanced-heading` findings are advisory for this reason; say which breaks are intended.
+- An uneven break can carry meaning: a headline that lands on one word for weight, a poster line, a pull quote. Make it deliberate with a hard break or a wrap set on that element, and keep it rare. A lone last word or an unbalanced heading is advisory for this reason; say which breaks are intended.
 
 ## Optical alignment
 
@@ -79,18 +86,8 @@ After Matthew Butterick's *Practical Typography*, paraphrased; where his numbers
 - The typography belongs to the product and its established world.
 - Loading does not create disruptive reflow or invisible text.
 - Zoom, text scaling, focus, contrast, and reduced viewport paths remain usable.
-- The final mechanical scan has no unexplained findings.
+- The final mechanical check has no unexplained findings.
 
-Answer each item with rendered or source evidence, then rerun the scan. Do not substitute a bare “yes” for verification.
+Answer each item with rendered or source evidence, then recheck. Do not substitute a bare “yes” for verification.
 
-When the hierarchy holds, hand off to `{{command_prefix}}impeccable polish`.
-
-## Live-mode signature params
-
-Every variant declares a coarse `scale` parameter and authors its type ramp against `var(--p-scale, 1)`.
-
-```json
-{"id":"scale","kind":"range","min":0.85,"max":1.3,"step":0.05,"default":1,"label":"Scale"}
-```
-
-Add at most one pairing or weight parameter when it represents a real system choice. Follow [live.md](live.md)'s parameter contract.
+When the hierarchy holds, do the final pass with [polish.md](polish.md)

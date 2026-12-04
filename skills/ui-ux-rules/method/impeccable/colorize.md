@@ -1,3 +1,14 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/colorize.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: L2, L3, L4, L5, L6
+>
+> We changed it:
+> - Cut the live-mode section and its parameter example, which only serve the maker's live server.
+> - Dropped links to new-work.md and live.md, which are not copied here.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 > **Additional context needed**: existing brand colors.
 
 Introduce color as hierarchy, meaning, and atmosphere. Preserve confirmed brand and semantic conventions; do not replace a visual world under the guise of colorizing it.
@@ -20,7 +31,7 @@ Read DESIGN.md, tokens, assets, current themes, and representative states. Ident
 - light/dark or data-visualization requirements;
 - whether the task asks for more color or a new identity.
 
-If a new identity is required, use [new-work.md](new-work.md). Ask only when a binding brand decision cannot be inferred.
+If a new identity is required, use new-work.md. Ask only when a binding brand decision cannot be inferred.
 
 ## Choose a strategy
 
@@ -73,14 +84,4 @@ When deriving OKLCH ramps, vary lightness and reduce chroma near white and black
 - Contrast and non-color cues pass in all relevant states.
 - The result is recognizably this product, not a generic “colorful” treatment.
 
-When the palette earns its place, hand off to `{{command_prefix}}impeccable polish` for the final pass.
-
-## Live-mode signature params
-
-When invoked from live mode, every variant declares a `color-amount` parameter. Author CSS against `var(--p-color-amount, 0.5)` so the user can move from neutral to the variant's full color strategy without regeneration.
-
-```json
-{"id":"color-amount","kind":"range","min":0,"max":1,"step":0.05,"default":0.5,"label":"Color amount"}
-```
-
-Add at most two variant-specific parameters, such as palette, temperature, or tint behavior. Follow [live.md](live.md)'s parameter contract.
+When the palette earns its place, do the final pass with [polish.md](polish.md).

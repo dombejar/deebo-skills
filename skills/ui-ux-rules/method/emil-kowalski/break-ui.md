@@ -1,12 +1,15 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/break-ui/SKILL.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: E1, E3, E4, E5.
+>
+> We changed it:
+> - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
+> - Cut the YAML frontmatter at the top.
+> - Pointed the catalog link at `break-ui-catalog.md`.
+>
+> Hidden characters: none.
+
 # Breaking UI
-
-## Initial Response
-
-When this skill is first invoked without a specific question, respond only with:
-
-> I'm ready to throw the worst realistic data at your UI and show you what breaks, my standards come from Emil Kowalski's design engineering philosophy.
-
-Do not provide any other information until the user asks a question.
 
 An adversarial skill. It does ONE thing: take a piece of UI that looks right with demo data, find the realistic worst case for every value it renders, put both datasets behind a toggle, and report what broke. It does not redesign the component (that's `prototype`), critique its taste (that's `emil-design-eng`), or review its motion (that's `review-animations`).
 

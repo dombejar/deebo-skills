@@ -1,3 +1,12 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/break-ui/CATALOG.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: E3, E4, E5.
+>
+> We changed it:
+> - Replaced the tag-injection test string with `<i>not italic</i>`, which tests the same escaping and holds no script tag.
+>
+> Hidden characters: U+200D joins the family emoji in a test name; keep it, it is the test.
+
 # Worst-Case Catalog
 
 Realistic values that break UI, grouped by what kind of value the component renders. Use the rows that apply to the fields in your Phase 1 table. Each value is something a real user could produce; the note says what it tends to break.

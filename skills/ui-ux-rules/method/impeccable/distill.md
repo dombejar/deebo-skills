@@ -1,3 +1,13 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/distill.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: A1, A2, A12, A22, K4, K10, L14
+>
+> We changed it:
+> - Filled the blank for asking the person with a plain sentence.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 Strip a design to its essence. Remove anything that doesn't earn its place: redundant elements, repeated information, decorative noise, cosmetic complexity.
 
 
@@ -21,7 +31,7 @@ Analyze what makes the design feel complex or cluttered:
    - What can be removed, hidden, or combined?
    - What's the 20% that delivers 80% of value?
 
-If any of these are unclear from the codebase, do not guess. {{ask_instruction}}
+If any of these are unclear from the codebase, do not guess. Ask the person, and wait for the answer.
 
 Simplicity is not about removing features. It's about removing obstacles between users and their goals. Every element should justify its existence.
 
@@ -108,4 +118,4 @@ If you removed features or options:
 - Consider if they need alternative access points
 - Note any user feedback to monitor
 
-When the cuts feel right, hand off to `{{command_prefix}}impeccable polish` for the final pass. As Antoine de Saint-Exupéry put it: "Perfection is achieved not when there is nothing more to add, but when there is nothing left to take away."
+When the cuts feel right, do the final pass with [polish.md](polish.md). As Antoine de Saint-Exupéry put it: "Perfection is achieved not when there is nothing more to add, but when there is nothing left to take away."

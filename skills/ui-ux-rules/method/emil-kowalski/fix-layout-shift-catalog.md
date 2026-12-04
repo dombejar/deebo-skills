@@ -1,3 +1,13 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/fix-layout-shift/CATALOG.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: G1, G2, G3, G4, G5, G6, G7, B11.
+>
+> We changed it:
+> - Cut the macOS System Settings steps for scrollbars; the sentence now just says to test with scrollbars always visible.
+> - Changed three mentions of watching a video to watching the page load.
+>
+> Hidden characters: none.
+
 # Layout Shift Catalog
 
 Causes of layout shift, grouped by what arrives or changes late. Each row says how the shift shows up in the report, why it happens, and the fix. Every fix follows the same rule: make the final size known before the content arrives.

@@ -1,3 +1,15 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/layout.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: A21, J1, J3, J4, J5, J6
+>
+> We changed it:
+> - Cut the step that runs the maker's `detect` command and its shell block; the second pass is now a plain source check.
+> - Cut the live-mode section and its parameter example, which only serve the maker's live server.
+> - Dropped links to new-work.md and live.md, which are not copied here.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 Layout turns product priority into reading order, grouping, rhythm, and usable space. Diagnose the structural problem before moving boxes.
 
 ---
@@ -8,7 +20,7 @@ Layout turns product priority into reading order, grouping, rhythm, and usable s
 - **Operate + Read:** predictable structure, stable density, and navigable linearity are affordances.
 - **Native:** follow [ios.md](ios.md) or [android.md](android.md) for navigation, insets, adaptation, and touch targets.
 
-Preserve the established visual world. A layout command changes structure inside it; identity replacement belongs to [new-work.md](new-work.md).
+Preserve the established visual world. A layout command changes structure inside it; identity replacement belongs to new-work.md.
 
 ## Two isolated assessments
 
@@ -22,13 +34,7 @@ When a sub-agent tool is available and permitted, run these independently; other
    - **Density:** Does the amount of information per region fit use frequency, decision complexity, and visitor mode?
    - **Adaptation:** At narrow, intermediate, wide, zoomed, and localized states, what reorders, collapses, wraps, scrolls, or remains fixed? Does DOM and focus order still agree with the visual order?
    - **Extremes:** Do long content, empty states, overlays, sticky elements, safe areas, and small touch targets expose structural failures?
-2. **Mechanical scan:** run:
-
-```bash
-{{scripts_path}}/impeccable detect --json --scope layout [target files or dirs]
-```
-
-Also inspect arbitrary spacing, overflow, stacking, and container behavior the detector cannot resolve. Keep mechanical evidence out of the first assessment, then synthesize both passes before editing. A clean scan cannot prove hierarchy or rhythm.
+2. **Mechanical check:** inspect arbitrary spacing, overflow, stacking, and container behavior in the source. Keep mechanical evidence out of the first assessment, then synthesize both passes before editing. A clean check cannot prove hierarchy or rhythm.
 
 ## Set the spatial thesis
 
@@ -67,18 +73,8 @@ Variation is not a goal by itself. Repetition should support recognition; break 
 - Density matches use frequency and content complexity.
 - Long text, empty states, localization, zoom, and dynamic content do not break the structure.
 - Keyboard, touch, and assistive-technology order agree with the visual order.
-- The final mechanical scan has no unexplained findings.
+- The final mechanical check has no unexplained findings.
 
-Answer each item with rendered or source evidence, then rerun the scan. Do not substitute a bare “yes” for verification.
+Answer each item with rendered or source evidence, then recheck. Do not substitute a bare “yes” for verification.
 
-When the structure holds, hand off to `{{command_prefix}}impeccable polish`.
-
-## Live-mode signature params
-
-Every variant declares a coarse `density` parameter and authors spacing against `var(--p-density, 1)`.
-
-```json
-{"id":"density","kind":"range","min":0.6,"max":1.4,"step":0.05,"default":1,"label":"Density"}
-```
-
-Add one structural parameter only when the topology genuinely branches. Follow [live.md](live.md)'s parameter contract.
+When the structure holds, do the final pass with [polish.md](polish.md)

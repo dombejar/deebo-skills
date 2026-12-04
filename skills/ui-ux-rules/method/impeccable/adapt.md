@@ -1,8 +1,18 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/adapt.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: H1, H5, H9, B10, B11
+>
+> We changed it:
+> - Dropped the link to adapt.native.md, which is not copied here; kept the sentence that points native projects elsewhere.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 > **Additional context needed**: target platforms/devices and usage contexts.
 
 Adapt an existing design to a different context: another screen size, device, platform, or use case. The trap is treating adaptation as scaling. The job is rethinking the experience for the new context.
 
-**Web only** (mobile web included). Native platforms (`ios` / `android` / `adaptive`) route to [adapt.native.md](adapt.native.md) instead; if the project is native, switch to it now.
+**Web only** (mobile web included). Native platforms (`ios` / `android` / `adaptive`) route to a native adaptation guide instead; if the project is native, switch to it now.
 
 ---
 
@@ -194,7 +204,7 @@ Test thoroughly across contexts:
 - **Scroll across it**: A swipe along the page's scroll axis across the control scrolls the page or container without activating it; a drag that starts on the control along its axis moves the control, not the page. Neither failure throws an error, so try both
 - **Evidence**: Say what produced the evidence: an emulated viewport, synthesized touch input through a browser tool, which engine ran it (Chromium is not Safari), or a physical device. Screenshots and resized viewports verify layout, never a gesture. Name what stayed untested and move on; unreachable hardware is a reported gap, not a blocker
 
-When the adaptation feels native to each context, hand off to `{{command_prefix}}impeccable polish` for the final pass.
+When the adaptation feels native to each context, do the final pass with [polish.md](polish.md).
 
 ---
 

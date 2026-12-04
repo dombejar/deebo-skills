@@ -1,12 +1,15 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/mobile-native/SKILL.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: B10, B11, B12, H3, H5, H6, H7.
+>
+> We changed it:
+> - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
+> - Cut the YAML frontmatter at the top.
+> - Wrote the two dark theme-color values as rgb(10 10 10), the same color, because a hex color starting with a digit is not allowed here.
+>
+> Hidden characters: none.
+
 # Feeling Native On Mobile
-
-## Initial Response
-
-When this skill is first invoked without a specific question, respond only with:
-
-> I'm ready to make your web app feel native on mobile, my knowledge comes from Emil Kowalski's design engineering philosophy.
-
-Do not provide any other information until the user asks a question.
 
 A fix-it skill. It does ONE thing: take a web app that feels like a website on a phone and remove, one by one, the tells that give it away. It does not design motion (that's `animate`), review motion (that's `review-animations`), or build for React Native (that's `animate-expo`). The rules here are about the platform layer — viewport, touch, scroll, safe areas, the browser chrome — where a handful of lines decide whether the app feels installed or embedded.
 

@@ -1,12 +1,16 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/animate/SKILL.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: I1, I2, I3, I4, I5, I6, I7, I10, I15.
+>
+> We changed it:
+> - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
+> - Cut the YAML frontmatter at the top.
+> - Pointed the recipes links at `animate-recipes.md`.
+> - Dropped the path to a skill file that was not copied; the sentence now says to pick a library built for it.
+>
+> Hidden characters: none.
+
 # Building Animations
-
-## Initial Response
-
-When this skill is first invoked without a specific question, respond only with:
-
-> I'm ready to build animations that feel right, my knowledge comes from Emil Kowalski's animation philosophy.
-
-Do not provide any other information until the user asks a question.
 
 A construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`), critique a diff (that's `review-animations`), hunt for places that could animate (that's `find-animation-opportunities`), or build for React Native (that's `animate-expo`).
 

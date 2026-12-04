@@ -1,3 +1,16 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/animate.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: I1, I3, I8, I10, I12, H5
+>
+> We changed it:
+> - Cut the commands that capture motion, the reviewer-agent hand-off, and the link to degraded/motion-reviewer.md; kept the capture method as a plain sentence.
+> - Changed the top timing row from 100-150 ms to 100-160 ms, to match list line I3.
+> - Fitted the rest of the timing table to list line I3: a dropdown 150–250 ms, an overlay 200–500 ms, a toast 400 ms, all else under 300 ms.
+> - Cut the 500–800 ms row for a focal entrance, because list line I3 keeps all else under 300 ms.
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 > **Additional context needed**: performance constraints.
 
 Use motion to explain state, relationship, and hierarchy, or to create one authored moment the surface has earned. Decoration without purpose is animation debt.
@@ -53,10 +66,11 @@ Timing should express distance and consequence:
 
 | Duration | Typical use |
 |---|---|
-| 100–150 ms | immediate feedback |
-| 150–300 ms | routine state change |
-| 300–500 ms | layout, overlay, or view transition |
-| 500–800 ms | a deliberately authored focal entrance |
+| 100–160 ms | immediate feedback, such as a press |
+| 150–250 ms | a dropdown |
+| 200–500 ms | a dialog, a sheet or another overlay |
+| 400 ms | a toast |
+| under 300 ms | a routine state change, a layout or view transition, and all else |
 
 Exit faster than entrance. Use natural deceleration such as `cubic-bezier(0.16, 1, 0.3, 1)` for confident arrivals; do not use bounce or elastic curves by reflex. Long feedback feels like latency.
 
@@ -82,18 +96,7 @@ Every web animation needs a `prefers-reduced-motion` path with an intentional al
 
 ## Verify
 
-On the web, capture implemented motion before calling it smooth. Use the skill-internal measuring verb (not a separate user command), once normally and once with reduced motion, with the same URL, interaction, and region:
-
-```sh
-{{scripts_path}}/impeccable motion-capture <url> --click '<selector>' --region '<region-selector>' --out-dir .impeccable/review/motion/normal
-{{scripts_path}}/impeccable motion-capture <url> --click '<selector>' --region '<region-selector>' --reduced-motion --out-dir .impeccable/review/motion/reduced
-```
-
-For keyboard or multi-step interactions pass `--steps <json-file>` instead of `--click`, such as `[{"click":"#toggle"},{"press":"Enter"}]`; steps are click, hover, press (navigation keys), and wait (milliseconds). Capture each entrance and exit separately: for an exit, `--setup <json-file>` runs the same kind of steps and lets them settle before the first frame, such as opening the panel whose close is under review. The fixed capture points are before, first animated, evenly spaced middle, last animated, and settled frames. Inspect each directory's frame PNGs, `filmstrip.png`, and `report.json` before sending it: blank, wrong-region, stale, or missing evidence requires recapture. The report's limitations are unmeasured checks, not a clean result. Never judge motion by a single element or a single screenshot.
-
-Spawn the shipped `impeccable-motion-reviewer` fresh (`impeccable_motion_reviewer` in Codex; `/impeccable-motion-reviewer` in Cursor; on GitHub Copilot say "Use the impeccable-motion-reviewer agent"), with no forked conversation history. Pass the original request, the motion thesis above, both capture directories (plus entrance and exit captures where applicable), DESIGN.md's motion rules if any, and the craft-floor reference path. The reviewer has no browser and reviews only the provided evidence. Never read its agent definition before spawning; the harness loads it. Wait with one long timeout; verify a disposition-first return with `continuity`, `craft`, `reduced_motion`, `material_fixes`, and `keep`. Respawn an empty or incomplete return once with the same packet. Only when the harness has no subagent capability, run a separate fresh pass from [degraded/motion-reviewer.md](degraded/motion-reviewer.md), and disclose the substitution at finish.
-
-Act on the disposition. **recapture:** repair the named evidence and request a full review; invalid evidence binds no verdict. **fix:** apply the ordered material fixes in one batch, recapture normal and reduced motion over the same files, and continue the same reviewer for a verdict pass scoring each fix resolved, partial, or unresolved. Without continuation, pass the prior findings and new captures to a fresh reviewer. **ship:** report that word at the scope the reviewer actually checked. Two rounds maximum (initial review, then post-fix verdict); stop if a round resolves nothing. Report remaining fixes or missing evidence honestly at the ceiling; never turn a partial or unresolved verdict into a claim of smoothness.
+On the web, record the implemented motion before calling it smooth: once normally and once with reduced motion, with the same URL, interaction, and region. Capture each entrance and exit separately; for an exit, open the panel whose close is under review and let it settle before the first frame. Use fixed capture points: before, first animated, evenly spaced middle, last animated, and settled. Blank, wrong-region, stale, or missing evidence requires a new capture. Never judge motion by a single element or a single screenshot.
 
 - The focal motion is specific to the selected world and surface.
 - Every supporting animation explains feedback, state, or relationship.
@@ -103,4 +106,4 @@ Act on the disposition. **recapture:** repair the named evidence and request a f
 - Expensive effects stay smooth on the target device.
 - Removing an animation would lose meaning or authored character, not merely decoration.
 
-When motion earns its place, hand off to `{{command_prefix}}impeccable polish` for the final pass.
+When motion earns its place, do the final pass with [polish.md](polish.md).

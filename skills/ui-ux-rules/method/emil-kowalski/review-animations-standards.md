@@ -1,3 +1,12 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/review-animations/STANDARDS.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: H4, I3, I4, I5, I8, I9, I10, I11, I15.
+>
+> We changed it:
+> - Dropped the path to a skill file that was not copied; the stagger sentence keeps its idea.
+>
+> Hidden characters: none.
+
 # Animation Standards Reference
 
 The precise values, curves, and rules behind the review. Cite these in findings instead of approximating. Distilled from Emil Kowalski's design engineering philosophy.

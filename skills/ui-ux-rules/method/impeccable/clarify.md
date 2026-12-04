@@ -1,3 +1,12 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/clarify.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: D1, D2, D3, D4, D5, P3, C18
+>
+> We changed it:
+> - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
+>
+> Hidden characters: none.
+
 > **Additional context needed**: audience knowledge and emotional state.
 
 Rewrite unclear interface text so users understand what happened, what matters, and what to do next. Preserve factual meaning, product terminology, and brand voice.
@@ -91,4 +100,4 @@ Read the flow in context and test:
 
 The final copy is as short as it can be without removing meaning or recovery.
 
-When the language reads cleanly, hand off to `{{command_prefix}}impeccable polish` for the final pass.
+When the language reads cleanly, do the final pass with [polish.md](polish.md).

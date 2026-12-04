@@ -1,12 +1,16 @@
+> **Changed by us.** Copied from <https://github.com/emilkowalski/skills>, file `skills/review-animations/SKILL.md`, at commit `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` (2026-12-02). License: MIT, in `LICENSE` beside this file. Copyright (c) 2026 Emil Kowalski. This is a changed copy, not the original.
+>
+> Explains rules: I1, I2, I3, I4, I5, I7, I8, I10, I11.
+>
+> We changed it:
+> - Cut the "Initial Response" block, which told an agent to answer only with a set greeting.
+> - Cut the YAML frontmatter at the top.
+> - Pointed the standards links at `review-animations-standards.md`.
+> - Dropped the path to a skill file that was not copied; the stagger line keeps its numbers.
+>
+> Hidden characters: none.
+
 # Reviewing Animations
-
-## Initial Response
-
-When this skill is first invoked without a specific question, respond only with:
-
-> I'm ready to review your animations against a high craft bar, my standards come from Emil Kowalski's animation philosophy.
-
-Do not provide any other information until the user asks a question.
 
 A specialized review skill. It does ONE thing: review animation and motion code against a high craft bar. It does not write features, fix unrelated bugs, or review non-motion code. If asked to review general code, decline and point to a general review skill.
 
