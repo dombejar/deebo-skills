@@ -19,6 +19,7 @@ REQUIRED = [
     "local-gpu-audio-transcription",
     "magician-catalog",
     "magician-mistakes-playbook",
+    "ui-ux-rules",
     "verify-model",
     "walkthrough",
 ]
@@ -98,6 +99,15 @@ def ui_ux_lint() -> list[str]:
     return mod.lint_file(mod.DEFAULT)
 
 
+def ui_ux_rules_lint() -> list[str]:
+    """Run the ui-ux-rules lint: its rule block must match the Rule lines of the list."""
+    rules_py = SKILLS / "ui-ux-rules" / "rules.py"
+    spec = importlib.util.spec_from_file_location("ui_ux_rules", rules_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.lint()
+
+
 def main() -> int:
     probs = []
 
@@ -170,6 +180,7 @@ def main() -> int:
                     probs.append(f"{rel}:{i}: possible {kind}")
 
     probs += [f"ui-ux/lines.jsonl: {p}" for p in ui_ux_lint()]
+    probs += [f"skills/ui-ux-rules/SKILL.md: {p}" for p in ui_ux_rules_lint()]
 
     if probs:
         print(f"{len(probs)} problem(s):")
