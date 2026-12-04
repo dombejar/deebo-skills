@@ -13,6 +13,77 @@ Each record:
 | `fits` | All, Phone or Desk. |
 | `from` | The source, as the list writes it. |
 | `sure` | One or more marks: R, C, F, E, H. |
-| `check` | Optional, for later: the name of the check that holds a Scan or Probe line. |
+| `check` | On every Scan or Probe line: the line's number in small letters, such as `i2`. It is the file name in `checks/`. The file may not exist yet. |
 
 `lint.py` reads the file and fails on a bad line: a number used twice, a missing kind, fit or source, a kind not in its `KINDS` list, an unknown field, or a private mark. Run it with `python ui-ux/lint.py`. It also runs in `python -m pytest` and `python scripts/selfcheck.py`.
+
+## The check command
+
+`check.py` checks a project against the list. It has two parts behind one command:
+
+- The scan searches the code. It needs no browser and no AI, only Python's standard library.
+- The probe opens each page in Chromium at the app's own size and measures it. It needs Playwright.
+
+Run it from the repo root:
+
+```
+python ui-ux/check.py --app phone --project <folder>                 # scan only
+python ui-ux/check.py --app phone --page <file or url>               # probe only
+python ui-ux/check.py --app desk --project <folder> --page <file or url>
+python ui-ux/check.py --app phone --line I2 --project <folder>       # one line only
+python ui-ux/check.py --list                                         # each check file and its line
+```
+
+`--app` is the kind of app: `phone` or `desk`. With no `--app`, the command refuses. Any other word gets only the lines that fit All, and the first output line says so. Phone pages open at 375 x 812, desk pages at 1440 x 900. There is no project file yet, so the output says `no project file` and the house lines apply. Repeat `--page` or `--line` for more. Add `--json` for the same result as JSON. There, `lines` gives each line one record: its result, and its findings, each with its part, value and limit.
+
+What it prints, for example:
+
+```
+ui-ux check: app phone, no project file, house lines
+scan: my-app
+probe: my-app/index.html at 375x812
+I2 fail: style.css:4: transition: all 200ms ease (limit: name each property, never all)
+H1 fail: button#close "Close" on my-app/index.html: 30 px (limit: 44 px)
+lines: I2 fail, H1 fail
+Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0
+```
+
+Each finding names the line, the part (a file and line number, or an element on a page), the measured value and the line's limit. Each line gets one result:
+
+- `pass`: within the limit.
+- `near`: just short of the limit. It is not a fail.
+- `fail`: past the limit.
+- `not measured`: the check could not run, with the reason. It is never a pass.
+
+These are not measured, each with its reason:
+
+- A project with no file the check reads: "no files to scan".
+- A file the scan cannot read, or one over 10 MB.
+- A page with nothing on it, or one that does not open. The output also says `failed load`.
+- Every probe line, when Playwright or Chromium is missing. The scan still runs.
+- A check file that does not load, or that sets no `FILES`. The other checks still run.
+- A check that breaks, or gives something that is not a good `Finding` for its own line. The faults it gave before that are kept, so a fail stays a fail.
+
+The last line starts with `Feel:`. It goes in a builder's report (line T6). Split it on ` | `. It holds the result, which parts ran, the counts of fail, near and not measured, and the numbers of the failed lines. Its first word is the worst result, so a count always backs it.
+
+Exit code: 0 for pass or near, 1 for any fail or not measured, 2 when the command refuses.
+
+## How to add a check
+
+Every line with a Scan or a Probe already names its check in `lines.jsonl`: line I2 names `i2`. To add a check, add two things. You edit no shared file.
+
+1. Add `checks/<line in small letters>.py`, such as `checks/k10.py`. The tests and the command find it by its name. It may hold any mix of these:
+   - `FILES`, the file endings it reads, and `scan_file(path, text)`. The scan calls it once for each such file.
+   - `scan_project(files)`. The scan calls it once, with `(path, text)` for every file of the project.
+   - `measure(page, run)`. The probe calls it for each page, with a fresh Playwright page of its own. `run.label` is the page, `run.app` the kind of app. The check may tap, wait, reload, emulate reduced motion or hold a request, all inside its own file.
+
+   Each one yields a `Finding` for each fault. A scan finding has `part={"file": path, "line": n}`. A probe finding has `part={"page": run.label, "element": ...}`. Use `judge(value, limit, near)` from `uiux_core.py` to get pass, near or fail.
+2. Add `tests/standins/<name>/` with two kinds of folder:
+   - `bad/`, or `bad-<case>/`: a small made-up page that breaks the line, and `expect.json`. It holds `kind` (`scan` or `probe`), `app`, and the `part` and `value` the output must name, and may add `limit`.
+   - `clean/`, or `clean-<case>/`: a small made-up page that keeps the line. The tests run each part of the check on it, at each kind of app the line fits.
+
+The scan never imports Playwright. Import it in a probe check only inside `measure`. The page code lives in `probe.py` only.
+
+## Tests
+
+`python -m pytest ui-ux/tests` runs them. The tests serve the stand-in folders from a small local web server, so a probe check can hold a request with `page.route()`. Tests that open Chromium are marked `browser`. On a machine with no browser, run `python -m pytest ui-ux/tests -m "not browser"`.
