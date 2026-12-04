@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from uiux_core import NOT_MEASURED, Finding
+from uiux_core import NOT_MEASURED, Finding, collect
 
 SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", "out", ".next", ".nuxt", "coverage",
@@ -34,14 +34,6 @@ def _read(path: Path) -> tuple[str, str]:
         return path.read_text(encoding="utf-8", errors="replace"), ""
     except OSError as exc:
         return "", f"file could not be read ({exc.strerror or exc})"
-
-
-def _call(check, fn, *args) -> tuple[list[Finding], bool]:
-    """(findings, ran). A check that breaks is not measured, never a pass."""
-    try:
-        return list(fn(*args)), True
-    except Exception as exc:
-        return [Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} broke: {exc!r}")], False
 
 
 def run_scans(project: Path, checks) -> list[Finding]:
@@ -76,14 +68,14 @@ def run_scans(project: Path, checks) -> list[Finding]:
         everything.append((rel, text))
         for c in wanted:
             given[c.line] += 1
-            got, ran = _call(c, c.module.scan_file, rel, text)
+            got, ran = collect(c, lambda: c.module.scan_file(rel, text))
             if not ran:
                 broken.add(c.line)
             findings += got
     for c in whole:
         if everything:
             given[c.line] += 1
-            findings += _call(c, c.module.scan_project, everything)[0]
+            findings += collect(c, lambda: c.module.scan_project(everything))[0]
 
     reads = {c.line for c, _ in per_file} | {c.line for c in whole}
     for line in sorted(reads, key=list(given).index):

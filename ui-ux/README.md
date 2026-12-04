@@ -34,7 +34,7 @@ python ui-ux/check.py --app phone --line I2 --project <folder>       # one line 
 python ui-ux/check.py --list                                         # each check file and its line
 ```
 
-`--app` is the kind of app: `phone` or `desk`. With no `--app`, the command refuses. Any other word gets only the lines that fit All, and the first output line says so. Phone pages open at 375 x 812, desk pages at 1440 x 900. There is no project file yet, so the output says `no project file` and the house lines apply. Repeat `--page` or `--line` for more. Add `--json` for the same result as JSON.
+`--app` is the kind of app: `phone` or `desk`. With no `--app`, the command refuses. Any other word gets only the lines that fit All, and the first output line says so. Phone pages open at 375 x 812, desk pages at 1440 x 900. There is no project file yet, so the output says `no project file` and the house lines apply. Repeat `--page` or `--line` for more. Add `--json` for the same result as JSON. There, `lines` gives each line one record: its result, and its findings, each with its part, value and limit.
 
 What it prints, for example:
 
@@ -62,6 +62,7 @@ These are not measured, each with its reason:
 - A page with nothing on it, or one that does not open. The output also says `failed load`.
 - Every probe line, when Playwright or Chromium is missing. The scan still runs.
 - A check file that does not load, or that sets no `FILES`. The other checks still run.
+- A check that breaks, or gives something that is not a good `Finding` for its own line. The faults it gave before that are kept, so a fail stays a fail.
 
 The last line starts with `Feel:`. It goes in a builder's report (line T6). Split it on ` | `. It holds the result, which parts ran, the counts of fail, near and not measured, and the numbers of the failed lines. Its first word is the worst result, so a count always backs it.
 
@@ -85,4 +86,4 @@ The scan never imports Playwright. Import it in a probe check only inside `measu
 
 ## Tests
 
-`python -m pytest ui-ux/tests` runs them. Tests that open Chromium are marked `browser`. On a machine with no browser, run `python -m pytest ui-ux/tests -m "not browser"`.
+`python -m pytest ui-ux/tests` runs them. The tests serve the stand-in folders from a small local web server, so a probe check can hold a request with `page.route()`. Tests that open Chromium are marked `browser`. On a machine with no browser, run `python -m pytest ui-ux/tests -m "not browser"`.

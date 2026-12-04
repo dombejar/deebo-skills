@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from uiux_core import NOT_MEASURED, Finding
+from uiux_core import NOT_MEASURED, Finding, collect
 
 # The app's own size. An app of another kind gets the desk size.
 SIZES = {
@@ -104,11 +104,10 @@ def _probe_one(browser, run: Run, check) -> tuple[list[Finding], str]:
         if why:
             return [Finding(check.line, NOT_MEASURED, {"page": run.label},
                             note="the page failed to load")], why
-        try:
-            return list(check.module.measure(page, run)), ""
-        except Exception as exc:  # never a pass
-            return [Finding(check.line, NOT_MEASURED, {"page": run.label},
-                            note=f"check {check.name} broke: {exc!r}")], ""
+        found, ran = collect(check, lambda: check.module.measure(page, run))
+        if not ran:
+            found[-1].part = {"page": run.label}
+        return found, ""
     finally:
         context.close()
 

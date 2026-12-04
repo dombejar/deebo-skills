@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -108,11 +109,14 @@ class Check:
             try:
                 spec = importlib.util.spec_from_file_location(f"uiux_check_{self.name}", self.path)
                 mod = importlib.util.module_from_spec(spec)
+                # A dataclass looks its module up here while the file runs.
+                sys.modules[spec.name] = mod
                 spec.loader.exec_module(mod)
                 self.module = mod
             except BaseException as exc:  # a broken check must not stop the run
                 if isinstance(exc, KeyboardInterrupt):
                     raise
+                sys.modules.pop(f"uiux_check_{self.name}", None)
                 self.error = f"checks/{self.path.name} does not load: {exc!r}"
         return self.module is not None
 
@@ -125,6 +129,40 @@ class Check:
         if m is not None and hasattr(m, "measure"):
             out.append("probe")
         return out
+
+
+def _bad_finding(check: Check, f) -> str:
+    """Why a check's finding cannot be taken, or ""."""
+    if not isinstance(f, Finding):
+        return f"something that is not a Finding ({type(f).__name__})"
+    if f.result not in ORDER:
+        return f"the result word {f.result!r}, not one of {', '.join(ORDER)}"
+    if f.line != check.line:
+        return f"a finding for line {f.line!r}, not {check.line}"
+    if not isinstance(f.part, dict):
+        return f"a part that is not a dict ({type(f.part).__name__})"
+    return ""
+
+
+def collect(check: Check, produce) -> tuple[list[Finding], bool]:
+    """Runs a check's entry and takes its findings one by one: (findings, ran).
+
+    The findings given before an error are kept, so a fail stays a fail. An
+    error, or a finding that cannot be taken, adds one "not measured" with the
+    reason and stops that call. The other checks still run.
+    """
+    out: list[Finding] = []
+    try:
+        for f in produce():
+            why = _bad_finding(check, f)
+            if why:
+                out.append(Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} gave {why}"))
+                return out, False
+            out.append(f)
+    except Exception as exc:
+        out.append(Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} broke: {exc!r}"))
+        return out, False
+    return out, True
 
 
 def find_checks(lines: dict[str, dict], checks_dir: Path = CHECKS_DIR) -> tuple[list[Check], list[str]]:

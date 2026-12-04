@@ -127,8 +127,13 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps({
             "app": app, "project_file": project_file, "project": args.project, "pages": args.page,
-            "skipped": skipped_ids, "failed_loads": failed_loads, "lines": results,
-            "findings": [f.as_dict() for f in findings], "feel": feel,
+            "skipped": skipped_ids, "failed_loads": failed_loads,
+            # One record per line: its result, and each finding with its part,
+            # value and limit. The report check and the older-fault step read this.
+            "lines": {lid: {"result": res,
+                            "findings": [f.as_dict() for f in findings if f.line == lid]}
+                      for lid, res in results.items()},
+            "feel": feel,
         }, indent=2))
     else:
         for row in header + failed_loads + [f.text() for f in findings]:
