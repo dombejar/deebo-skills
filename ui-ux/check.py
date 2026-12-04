@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Check a project against the UI and UX list: the scan (code search) and the
+probe (a real page in a browser), behind one command.
+
+Usage:
+  python ui-ux/check.py --app phone --project <folder>            # scan only
+  python ui-ux/check.py --app phone --page <file or url> [...]    # probe only
+  python ui-ux/check.py --app desk --project <folder> --page <file or url>
+  python ui-ux/check.py --app phone --line I2 --project <folder>  # one line only
+  python ui-ux/check.py --list                                    # each check and its line
+
+Prints one line per finding, each line's result, and one `Feel:` line for a
+builder's report. Exit 0: pass or near. Exit 1: a fail or a line not
+measured. Exit 2: refused.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from uiux_core import (  # noqa: E402
+    CHECKS_DIR, FAIL, KNOWN_APPS, NOT_MEASURED, Finding, feel_line, find_checks, line_results,
+    load_lines,
+)
+
+
+def refuse(msg: str) -> int:
+    print(f"refused: {msg}", file=sys.stderr)
+    return 2
+
+
+def list_checks(checks, orphans) -> int:
+    for c in checks:
+        c.load()
+        parts = "+".join(p for p in c.parts() if p in c.kinds) or ("broken" if c.error else "none")
+        print(f"{c.line} {c.name} {parts} {c.fits}")
+    for note in orphans:
+        print(note, file=sys.stderr)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Check a project against the UI and UX list.")
+    ap.add_argument("--app", help="the kind of app: phone or desk")
+    ap.add_argument("--project", help="the project folder to scan")
+    ap.add_argument("--page", action="append", default=[], help="a page to probe (file or URL); repeat for more")
+    ap.add_argument("--line", action="append", default=[], help="check only this line, such as I2; repeat for more")
+    ap.add_argument("--json", action="store_true", help="print JSON instead of text")
+    ap.add_argument("--list", action="store_true", help="list each check file and the line it holds")
+    ap.add_argument("--checks-dir", default=str(CHECKS_DIR), help=argparse.SUPPRESS)  # for tests
+    args = ap.parse_args(argv)
+
+    lines = load_lines()
+    checks, orphans = find_checks(lines, Path(args.checks_dir))
+    if args.list:
+        return list_checks(checks, orphans)
+
+    if not args.app or not args.app.strip():
+        return refuse("no kind of app named. Pass --app phone or --app desk. "
+                      "There is no project file to name it.")
+    if not args.project and not args.page:
+        return refuse("nothing to check. Pass --project <folder> for the scan, "
+                      "--page <file or url> for the probe, or both.")
+    project = Path(args.project) if args.project else None
+    if project is not None and not project.is_dir():
+        return refuse(f"--project {args.project} is not a folder")
+    if args.line:
+        want = {lid.strip().upper() for lid in args.line}
+        missing = want - {c.line for c in checks}
+        if missing:
+            return refuse(f"no check file for line {', '.join(sorted(missing))}")
+        checks = [c for c in checks if c.line in want]
+
+    app = args.app.strip().lower()
+    # Today the kind of app comes as an argument. A later project file adds
+    # the design file, the icon family and the lines the project changes.
+    project_file = None
+    if app in KNOWN_APPS:
+        first = f"ui-ux check: app {app}, no project file, house lines"
+    else:
+        first = (f'ui-ux check: app "{app}" is neither phone nor desk, so only the lines that fit All apply; '
+                 "no project file, house lines")
+    used = [c for c in checks if c.applies_to(app)]
+    skipped_ids = [c.line for c in checks if not c.applies_to(app)]
+    header = [first] + [n for n in orphans]
+    if skipped_ids:
+        header.append(f"skipped: lines that do not fit app {app}: {', '.join(skipped_ids)}")
+
+    asked_parts = (["scan"] if project is not None else []) + (["probe"] if args.page else [])
+    findings: list[Finding] = []
+    ready = {"scan": [], "probe": []}
+    asked: list[str] = []
+    for part in asked_parts:
+        part_checks = [c for c in used if part in c.kinds]
+        if not part_checks:
+            return refuse(f"no {part} check fits app {app}, so nothing would be measured")
+        for c in part_checks:
+            if c.line not in asked:
+                asked.append(c.line)
+            if not c.load():
+                if not any(f.line == c.line and f.note == c.error for f in findings):
+                    findings.append(Finding(c.line, NOT_MEASURED, {}, note=c.error))
+            elif part not in c.parts():
+                findings.append(Finding(c.line, NOT_MEASURED, {}, note=f"the check holds no {part} yet"))
+            else:
+                ready[part].append(c)
+
+    if project is not None:
+        from scan import run_scans
+        header.append(f"scan: {project}")
+        findings += run_scans(project, ready["scan"])
+
+    failed_loads: list[str] = []
+    if args.page:
+        from probe import run_probes, size_text
+        header.append(f"probe: {', '.join(args.page)} at {size_text(app)}")
+        found, failed_loads = run_probes(args.page, app, ready["probe"])
+        findings += found
+
+    results = line_results(findings, asked)
+    feel = feel_line(results, scan=project is not None, probe=bool(args.page))
+
+    if args.json:
+        print(json.dumps({
+            "app": app, "project_file": project_file, "project": args.project, "pages": args.page,
+            "skipped": skipped_ids, "failed_loads": failed_loads,
+            # One record per line: its result, and each finding with its part,
+            # value and limit. The report check and the older-fault step read this.
+            "lines": {lid: {"result": res,
+                            "findings": [f.as_dict() for f in findings if f.line == lid]}
+                      for lid, res in results.items()},
+            "feel": feel,
+        }, indent=2))
+    else:
+        for row in header + failed_loads + [f.text() for f in findings]:
+            print(row)
+        print("lines: " + ", ".join(f"{lid} {res}" for lid, res in results.items()))
+        print(feel)
+    return 1 if any(r in (FAIL, NOT_MEASURED) for r in results.values()) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
