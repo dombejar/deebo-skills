@@ -106,8 +106,9 @@ class Check:
     def load(self) -> bool:
         """Runs the file once. A file that does not load is kept, with the reason."""
         if self.module is None and not self.error:
+            name, mod = f"uiux_check_{self.name}", None
             try:
-                spec = importlib.util.spec_from_file_location(f"uiux_check_{self.name}", self.path)
+                spec = importlib.util.spec_from_file_location(name, self.path)
                 mod = importlib.util.module_from_spec(spec)
                 # A dataclass looks its module up here while the file runs.
                 sys.modules[spec.name] = mod
@@ -116,7 +117,8 @@ class Check:
             except BaseException as exc:  # a broken check must not stop the run
                 if isinstance(exc, KeyboardInterrupt):
                     raise
-                sys.modules.pop(f"uiux_check_{self.name}", None)
+                if mod is not None and sys.modules.get(name) is mod:
+                    del sys.modules[name]
                 self.error = f"checks/{self.path.name} does not load: {exc!r}"
         return self.module is not None
 
@@ -141,7 +143,18 @@ def _bad_finding(check: Check, f) -> str:
         return f"a finding for line {f.line!r}, not {check.line}"
     if not isinstance(f.part, dict):
         return f"a part that is not a dict ({type(f.part).__name__})"
+    for key, v in f.part.items():
+        if not isinstance(key, str) or not _plain(v):
+            return f"a part with a {type(v).__name__} under {key!r}, not text or a number"
+    for name in ("value", "limit", "note"):
+        if not _plain(getattr(f, name)) or getattr(f, name) is None:
+            return f"a {name} that is not text or a number ({type(getattr(f, name)).__name__})"
     return ""
+
+
+def _plain(v) -> bool:
+    """Text or a number: what the output and --json can print."""
+    return v is None or (isinstance(v, (str, int, float)) and not isinstance(v, bool))
 
 
 def collect(check: Check, produce) -> tuple[list[Finding], bool]:

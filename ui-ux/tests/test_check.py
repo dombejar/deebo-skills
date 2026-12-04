@@ -521,15 +521,20 @@ def test_a_bad_finding_makes_its_line_not_measured_and_the_rest_run(tmp_path):
         "c13.py": scan.format("'not a finding'"),
         "c16.py": "from uiux_core import FAIL, Finding\n" + scan.format(
             "Finding('I2', FAIL, {'file': path, 'line': 1}, 'v', 'l')"),
+        "c19.py": "from uiux_core import FAIL, Finding\n" + scan.format(
+            "Finding('C19', FAIL, {'file': path, 'line': {1}}, {3}, None)"),
     })
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
     assert res.returncode == 1, res.stdout + res.stderr
     assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
-    for line, why in (("C12", "warn"), ("C13", "not a Finding"), ("C16", "I2")):
+    for line, why in (("C12", "warn"), ("C13", "not a Finding"), ("C16", "I2"), ("C19", "part")):
         nm = findings(res.stdout, f"{line} not measured")
         assert nm and why in nm[0], res.stdout
     f = feel(res.stdout)
-    assert f["fail"] == 1 and f["nm"] == 3
+    assert f["fail"] == 1 and f["nm"] == 4
+    res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad", "--json")
+    data = json.loads(res.stdout)
+    assert data["lines"]["C19"]["result"] == "not measured"
 
 
 def test_a_scan_that_breaks_keeps_the_faults_it_gave(tmp_path):
