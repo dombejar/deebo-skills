@@ -29,7 +29,7 @@ CHECKS = UIUX / "checks"
 STANDINS = HERE / "standins"
 EMPTY = HERE / "empty"
 # A printed finding: a line number, then a result that is not a pass.
-FINDING = re.compile(r"[A-T][0-9]+ (fail|near|not measured):")
+FINDING = re.compile(r"[A-T][0-9]+ (fail|near|warn|not measured):")
 HEADS = ("pass", "near", "warn", "not measured", "fail")
 EXTRA_CHECKS_ENV = "UIUX_TEST_CHECKS_DIR"
 

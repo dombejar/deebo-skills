@@ -15,6 +15,7 @@ Every field is optional. Paths are relative to the project file.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -98,8 +99,9 @@ def _scales(design: Path) -> dict[str, list[float]]:
     out = {}
     for name, steps in scales.items():
         if (not isinstance(steps, list) or not steps
-                or not all(isinstance(s, (int, float)) and not isinstance(s, bool) for s in steps)):
-            raise ProjectError(f"design file {design}: scale {name!r} must be a list of numbers")
+                or not all(isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s)
+                           for s in steps)):
+            raise ProjectError(f"design file {design}: scale {name!r} must be a list of finite numbers")
         out[name] = steps
     return out
 

@@ -261,3 +261,11 @@ def test_a_check_that_catches_errors_still_reports_no_scale(tmp_path):
     res = run("--checks-dir", checks, "--line", "J1", "--project", folder)
     assert res.returncode == 1, res.stdout + res.stderr
     assert any(ln.startswith("J1 not measured: no scale") for ln in res.stdout.splitlines()), res.stdout
+
+
+def test_a_scale_step_that_is_not_a_finite_number_is_refused(tmp_path):
+    for raw in ('{"scales": {"space": [NaN, 4]}}', '{"scales": {"space": [Infinity]}}'):
+        folder = project(tmp_path, {"app": "phone", "design_file": "d.json"})
+        (folder / "d.json").write_text(raw, encoding="utf-8")
+        res = run("--line", "I2", "--project", folder)
+        assert res.returncode == 2 and "space" in res.stderr, res.stdout + res.stderr
