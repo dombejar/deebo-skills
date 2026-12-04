@@ -17,7 +17,7 @@ EXCUSE = re.compile(
 )
 # A report line that is a command or a path. Length does not apply; an excuse still does.
 COMMAND_LINE = re.compile(
-    r"^(Ticket|State|Branch/commit|Test|New tests|Entries ran|Charts|Range reviewed|Merge conflict)\s*:",
+    r"^(Ticket|State|Branch/commit|Test|New tests|Entries ran|Charts|Range reviewed|Merge conflict|Feel)\s*:",
     re.I,
 )
 TOWER_FIELDS = ("call", "recommendation", "evidence", "risk", "text", "item", "reason")
