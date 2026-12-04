@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fake feel page</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family: sans-serif; margin: 16px; }
+  /* the stand-in flaw: this button shows only on a wide screen */
+  @media (max-width: 600px) { #wide { display: none; } }
+  #box { width: 80px; height: 40px; background: #36c; transition: transform 600ms linear; }
+  #box.moved { transform: translateX(200px); }
+</style>
+</head>
+<body>
+<h1>Fake feel page</h1>
+<button id="wide" onclick="document.getElementById('out').textContent = 'Wide answer'">Wide only</button>
+<!-- the timing stand-in: it answers after a set 600 ms -->
+<button id="late" onclick="setTimeout(() => document.getElementById('out').textContent = 'Late answer', 600)">Answer late</button>
+<button id="move" onclick="document.getElementById('box').classList.add('moved'); document.getElementById('out').textContent = 'Moved'">Move the box</button>
+<div id="box"></div>
+<p id="out"></p>
+<p id="motion"></p>
+<script>
+document.getElementById('motion').textContent =
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Motion: reduced' : 'Motion: full';
+</script>
+</body></html>
