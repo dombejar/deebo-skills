@@ -91,7 +91,7 @@
 {"id": "G5", "group": "G", "group_name": "Nothing jumps", "text": "Hover, focus and selected keep the same box.", "kinds": ["Probe"], "fits": "All", "from": "Emil", "sure": ["R"]}
 {"id": "G6", "group": "G", "group_name": "Nothing jumps", "text": "The top fonts are loaded early, each with a matched fallback, and each says how it loads.", "kinds": ["Scan", "Probe"], "fits": "All", "from": "Emil, web.dev", "sure": ["C"]}
 {"id": "G7", "group": "G", "group_name": "Nothing jumps", "text": "A toast or a banner floats over the page. It is not in the page flow.", "kinds": ["Rule"], "fits": "All", "from": "Emil", "sure": ["R"]}
-{"id": "H1", "group": "H", "group_name": "Touch", "text": "A hit area is 44 on a phone and 24 on a desktop tool.", "kinds": ["Probe"], "fits": "All", "from": "Ap (44), WCAG (24). Pick: Material says 48.", "sure": ["R", "C"]}
+{"id": "H1", "group": "H", "group_name": "Touch", "text": "A hit area is 44 on a phone and 24 on a desktop tool.", "kinds": ["Probe"], "fits": "All", "from": "Ap (44), WCAG (24). Pick: Material says 48.", "sure": ["R", "C"], "check": "hit_area"}
 {"id": "H2", "group": "H", "group_name": "Touch", "text": "Targets on a phone sit 8 apart.", "kinds": ["Probe"], "fits": "Phone", "from": "Imp, from Material's guide for Android", "sure": ["C"]}
 {"id": "H3", "group": "H", "group_name": "Touch", "text": "Input text is 16 or more on a phone, or the iPhone zooms.", "kinds": ["Probe"], "fits": "Phone", "from": "Emil, LUI", "sure": ["C"]}
 {"id": "H4", "group": "H", "group_name": "Touch", "text": "Every tappable part has a pressed look: about 0.97 size, in 100 to 160 ms.", "kinds": ["Rule", "Scan", "Probe"], "fits": "All", "from": "Ap, Emil", "sure": ["R"]}
@@ -102,7 +102,7 @@
 {"id": "H9", "group": "H", "group_name": "Touch", "text": "The main action is large and near the thumb.", "kinds": ["Eye"], "fits": "Phone", "from": "house", "sure": ["E"]}
 {"id": "H10", "group": "H", "group_name": "Touch", "text": "A person's thumb on a real phone has the last word.", "kinds": ["Person"], "fits": "Phone", "from": "Emil", "sure": ["C"]}
 {"id": "I1", "group": "I", "group_name": "Motion", "text": "Move only position and see-through. Never width, height, top, left, margin or padding.", "kinds": ["Scan", "Probe"], "fits": "All", "from": "Emil, Ver", "sure": ["C"]}
-{"id": "I2", "group": "I", "group_name": "Motion", "text": "Never `transition: all`. Name each property.", "kinds": ["Scan"], "fits": "All", "from": "Emil, Ver", "sure": ["C"]}
+{"id": "I2", "group": "I", "group_name": "Motion", "text": "Never `transition: all`. Name each property.", "kinds": ["Scan"], "fits": "All", "from": "Emil, Ver", "sure": ["C"], "check": "transition_all"}
 {"id": "I3", "group": "I", "group_name": "Motion", "text": "The times: a press 100 to 160 ms, a dropdown 150 to 250, a dialog or a sheet 200 to 500, a toast 400, all else under 300.", "kinds": ["Scan", "Probe"], "fits": "All", "from": "Emil, house, Imp", "sure": ["C"]}
 {"id": "I4", "group": "I", "group_name": "Motion", "text": "Three named curves. Never `ease-in` on a screen part. `linear` only for progress.", "kinds": ["Scan"], "fits": "All", "from": "Emil", "sure": ["C"]}
 {"id": "I5", "group": "I", "group_name": "Motion", "text": "Nothing starts at size 0. Start at 0.9 to 0.97 and see-through.", "kinds": ["Scan"], "fits": "All", "from": "Emil, house", "sure": ["C"]}
