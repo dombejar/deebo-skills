@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "@keyframes pop starts at scale(0)", "result": "fail", "limit": "start at scale 0.9 to 0.97, see-through"}

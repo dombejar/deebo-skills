@@ -1,0 +1,6 @@
+@keyframes pop {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.dialog { animation: pop 200ms ease-out; }
+.badge { transform: scale(0); }

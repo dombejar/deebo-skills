@@ -1,0 +1,6 @@
+.panel {
+  overflow: hidden;
+  height: 0;
+  transition: height 200ms ease-out;
+}
+.panel.open { height: 120px; }

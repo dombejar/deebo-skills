@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:3", "value": ".modal transition 700ms (a dialog or a sheet)", "result": "fail", "limit": "200 to 500 ms"}

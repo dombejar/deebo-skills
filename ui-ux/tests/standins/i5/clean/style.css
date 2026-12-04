@@ -1,0 +1,15 @@
+/* from { transform: scale(0) } was the old pop */
+@keyframes pop {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shrink { from { transform: scale(1); } to { transform: scale(0); opacity: 0; } }
+.dialog { animation: pop 200ms ease-out; }
+.card:hover { transform: scale(1.03); }
+.icon:hover { transform: scale(0.5); }
+.menu { transform: scale(1); }
+@starting-style {
+  .sheet { transform: scale(0.96); opacity: 0; }
+}
+.chip { @starting-style { opacity: 0; scale: 0.9; } }
