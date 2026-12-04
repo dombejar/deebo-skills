@@ -9,6 +9,7 @@
     py -3.12 walkthrough.py panel frame|start|mark|stop|assemble|tile|gate|overlay ...   (browser-panel mode: panel.py)
     py -3.12 walkthrough.py run --steps steps.json --out out_dir --mode test|video
         (--start URL | --launch "cmd" --start READY_URL) [--step-timeout 5] [--ready-timeout 60] [--auth SITE]
+        test mode only: [--size desktop|phone|WIDTHxHEIGHT] [--frames] [--reduced-motion]
     py -3.12 walkthrough.py login --site SITE --start SIGN_IN_URL   (visible window: sign in, close it; run --auth reuses it)
     py -3.12 walkthrough.py logout --site SITE   (deletes the saved sign-in)
 
@@ -36,9 +37,14 @@ import video  # noqa: E402
 import voice  # noqa: E402
 
 VIEW = {"width": 1440, "height": 900}
-ACTIONS = ("goto", "click", "fill", "press", "expect", "wait")
+SIZES = {"desktop": (1440, 900), "phone": (375, 812)}
+FRAMES = 6  # frames in the strip saved after each click or tap (--frames)
+FRAME_GAP_MS = 120  # aimed gap between frames; the strip prints the real times
+TEST_ONLY = ("tap", "gone", "hold", "release")  # video mode stays as it was: it refuses these
+ACTIONS = ("goto", "click", "fill", "press", "expect", "wait") + TEST_ONLY
 TARGET = ("role", "text", "selector")
-NEEDS = {"goto": (), "click": TARGET, "fill": TARGET, "press": ("key",), "expect": ("text",), "wait": ("text",)}
+NEEDS = {"goto": (), "click": TARGET, "fill": TARGET, "press": ("key",), "expect": ("text",), "wait": ("text",),
+         "tap": TARGET, "gone": TARGET, "hold": ("url",), "release": ("name", "url")}
 AUTH_DIR = "~/.walkthrough-auth"  # $WALKTHROUGH_AUTH_DIR overrides it (tests use a scratch folder)
 
 
@@ -183,6 +189,62 @@ def wait_ready(url, proc, timeout):
     return False
 
 
+def parse_size(text):
+    """--size: desktop, phone, or WIDTHxHEIGHT in page pixels."""
+    name = (text or "desktop").strip().lower()
+    if name in SIZES:
+        w, h = SIZES[name]
+    else:
+        m = re.fullmatch(r"(\d{3,4})x(\d{3,4})", name)
+        w, h = (int(m[1]), int(m[2])) if m else (0, 0)
+        if not (200 <= w <= 4000 and 200 <= h <= 4000):
+            raise ValueError(f"--size {text!r}: use desktop, phone, or WIDTHxHEIGHT (each 200 to 4000), e.g. 768x1024")
+    return {"name": name, "width": w, "height": h}
+
+
+def ms_since(t):
+    return round((time.perf_counter() - t) * 1000)
+
+
+def hold(page, step, held):
+    """Catch each request that matches the step's url and keep it waiting until its release step."""
+    entry = {"url": step["url"], "routes": []}
+    entry["handler"] = lambda route: entry["routes"].append(route)
+    page.route(step["url"], entry["handler"])
+    held[step.get("name") or step["url"]] = entry
+
+
+def let_go(page, step, held, timeout_ms, picture):
+    """Wait for a held request, call picture() while it still waits, then let it through or fail it.
+    Returns how many requests were held."""
+    key = step.get("name") or step.get("url")
+    entry = held.get(key)
+    if entry is None:
+        raise ValueError(f"nothing is held as {key!r}")
+    end = time.monotonic() + timeout_ms / 1000
+    while not entry["routes"]:
+        if time.monotonic() > end:
+            raise TimeoutError(f"no request came for the hold {key!r} within {timeout_ms} ms")
+        page.wait_for_timeout(25)  # lets Playwright hand the caught request to the hold
+    picture()
+    del held[key]
+    done = 0
+
+    def answer():
+        nonlocal done
+        while entry["routes"]:
+            route = entry["routes"].pop(0)
+            if "status" in step:
+                route.fulfill(status=int(step["status"]), body="")
+            else:
+                route.continue_()
+            done += 1
+    answer()
+    page.unroute(entry["url"], entry["handler"])
+    answer()  # one more that came in before the unroute
+    return done
+
+
 def locate(page, step):
     if "role" in step:
         return page.get_by_role(step["role"], name=step.get("name"))
@@ -199,6 +261,12 @@ def do_step(page, step, base, timeout_ms):
         page.goto(urljoin(base, step.get("url", "")), timeout=timeout_ms)
     elif kind == "click":
         locate(page, step).click(timeout=timeout_ms)
+    elif kind == "tap":  # a touch tap; the browser has touch on for a phone size or a steps file with a tap
+        locate(page, step).tap(timeout=timeout_ms)
+    elif kind == "gone":  # text works as in expect (part of the words); or a target
+        from playwright.sync_api import expect
+        loc = page.get_by_text(step["text"]) if "role" not in step and "text" in step else locate(page, step)
+        expect(loc.locator("visible=true")).to_have_count(0, timeout=timeout_ms)
     elif kind == "fill":
         locate(page, step).fill(step["value"], timeout=timeout_ms)
     elif kind == "press":
@@ -217,6 +285,7 @@ def load_steps(path):
     steps = data.get("steps") if isinstance(data, dict) else data
     if not isinstance(steps, list) or not steps:
         raise ValueError("steps must be a non-empty list (or {\"steps\": [...]})")
+    holds = set()
     for i, s in enumerate(steps, 1):
         if not isinstance(s, dict) or s.get("do") not in ACTIONS:
             raise ValueError(f"step {i}: needs 'do', one of {ACTIONS}")
@@ -225,6 +294,13 @@ def load_steps(path):
             raise ValueError(f"step {i} ({s['do']}): needs {' or '.join(need)}")
         if s["do"] == "fill" and "value" not in s:
             raise ValueError(f"step {i} (fill): needs value")
+        if s["do"] == "hold":
+            holds.add(s.get("name") or s["url"])
+        if s["do"] == "release":
+            if (s.get("name") or s.get("url")) not in holds:
+                raise ValueError(f"step {i} (release): no hold step before it is named {s.get('name') or s.get('url')!r}")
+            if "status" in s and not (isinstance(s["status"], int) and 100 <= s["status"] <= 599):
+                raise ValueError(f"step {i} (release): status must be an HTTP status number, e.g. 503")
     return steps
 
 
@@ -232,13 +308,28 @@ def write_report(out, report):
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     lines = [f"{'PASS' if report['passed'] else 'FAIL'}: {report['summary']}"]
     for s in report["steps"]:
-        lines.append(f"  {s['index']}. [{s['status']}] {s['caption']}" + (f" -- {s['error']}" if s.get("error") else ""))
+        lines.append(f"  {s['index']}. [{s['status']}] {s['caption']}" + (f" ({s['ms']} ms)" if "ms" in s else "")
+                     + (f" -- {s['error']}" if s.get("error") else ""))
     (out / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
 
+def test_only_flags(args):
+    """The new settings set on this run. They work in test mode with --steps only."""
+    return [flag for flag, on in (("--size", getattr(args, "size", None) not in (None, "desktop")),
+                                  ("--frames", getattr(args, "frames", False)),
+                                  ("--reduced-motion", getattr(args, "reduced_motion", False))) if on]
+
+
 def run(args):
     chartish = bool(getattr(args, "chart", None) or getattr(args, "bindings", None) or getattr(args, "path", None))
+    extra = test_only_flags(args)
+    if extra and (args.mode != "test" or chartish):
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        write_report(out, {"passed": False, "mode": args.mode, "start": args.start, "launch_pid": None, "steps": [],
+                           "summary": f"{', '.join(extra)} only work in test mode with --steps"})
+        return 2
     if args.mode == "map" or (args.mode == "test" and chartish):  # one driver; test mode does not keep a second runner
         if args.mode == "test" and args.steps:
             out = Path(args.out)
@@ -283,6 +374,21 @@ def run(args):
             if not args.steps:
                 raise ValueError("need --steps steps.json")
             steps = load_steps(args.steps)
+            for i, s in enumerate(steps, 1):
+                if args.mode == "video" and s["do"] in TEST_ONLY:
+                    raise ValueError(f"step {i} ({s['do']}) works in test mode only")
+            if args.mode == "test":
+                try:
+                    args.size_info = parse_size(getattr(args, "size", None))
+                except ValueError as e:
+                    report["summary"] = str(e)
+                    write_report(out, report)
+                    return 2
+                report["size"] = args.size_info
+                report["reduced_motion"] = bool(getattr(args, "reduced_motion", False))
+                for pattern in ("frames-step-*.png", "held-step-*.png"):  # no stale picture next to a new report
+                    for f in out.glob(pattern):
+                        f.unlink()
     except (OSError, ValueError, KeyError, TypeError) as e:
         label = "chart" if explain and getattr(args, "chart", None) else ("script" if explain else "steps")
         report["summary"] = f"bad {label} file: {e}"
@@ -439,7 +545,7 @@ def _needs_mask(args):
     return bool(getattr(args, "masks", None) or getattr(args, "cover_marked", False))
 
 
-def cover(page, args, report):
+def cover(page, args, report, shoot=True):
     """Solid black blocks on the live page, then the entry still. The expect already ran, so the words were checked first.
 
     A test or video run that sets none of these leaves the page alone.
@@ -459,7 +565,7 @@ def cover(page, args, report):
             raise ValueError("the solid block was not painted") from exc
         return
     report["masks"] = rects
-    shot = getattr(args, "shot", None)
+    shot = getattr(args, "shot", None) if shoot else None
     if not shot:
         return
     try:
@@ -481,6 +587,31 @@ def save_fail(page, args, report, path):
         return
 
 
+def frames(page, args, report):
+    """FRAMES screenshots, about FRAME_GAP_MS apart, from the moment the click returned. Returns (pngs, at_ms)."""
+    shots, at, t0 = [], [], time.perf_counter()
+    for k in range(FRAMES):
+        wait = k * FRAME_GAP_MS - ms_since(t0)
+        if wait > 0:
+            page.wait_for_timeout(wait)
+        if _needs_mask(args):
+            cover(page, args, report, shoot=False)
+        at.append(ms_since(t0))
+        shots.append(page.screenshot())
+    return shots, at
+
+
+def strip(sheet, shots, at, path):
+    """Lay the frames side by side, each labelled with its time after the click, and save one picture."""
+    import base64
+    figs = "".join(f'<figure><img src="data:image/png;base64,{base64.b64encode(b).decode()}">'
+                   f"<figcaption>+{ms} ms</figcaption></figure>" for b, ms in zip(shots, at))
+    sheet.set_content("<!doctype html><style>body{margin:0;background:#fff;font:14px sans-serif}"
+                      "#s{display:inline-flex;gap:8px;padding:8px}figure{margin:0}img{height:360px;display:block;"
+                      f"border:1px solid #999}}figcaption{{padding-top:4px}}</style><div id=s>{figs}</div>")
+    sheet.locator("#s").screenshot(path=str(path))
+
+
 def browse(args, steps, out, report):
     from playwright.sync_api import sync_playwright
     timeout_ms = int(args.step_timeout * 1000)
@@ -493,11 +624,19 @@ def browse(args, steps, out, report):
         except Exception as e:  # Chromium missing for this Python: report, never download
             raise ValueError(f"cannot start Chromium ({str(e).splitlines()[0] if str(e) else e!r}); see SKILL.md Requirements")
         opts = dict(record_video_dir=tmp.name, record_video_size=VIEW) if vid else {}
+        size = getattr(args, "size_info", None) or {"name": "desktop", **VIEW}
+        view = VIEW if vid else {"width": size["width"], "height": size["height"]}
+        if not vid:
+            phone = size["name"] == "phone"
+            opts.update(is_mobile=phone, has_touch=phone or any(s["do"] == "tap" for s in steps))
+            if getattr(args, "reduced_motion", False):
+                opts["reduced_motion"] = "reduce"
         # bypass_csp: the overlay's <style> would be blocked by a strict app CSP; affects only this headless browser
-        ctx = browser.new_context(viewport=VIEW, bypass_csp=vid, storage_state=args.state, **opts)
+        ctx = browser.new_context(viewport=view, bypass_csp=vid, storage_state=args.state, **opts)
         if vid:
             ctx.add_init_script(path=str(Path(__file__).with_name("overlay.js")))
         page = ctx.new_page()
+        held, sheet = {}, None  # held requests by name; the page that lays out frame strips
         t0 = time.monotonic()
         clock = lambda: time.monotonic() - t0  # noqa: E731
         try:
@@ -508,13 +647,32 @@ def browse(args, steps, out, report):
             for i, step in enumerate(steps, 1):
                 rec = {"index": i, "do": step["do"], "caption": step.get("caption", ""), "status": "pass"}
                 report["steps"].append(rec)
+                began = time.perf_counter()
                 try:
                     if vid:
                         spans.append(play(page, step, args.start, timeout_ms, clock, quiet))
                         rec["overlay_ok"] = page.evaluate("() => __wt.ok()")
+                    elif step["do"] == "hold":
+                        hold(page, step, held)
+                    elif step["do"] == "release":  # picture the waiting page, then let the request go
+                        pic = f"held-step-{i}.png"
+                        rec["held"] = let_go(page, step, held, timeout_ms,
+                                             lambda: save_fail(page, args, report, out / pic))
+                        rec["screenshot"] = pic if (out / pic).is_file() else None
                     else:
                         do_step(page, step, args.start, timeout_ms)
+                    if not vid:
+                        rec["ms"] = ms_since(began)
+                    if not vid and getattr(args, "frames", False) and step["do"] in ("click", "tap"):
+                        framed = time.perf_counter()  # the page keeps going while the frames are taken
+                        shots, at = frames(page, args, report)
+                        sheet = sheet or browser.new_page()
+                        strip(sheet, shots, at, out / f"frames-step-{i}.png")
+                        rec["frames"] = {"file": f"frames-step-{i}.png", "at_ms": at}
+                        rec["frames_ms"] = ms_since(framed)
                 except Exception as e:
+                    if not vid and "ms" not in rec:
+                        rec["ms"] = ms_since(began)
                     shot = f"fail-step-{i}.png"
                     rec.update(status="fail", error=(str(e).splitlines() or [repr(e)])[0])
                     try:
@@ -576,6 +734,9 @@ def main(argv=None):
     r.add_argument("--step-timeout", type=float, default=5)
     r.add_argument("--ready-timeout", type=float, default=60)
     r.add_argument("--auth", help="test and video modes: start signed in, with the sign-in saved by `login --site`")
+    r.add_argument("--size", help="test mode: desktop (1440x900, the default), phone (375x812, touch), or WIDTHxHEIGHT")
+    r.add_argument("--frames", action="store_true", help=f"test mode: after each click or tap, save a strip of {FRAMES} frames")
+    r.add_argument("--reduced-motion", action="store_true", help="test mode: the page is told the person asked for less motion")
     li = sub.add_parser("login", help="sign in once in a visible window; `run --auth SITE` then runs hidden")
     li.add_argument("--site", required=True, help="a short name for the sign-in, e.g. github")
     li.add_argument("--start", required=True, help="the site's sign-in page")
