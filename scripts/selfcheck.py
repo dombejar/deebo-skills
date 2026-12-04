@@ -2,6 +2,7 @@
 """Self-check for the public deebo-skills plugin. No CI required. Exit 1 on any problem."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sys
@@ -88,6 +89,15 @@ def iter_files():
         yield path
 
 
+def ui_ux_lint() -> list[str]:
+    """Run ui-ux/lint.py on the UI and UX list."""
+    lint_py = ROOT / "ui-ux" / "lint.py"
+    spec = importlib.util.spec_from_file_location("ui_ux_lint", lint_py)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.lint_file(mod.DEFAULT)
+
+
 def main() -> int:
     probs = []
 
@@ -158,6 +168,8 @@ def main() -> int:
                     if "github_pat_" in line and "A-Za-z0-9" in line:
                         continue
                     probs.append(f"{rel}:{i}: possible {kind}")
+
+    probs += [f"ui-ux/lines.jsonl: {p}" for p in ui_ux_lint()]
 
     if probs:
         print(f"{len(probs)} problem(s):")
