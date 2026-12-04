@@ -30,7 +30,7 @@ STANDINS = HERE / "standins"
 EMPTY = HERE / "empty"
 # A printed finding: a line number, then a result that is not a pass.
 FINDING = re.compile(r"[A-T][0-9]+ (fail|near|not measured):")
-HEADS = ("pass", "near", "not measured", "fail")
+HEADS = ("pass", "near", "warn", "not measured", "fail")
 EXTRA_CHECKS_ENV = "UIUX_TEST_CHECKS_DIR"
 
 # Runs check.py with Playwright made impossible to import, as on a machine
@@ -89,13 +89,16 @@ def feel(out: str) -> dict:
     rows = [ln for ln in out.splitlines() if ln.startswith("Feel:")]
     assert len(rows) == 1, out
     parts = rows[0][len("Feel: "):].split(" | ")
-    assert len(parts) == 6, rows[0]
-    head, scan, probe, fail, near, nm = parts
+    assert len(parts) == 8, rows[0]
+    head, scan, probe, fail, near, nm, warn, project = parts
     assert head in HEADS and scan in ("scan yes", "scan no") and probe in ("probe yes", "probe no"), rows[0]
     n_fail = int(re.fullmatch(r"fail (\d+)( \(.+\))?", fail).group(1))
     n_near = int(re.fullmatch(r"near (\d+)", near).group(1))
     n_nm = int(re.fullmatch(r"not measured (\d+)", nm).group(1))
-    worst = "fail" if n_fail else "not measured" if n_nm else "near" if n_near else "pass"
+    n_warn = int(re.fullmatch(r"warn (\d+)( \(.+\))?", warn).group(1))
+    assert project == "no project file" or project.startswith("changed "), rows[0]
+    worst = ("fail" if n_fail else "not measured" if n_nm else "warn" if n_warn
+             else "near" if n_near else "pass")
     assert head == worst, rows[0]
     return {"line": rows[0], "head": head, "scan": scan == "scan yes", "probe": probe == "probe yes",
             "fail": n_fail, "near": n_near, "nm": n_nm, "failed": fail}
@@ -209,7 +212,7 @@ def test_feel_line_says_which_parts_ran():
     res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "clean")
     assert res.returncode == 0, res.stdout + res.stderr
     f = feel(res.stdout)
-    assert f["line"] == "Feel: pass | scan yes | probe no | fail 0 | near 0 | not measured 0"
+    assert f["line"] == "Feel: pass | scan yes | probe no | fail 0 | near 0 | not measured 0 | warn 0 | no project file"
     assert "no project file" in res.stdout.splitlines()[0]
 
 
@@ -218,7 +221,7 @@ def test_feel_line_after_scan_and_probe(site):
     res = run("--app", "phone", "--line", "I2", "--line", "H1", "--project", STANDINS / "i2" / "clean",
               "--page", site(STANDINS / "h1" / "clean" / "index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
-    assert feel(res.stdout)["line"] == "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0"
+    assert feel(res.stdout)["line"] == "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 0 | no project file"
     assert "I2 pass" in res.stdout and "H1 pass" in res.stdout
 
 
@@ -342,7 +345,7 @@ def test_a_value_just_under_the_limit_is_near_not_fail(tmp_path, serve):
     res = run("--app", "phone", "--line", "H1", "--page", serve("index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
     assert any("button#ok" in ln and "43" in ln for ln in findings(res.stdout, "H1 near")), res.stdout
-    assert feel(res.stdout)["line"] == "Feel: near | scan no | probe yes | fail 0 | near 1 | not measured 0"
+    assert feel(res.stdout)["line"] == "Feel: near | scan no | probe yes | fail 0 | near 1 | not measured 0 | warn 0 | no project file"
 
 
 # --- I2 written forms ---------------------------------------------------------

@@ -34,18 +34,18 @@ python ui-ux/check.py --app phone --line I2 --project <folder>       # one line 
 python ui-ux/check.py --list                                         # each check file and its line
 ```
 
-`--app` is the kind of app: `phone` or `desk`. With no `--app`, the command refuses. Any other word gets only the lines that fit All, and the first output line says so. Phone pages open at 375 x 812, desk pages at 1440 x 900. There is no project file yet, so the output says `no project file` and the house lines apply. Repeat `--page` or `--line` for more. Add `--json` for the same result as JSON. There, `lines` gives each line one record: its result, and its findings, each with its part, value and limit.
+`--app` is the kind of app: `phone` or `desk`. It can also come from the project file, below. `--app` on the command line wins over the file. With neither, the command refuses. Any other word gets only the lines that fit All, and the first output line says so. Phone pages open at 375 x 812, desk pages at 1440 x 900. With no project file, the output says `no project file` and the house lines apply. Repeat `--page` or `--line` for more. Add `--json` for the same result as JSON. There, `lines` gives each line one record: its result, and its findings, each with its part, value and limit.
 
 What it prints, for example:
 
 ```
-ui-ux check: app phone, no project file, house lines
+ui-ux check: app phone (from --app), no project file, house lines
 scan: my-app
 probe: my-app/index.html at 375x812
 I2 fail: style.css:4: transition: all 200ms ease (limit: name each property, never all)
 H1 fail: button#close "Close" on my-app/index.html: 30 px (limit: 44 px)
 lines: I2 fail, H1 fail
-Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0
+Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0 | warn 0 | no project file
 ```
 
 Each finding names the line, the part (a file and line number, or an element on a page), the measured value and the line's limit. Each line gets one result:
@@ -53,6 +53,7 @@ Each finding names the line, the part (a file and line number, or an element on 
 - `pass`: within the limit.
 - `near`: just short of the limit. It is not a fail.
 - `fail`: past the limit.
+- `warn`: past the limit, on a line the project file moved to warn. It is shown, and it does not block.
 - `not measured`: the check could not run, with the reason. It is never a pass.
 
 These are not measured, each with its reason:
@@ -62,11 +63,37 @@ These are not measured, each with its reason:
 - A page with nothing on it, or one that does not open. The output also says `failed load`.
 - Every probe line, when Playwright or Chromium is missing. The scan still runs.
 - A check file that does not load, or that sets no `FILES`. The other checks still run.
+- A line that needs a scale, when the project has no design file or the design file has no such scale: "no scale".
 - A check that breaks, or gives something that is not a good `Finding` for its own line. The faults it gave before that are kept, so a fail stays a fail.
 
-The last line starts with `Feel:`. It goes in a builder's report (line T6). Split it on ` | `. It holds the result, which parts ran, the counts of fail, near and not measured, and the numbers of the failed lines. Its first word is the worst result, so a count always backs it.
+The last line starts with `Feel:`. It goes in a builder's report (line T6). Split it on ` | `. It holds the result, which parts ran, the counts of fail, near, not measured and warn, and the numbers of the failed and warned lines. Its last part says `no project file`, or which lines the project changed, such as `changed J2 to warn`, or `changed none`. Its first word is the worst result, so a count always backs it.
 
-Exit code: 0 for pass or near, 1 for any fail or not measured, 2 when the command refuses.
+Exit code: 0 for pass, near or warn, 1 for any fail or not measured, 2 when the command refuses.
+
+## The project file
+
+A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks what the project is. The command reads it from the `--project` folder, or from `--project-file <path>`. Every field is optional, and paths are relative to the file:
+
+```
+{
+  "app": "phone",
+  "design_file": "design/tokens.json",
+  "icon_family": "Made-up Icons",
+  "pictures": ["refs/home.png"],
+  "questions": "review/questions.md",
+  "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}}
+}
+```
+
+- `app`: the kind of app. `--app` on the command line wins over it.
+- `design_file`: a JSON file that holds `{"scales": {"space": [4, 8, 12, 16], "text": [12, 16, 20]}}`. Each scale is a list of numbers.
+- `icon_family`: the one icon family the project uses.
+- `pictures`: pictures of screens the project likes, for the reviewer.
+- `questions`: the project's own question list for the reviewer.
+- `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why.
+
+The command refuses a project file with an unknown field, a changed line with no reason, a line number the list does not have, or a file it names that does not exist. Each refusal names what is wrong.
+
 
 ## How to add a check
 
@@ -76,6 +103,8 @@ Every line with a Scan or a Probe already names its check in `lines.jsonl`: line
    - `FILES`, the file endings it reads, and `scan_file(path, text)`. The scan calls it once for each such file.
    - `scan_project(files)`. The scan calls it once, with `(path, text)` for every file of the project.
    - `measure(page, run)`. The probe calls it for each page, with a fresh Playwright page of its own. `run.label` is the page, `run.app` the kind of app. The check may tap, wait, reload, emulate reduced motion or hold a request, all inside its own file.
+
+   A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it.
 
    Each one yields a `Finding` for each fault. A scan finding has `part={"file": path, "line": n}`. A probe finding has `part={"page": run.label, "element": ...}`. Use `judge(value, limit, near)` from `uiux_core.py` to get pass, near or fail.
 2. Add `tests/standins/<name>/` with two kinds of folder:

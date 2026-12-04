@@ -22,9 +22,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import project as project_file  # noqa: E402
 from uiux_core import (  # noqa: E402
-    CHECKS_DIR, FAIL, KNOWN_APPS, NOT_MEASURED, Finding, feel_line, find_checks, line_results,
-    load_lines,
+    CHECKS_DIR, FAIL, KNOWN_APPS, NOT_MEASURED, WARN, Finding, feel_line, find_checks, line_results,
+    load_lines, use_project,
 )
 
 
@@ -45,7 +46,8 @@ def list_checks(checks, orphans) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Check a project against the UI and UX list.")
-    ap.add_argument("--app", help="the kind of app: phone or desk")
+    ap.add_argument("--app", help="the kind of app: phone or desk; wins over the project file")
+    ap.add_argument("--project-file", help="the project file to read; default: ui-ux.json at the project's root")
     ap.add_argument("--project", help="the project folder to scan")
     ap.add_argument("--page", action="append", default=[], help="a page to probe (file or URL); repeat for more")
     ap.add_argument("--line", action="append", default=[], help="check only this line, such as I2; repeat for more")
@@ -59,15 +61,28 @@ def main(argv=None) -> int:
     if args.list:
         return list_checks(checks, orphans)
 
-    if not args.app or not args.app.strip():
-        return refuse("no kind of app named. Pass --app phone or --app desk. "
-                      "There is no project file to name it.")
-    if not args.project and not args.page:
-        return refuse("nothing to check. Pass --project <folder> for the scan, "
-                      "--page <file or url> for the probe, or both.")
     project = Path(args.project) if args.project else None
     if project is not None and not project.is_dir():
         return refuse(f"--project {args.project} is not a folder")
+    pf_path = project_file.find(project, args.project_file)
+    pf = None
+    if pf_path is not None:
+        try:
+            pf = project_file.read(pf_path, lines)
+        except project_file.ProjectError as exc:
+            return refuse(str(exc))
+    use_project(pf)
+
+    if args.app and args.app.strip():
+        app, app_from = args.app.strip().lower(), "--app"
+    elif pf is not None and pf.app:
+        app, app_from = pf.app, pf.path.name
+    else:
+        return refuse("no kind of app named. Pass --app phone or --app desk, "
+                      f'or set "app" in the project file ({project_file.NAME}).')
+    if not args.project and not args.page:
+        return refuse("nothing to check. Pass --project <folder> for the scan, "
+                      "--page <file or url> for the probe, or both.")
     if args.line:
         want = {lid.strip().upper() for lid in args.line}
         missing = want - {c.line for c in checks}
@@ -75,15 +90,13 @@ def main(argv=None) -> int:
             return refuse(f"no check file for line {', '.join(sorted(missing))}")
         checks = [c for c in checks if c.line in want]
 
-    app = args.app.strip().lower()
-    # Today the kind of app comes as an argument. A later project file adds
-    # the design file, the icon family and the lines the project changes.
-    project_file = None
+    source = (f"project file {pf.path.name}, {pf.changed_text()}" if pf is not None
+              else "no project file, house lines")
     if app in KNOWN_APPS:
-        first = f"ui-ux check: app {app}, no project file, house lines"
+        first = f"ui-ux check: app {app} (from {app_from}), {source}"
     else:
-        first = (f'ui-ux check: app "{app}" is neither phone nor desk, so only the lines that fit All apply; '
-                 "no project file, house lines")
+        first = (f'ui-ux check: app "{app}" (from {app_from}) is neither phone nor desk, '
+                 f"so only the lines that fit All apply; {source}")
     used = [c for c in checks if c.applies_to(app)]
     skipped_ids = [c.line for c in checks if not c.applies_to(app)]
     header = [first] + [n for n in orphans]
@@ -121,12 +134,19 @@ def main(argv=None) -> int:
         found, failed_loads = run_probes(args.page, app, ready["probe"])
         findings += found
 
+    # A line the project moved to warn: its fails show as warn, and do not block.
+    for f in findings:
+        if f.result == FAIL and pf is not None and pf.changed.get(f.line, {}).get("to") == WARN:
+            f.result = WARN
     results = line_results(findings, asked)
-    feel = feel_line(results, scan=project is not None, probe=bool(args.page))
+    feel = feel_line(results, scan=project is not None, probe=bool(args.page),
+                     project=pf.changed_text() if pf is not None else "no project file")
 
     if args.json:
         print(json.dumps({
-            "app": app, "project_file": project_file, "project": args.project, "pages": args.page,
+            "app": app, "app_from": app_from,
+            "project_file": pf.as_dict() if pf is not None else None,
+            "project": args.project, "pages": args.page,
             "skipped": skipped_ids, "failed_loads": failed_loads,
             # One record per line: its result, and each finding with its part,
             # value and limit. The report check and the older-fault step read this.
