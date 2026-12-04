@@ -61,8 +61,12 @@ class Finding:
         return asdict(self)
 
 
-class NoScale(Exception):
-    """A check asked for a scale the project's design file does not give."""
+class NoScale(BaseException):
+    """A check asked for a scale the project's design file does not give.
+
+    A BaseException, so a check's own `except Exception` cannot swallow it
+    and pass a line that was never measured.
+    """
 
 
 # The project file in use, set by check.py before any check runs. None: no project file.

@@ -90,10 +90,9 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
 - `icon_family`: the one icon family the project uses.
 - `pictures`: pictures of screens the project likes, for the reviewer.
 - `questions`: the project's own question list for the reviewer.
-- `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why.
+- `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why. Every house line is a fail, so `fail` only states that on purpose.
 
 The command refuses a project file with an unknown field, a changed line with no reason, a line number the list does not have, or a file it names that does not exist. Each refusal names what is wrong.
-
 
 ## How to add a check
 
@@ -104,7 +103,7 @@ Every line with a Scan or a Probe already names its check in `lines.jsonl`: line
    - `scan_project(files)`. The scan calls it once, with `(path, text)` for every file of the project.
    - `measure(page, run)`. The probe calls it for each page, with a fresh Playwright page of its own. `run.label` is the page, `run.app` the kind of app. The check may tap, wait, reload, emulate reduced motion or hold a request, all inside its own file.
 
-   A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it.
+   A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it. Even a check's own `except Exception` does not hide that. No house check reads a scale yet: the checks for J1, J2, K4, N2 and O8 come later.
 
    Each one yields a `Finding` for each fault. A scan finding has `part={"file": path, "line": n}`. A probe finding has `part={"page": run.label, "element": ...}`. Use `judge(value, limit, near)` from `uiux_core.py` to get pass, near or fail.
 2. Add `tests/standins/<name>/` with two kinds of folder:

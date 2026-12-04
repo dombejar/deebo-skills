@@ -244,3 +244,20 @@ def test_a_missing_picture_or_question_list_is_refused(tmp_path):
     folder = project(tmp_path, {"app": "phone", "questions": "gone.md"})
     res = run("--line", "I2", "--project", folder)
     assert res.returncode == 2 and "gone.md" in res.stderr, res.stderr
+
+
+def test_a_check_that_catches_errors_still_reports_no_scale(tmp_path):
+    checks = checks_with(tmp_path, {"j1.py": (
+        "from uiux_core import scale\n"
+        "FILES = ('.css',)\n"
+        "def scan_file(path, text):\n"
+        "    try:\n"
+        "        scale('space')\n"
+        "    except Exception:\n"
+        "        return []\n"
+        "    return []\n"
+    )})
+    folder = project(tmp_path, {"app": "phone"})
+    res = run("--checks-dir", checks, "--line", "J1", "--project", folder)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert any(ln.startswith("J1 not measured: no scale") for ln in res.stdout.splitlines()), res.stdout
