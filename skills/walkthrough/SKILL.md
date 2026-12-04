@@ -41,7 +41,7 @@ A list of steps, or `{"steps": [...]}`. Each step has `do`, a plain-English `cap
 | `wait` | `text` | wait until the text is visible |
 | `tap` | a target | tap it with a finger (touch), as on a phone; test mode only |
 | `gone` | `text`, or a target | wait until no visible part matches (a spinner, a loading line); `text` works as in `expect`; test mode only |
-| `hold` | `url` (a pattern, e.g. `**/api/save`), optional `name` | from now on, each request to that URL waits; test mode only |
+| `hold` | `url` (a pattern, e.g. `**/api/save`), optional `name` | from now until its `release`, each request to that URL waits; test mode only |
 | `release` | `name` (or the hold's `url`), optional `status` | wait for a held request, save a picture of the page while it waits, then let it through; with `status` (e.g. `503`), answer it with that error instead; test mode only |
 
 A target is one of: `role` (+ optional `name`, e.g. `{"role":"button","name":"Save"}`), `text` (exact visible text), or `selector` (CSS).
