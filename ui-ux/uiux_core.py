@@ -19,6 +19,7 @@ PASS, NEAR, NOT_MEASURED, FAIL = "pass", "near", "not measured", "fail"
 ORDER = (PASS, NEAR, NOT_MEASURED, FAIL)
 
 KNOWN_APPS = ("phone", "desk")
+PARTS = ("scan", "probe")
 
 
 @dataclass
@@ -46,7 +47,8 @@ class Finding:
         return p.get("page", "")
 
     def text(self) -> str:
-        head = f"{self.line} {self.result}: {self.part_text()}"
+        where = self.part_text()
+        head = f"{self.line} {self.result}" + (f": {where}" if where else "")
         if self.result == NOT_MEASURED:
             return f"{head}: {self.note}"
         return f"{head}: {self.value} (limit: {self.limit})"
@@ -81,61 +83,70 @@ def load_lines(path: Path = LINES) -> dict[str, dict]:
 
 @dataclass
 class Check:
-    name: str      # the file name in checks/, and the line's "check" field
-    line: str      # the line it holds, such as "I2"
-    kind: str      # "scan" or "probe"
-    fits: str      # the line's fit: All, Phone or Desk
-    module: object
+    """One file in checks/, named by its line: checks/i2.py holds line I2.
+
+    The file may define, in any mix:
+      FILES and scan_file(path, text)  a scan, run on each file with an ending in FILES
+      scan_project(files)              a scan, run once with every (path, text) of the project
+      measure(page, run)               a probe, run on a fresh Playwright page per page
+    """
+
+    name: str
+    line: str
+    kinds: tuple       # the line's kinds that a check holds: "scan", "probe"
+    fits: str          # All, Phone or Desk
+    path: Path
+    module: object = None
+    error: str = ""
 
     def applies_to(self, app: str) -> bool:
         return self.fits == "All" or self.fits.lower() == app
 
+    def load(self) -> bool:
+        """Runs the file once. A file that does not load is kept, with the reason."""
+        if self.module is None and not self.error:
+            try:
+                spec = importlib.util.spec_from_file_location(f"uiux_check_{self.name}", self.path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                self.module = mod
+            except BaseException as exc:  # a broken check must not stop the run
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                self.error = f"checks/{self.path.name} does not load: {exc!r}"
+        return self.module is not None
 
-class CheckError(Exception):
-    pass
+    def parts(self) -> list[str]:
+        """The parts the file holds. Load it first."""
+        m = self.module
+        out = []
+        if m is not None and (hasattr(m, "scan_file") or hasattr(m, "scan_project")):
+            out.append("scan")
+        if m is not None and hasattr(m, "measure"):
+            out.append("probe")
+        return out
 
 
-def _load_module(path: Path):
-    spec = importlib.util.spec_from_file_location(f"uiux_check_{path.stem}", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def find_checks(lines: dict[str, dict], checks_dir: Path = CHECKS_DIR) -> tuple[list[Check], list[str]]:
+    """Every file in checks/ whose name a line holds in its "check" field.
 
-
-def find_checks(lines: dict[str, dict] | None = None) -> list[Check]:
-    """Every file in checks/ is one check. No list to edit: drop a file in.
-
-    A check file sets LINE and defines scan_file(path, text) (a scan) or
-    measure(page) (a probe). Its line must name it in its "check" field.
+    No list to edit: drop a file in. Returns the checks in the list's own
+    order, and one note for each file no line names. Nothing is loaded here.
     """
-    lines = load_lines() if lines is None else lines
-    checks = []
-    for path in sorted(CHECKS_DIR.glob("*.py")):
+    by_name = {rec["check"]: rec for rec in lines.values() if rec.get("check")}
+    checks, orphans = [], []
+    for path in sorted(checks_dir.glob("*.py")):
         if path.name.startswith("_"):
             continue
-        try:
-            mod = _load_module(path)
-        except Exception as exc:
-            raise CheckError(f"checks/{path.name} does not load: {exc!r}") from exc
-        name = path.stem
-        line_id = getattr(mod, "LINE", None)
-        rec = lines.get(line_id)
+        rec = by_name.get(path.stem)
         if rec is None:
-            raise CheckError(f"checks/{path.name}: LINE {line_id!r} is not in lines.jsonl")
-        if rec.get("check") != name:
-            raise CheckError(
-                f"checks/{path.name}: line {line_id} names check {rec.get('check')!r}, not {name!r}"
-            )
-        if hasattr(mod, "scan_file"):
-            kind = "scan"
-        elif hasattr(mod, "measure"):
-            kind = "probe"
-        else:
-            raise CheckError(f"checks/{path.name}: defines neither scan_file nor measure")
-        if kind.capitalize() not in rec["kinds"]:
-            raise CheckError(f"checks/{path.name}: line {line_id} is not a {kind.capitalize()} line")
-        checks.append(Check(name, line_id, kind, rec["fits"], mod))
-    return checks
+            orphans.append(f"left out: checks/{path.name}: no line names it in its check field")
+            continue
+        kinds = tuple(p for p in PARTS if p.capitalize() in rec["kinds"])
+        checks.append(Check(path.stem, rec["id"], kinds, rec["fits"], path))
+    order = {lid: i for i, lid in enumerate(lines)}
+    checks.sort(key=lambda c: order[c.line])
+    return checks, orphans
 
 
 def line_results(findings: list[Finding], asked: list[str]) -> dict[str, str]:
@@ -147,20 +158,12 @@ def line_results(findings: list[Finding], asked: list[str]) -> dict[str, str]:
     return out
 
 
-def feel_line(results: dict[str, str], incomplete: bool = False) -> str:
-    """The one summary line for a builder's report (line T6).
-
-    incomplete: a page failed to load, or a part was asked with no line to
-    measure. Then the head is never pass.
-    """
+def feel_line(results: dict[str, str], scan: bool, probe: bool) -> str:
+    """The one summary line for a builder's report (line T6). Split it on ' | '."""
     by = {r: [lid for lid, res in results.items() if res == r] for r in ORDER}
-    if by[FAIL]:
-        head = FAIL
-    elif by[NOT_MEASURED] or incomplete:
-        head = NOT_MEASURED
-    elif by[NEAR]:
-        head = NEAR
-    else:
-        head = PASS
+    head = next((r for r in reversed(ORDER) if by[r]), PASS)
     fail = f"fail {len(by[FAIL])}" + (f" ({', '.join(by[FAIL])})" if by[FAIL] else "")
-    return f"Feel: {head} | {fail} | near {len(by[NEAR])} | not measured {len(by[NOT_MEASURED])}"
+    return " | ".join([
+        f"Feel: {head}", f"scan {'yes' if scan else 'no'}", f"probe {'yes' if probe else 'no'}",
+        fail, f"near {len(by[NEAR])}", f"not measured {len(by[NOT_MEASURED])}",
+    ])

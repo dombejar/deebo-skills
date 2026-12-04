@@ -4,9 +4,15 @@ hands it to each probe check.
 All the page code is here, so moving the probe onto the walkthrough skill
 later changes this file only. Playwright is imported inside run_probes, never
 at the top: the scan must run on a machine with no browser.
+
+Each check gets a fresh browser context and page of its own, so one check
+cannot disturb the next. It gets the real Playwright page: it may tap, wait
+for a part, reload, emulate reduced motion, or hold a request with
+page.route() and reload, all inside its own file.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from uiux_core import NOT_MEASURED, Finding
@@ -28,6 +34,15 @@ HAS_CONTENT = """() => {
 }"""
 
 
+@dataclass
+class Run:
+    """What a probe check knows besides its page."""
+
+    label: str   # the page as the builder named it
+    url: str     # the URL the page was opened at
+    app: str     # the kind of app: phone, desk or another word
+
+
 def page_url(page: str) -> str:
     if "://" in page:
         return page
@@ -39,25 +54,14 @@ def size_text(app: str) -> str:
     return f"{vp['width']}x{vp['height']}"
 
 
-class PageView:
-    """What a probe check may touch: the page's label, the app kind, and evaluate()."""
-
-    def __init__(self, page, label: str, app: str):
-        self._page = page
-        self.label = label
-        self.app = app
-
-    def evaluate(self, js: str, arg=None):
-        return self._page.evaluate(js, arg)
-
-
 def _not_measured(checks, pages, why: str) -> list[Finding]:
     return [Finding(c.line, NOT_MEASURED, {"page": p}, note=why) for p in pages for c in checks]
 
 
 def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[str]]:
-    """Returns the findings and one note per page that failed to load."""
-    if not pages:
+    """checks: loaded checks with a probe part. Returns the findings and one
+    note per page that failed to load."""
+    if not pages or not checks:
         return [], []
     try:
         from playwright.sync_api import sync_playwright
@@ -74,32 +78,39 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
                 why = f"no browser: playwright could not start Chromium ({str(exc).splitlines()[0]})"
                 return _not_measured(checks, pages, why), []
             try:
-                context = browser.new_context(**SIZES.get(app, SIZES["desk"]))
                 for label in pages:
-                    page = context.new_page()
-                    try:
-                        try:
-                            why = _load(page, page_url(label))
-                        except Exception as exc:  # one bad page spoils no other page
-                            why = str(exc).splitlines()[0]
-                        if why:
+                    run = Run(label, page_url(label), app)
+                    for c in checks:
+                        found, why = _probe_one(browser, run, c)
+                        findings += found
+                        if why and not any(f.startswith(f"failed load: {label}:") for f in failed):
                             failed.append(f"failed load: {label}: {why}")
-                            findings += _not_measured(checks, [label], "the page failed to load")
-                            continue
-                        view = PageView(page, label, app)
-                        for c in checks:
-                            try:
-                                findings.extend(c.module.measure(view))
-                            except Exception as exc:  # never a pass
-                                findings.append(Finding(c.line, NOT_MEASURED, {"page": label},
-                                                        note=f"check {c.name} broke: {exc!r}"))
-                    finally:
-                        page.close()
             finally:
                 browser.close()
     except Exception as exc:
         return _not_measured(checks, pages, f"the browser failed ({exc!r})"), failed
     return findings, failed
+
+
+def _probe_one(browser, run: Run, check) -> tuple[list[Finding], str]:
+    """One check on one page, in a context of its own. Returns (findings, why the load failed)."""
+    context = browser.new_context(**SIZES.get(run.app, SIZES["desk"]))
+    try:
+        page = context.new_page()
+        try:
+            why = _load(page, run.url)
+        except Exception as exc:  # one bad page spoils no other page
+            why = str(exc).splitlines()[0]
+        if why:
+            return [Finding(check.line, NOT_MEASURED, {"page": run.label},
+                            note="the page failed to load")], why
+        try:
+            return list(check.module.measure(page, run)), ""
+        except Exception as exc:  # never a pass
+            return [Finding(check.line, NOT_MEASURED, {"page": run.label},
+                            note=f"check {check.name} broke: {exc!r}")], ""
+    finally:
+        context.close()
 
 
 def _load(page, url: str) -> str:

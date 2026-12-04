@@ -33,9 +33,15 @@ def _value(text: str, start: int) -> str:
         end = text.find(quote, start + 1)
         end = len(text) if end < 0 else end
         return text[start + 1:end][:MAX_VALUE]
-    # A CSS value may run over several lines; it ends at ; { or }.
+    # An unquoted value ends at ; { } a quote, < or >, or a newline. A list
+    # that ends a line with a comma goes on to the next line.
     end = start
-    while end < len(text) and text[end] not in ";{}" and end - start < MAX_VALUE:
+    while end < len(text) and end - start < MAX_VALUE:
+        ch = text[end]
+        if ch in ";{}'\"`<>":
+            break
+        if ch == "\n" and not text[start:end].rstrip().endswith(","):
+            break
         end += 1
     return text[start:end]
 

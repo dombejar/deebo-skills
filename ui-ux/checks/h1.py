@@ -13,7 +13,8 @@ NEAR = 2
 
 # Returns each visible tappable thing with its size. A link inside running
 # text is left out (WCAG's inline exception); so is a visually hidden one
-# (1 px or less, or moved off the page). A checkbox or radio counts the label that holds it.
+# (1 px or less, or moved off the page). A checkbox or radio counts the
+# label that holds it.
 MEASURE = r"""() => {
   const q = 'a[href], button, input:not([type=hidden]), select, textarea, summary, '
     + '[role=button], [role=link], [role=checkbox], [role=radio], [role=switch], '
@@ -44,16 +45,16 @@ MEASURE = r"""() => {
 }"""
 
 
-def measure(page):
-    limit = LIMITS.get(page.app)
+def measure(page, run):
+    limit = LIMITS.get(run.app)
     if limit is None:
-        yield Finding(LINE, NOT_MEASURED, {"page": page.label},
-                      note=f"no hit-area limit for app kind {page.app!r} (phone 44, desk 24)")
+        yield Finding(LINE, NOT_MEASURED, {"page": run.label},
+                      note=f"no hit-area limit for app kind {run.app!r} (phone 44, desk 24)")
         return
     for item in page.evaluate(MEASURE):
         result = judge(item["size"], limit, NEAR)
         if result == PASS:
             continue
         element = item["element"] + (f' "{item["text"]}"' if item["text"] else "")
-        yield Finding(LINE, result, {"page": page.label, "element": element},
+        yield Finding(LINE, result, {"page": run.label, "element": element},
                       f"{number(item['size'])} px", f"{limit} px")
