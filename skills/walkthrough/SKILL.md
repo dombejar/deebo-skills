@@ -23,7 +23,7 @@ py -3.12 <this folder>/walkthrough.py run --mode test --steps steps.json --out <
 
 These settings work in test mode with `--steps`. Video, explainer and map modes, and a chart path, refuse them (exit 2). Video mode stays as it was.
 
-The steps `tap`, `gone`, `hold` and `release` work in test mode and in map mode entries, which run through the same driver. A chart path makes only clicks and fills. Video mode refuses these steps (exit 2).
+The steps `tap`, `gone`, `hold` and `release` work in test mode and in map mode entries, which run through the same driver. A chart path's bindings are only clicks and fills, and it adds an `expect` after each. Video mode refuses these steps (exit 2).
 
 - `--size` sets the screen. `desktop` is 1440x900, the default. `phone` is 375x812, with touch, like a phone. `WIDTHxHEIGHT` (for example `768x1024`) sets any size from 200 to 4000 pixels a side. Run the same steps at each size the app is made for. A part that shows only on a wide screen fails the phone run at that step.
 - `--frames` saves a strip of 6 frames after each `click` or `tap` step, about 120 ms apart. Each frame is labelled with its time after the click. A reviewer reads the strip to see what the person saw: a loading line, a jump, a slow answer. The strip is `frames-step-N.png`. Use made-up data only: the frames show the whole screen.
