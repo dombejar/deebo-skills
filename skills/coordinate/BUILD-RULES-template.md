@@ -11,6 +11,7 @@ The coordinator fills in this section once.
 - Implement skill: `<SKILL.md path inside your worktree, or the full path of a user-level copy, or none>`
 - Tests: `<the commands to run, and the rule file, ticket or machine file that gives the test tiers>`
 - Stay off: `<anything else builders in this run must not touch, or none>`
+- App model: `<the model the app calls. If the project's rules say the app calls no model, write none and where they say so, like this: none (CLAUDE.md)>`
 - Coordinate scripts: `<full path of skills/coordinate in the HQ repo>`
 - Routing table: the coordinator fills it in once per run. Each cell is `<model> <effort>`. Models: `haiku`, `sonnet`, `opus`, `fable`. Efforts: `low`, `medium`, `high`, `xhigh`, `max`. Code reads this table, so keep the format exact: one header row, one divider row, then one row per role, with the columns `Role | Floor | Default | Ceiling`. The values below are the starting example.
 
