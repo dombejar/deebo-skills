@@ -1,11 +1,11 @@
 ---
 name: walkthrough
-description: "Click through an app like a person and report pass or fail for each step, with a screenshot where it got stuck. Test, video (captions, pointer, click rings, sped-up waits), voice, review-pack and explainer (animated narrated diagram from a script) modes are built, plus two ways to record a site the user signs into: sign in once and run hidden (`login`, `--auth`), or browser-panel (recorded in the Claude browser pane). Map mode runs the entries a ticket names by calling the driver the builder also runs. Test mode can run a chart path through a bindings file by calling that same driver. Explainer mode can draw a house chart."
+description: "Click through an app like a person and report pass or fail for each step, with a screenshot where it got stuck. Test, video (captions, pointer, click rings, sped-up waits), voice, review-pack and explainer (animated narrated diagram from a script) modes are built, plus two ways to record a site the user signs into: sign in once and run hidden (`login`, `--auth`), or browser-panel (recorded in the Claude browser pane). Test mode can run at phone size, tap, time each step, hold a request, wait for a part to be gone, save frames after each click, and run with reduced motion. Map mode runs the entries a ticket names by calling the driver the builder also runs. Test mode can run a chart path through a bindings file by calling that same driver. Explainer mode can draw a house chart."
 ---
 
 # Walkthrough
 
-Give it a project's click steps and a start URL (or a command that launches the app). It opens the app in headless Chromium at 1440x900, runs each step, and writes a per-step report. It knows nothing about any one project: the project owns its steps file.
+Give it a project's click steps and a start URL (or a command that launches the app). It opens the app in headless Chromium at 1440x900 (test mode can set another size), runs each step, and writes a per-step report. It knows nothing about any one project: the project owns its steps file.
 
 ## Run it
 
@@ -19,6 +19,16 @@ py -3.12 <this folder>/walkthrough.py run --mode test --steps steps.json --out <
 - `--step-timeout` (default 5 s) is how long each step waits for its target.
 - Exit code: 0 all passed, 1 a step failed, 2 the app never became ready or the input was bad.
 
+### Test mode settings
+
+These settings work in test mode with `--steps`. Video, explainer and map modes, and a chart path, refuse them (exit 2). Video mode stays as it was.
+
+The steps `tap`, `gone`, `hold` and `release` work in test mode and in map mode entries, which run through the same driver. A chart path's bindings are only clicks and fills, and it adds an `expect` after each. Video mode refuses these steps (exit 2).
+
+- `--size` sets the screen. `desktop` is 1440x900, the default. `phone` is 375x812, with touch, like a phone. `WIDTHxHEIGHT` (for example `768x1024`) sets any size from 200 to 4000 pixels a side. Run the same steps at each size the app is made for. A part that shows only on a wide screen fails the phone run at that step.
+- `--frames` saves a strip of 6 frames after each `click` or `tap` step, about 120 ms apart. Each frame is labelled with its time after the click. A reviewer reads the strip to see what the person saw: a loading line, a jump, a slow answer. The strip is `frames-step-N.png`. Use made-up data only: the frames show the whole screen.
+- `--reduced-motion` tells the page the person asked for less motion (`prefers-reduced-motion: reduce`). Run the steps once with it and once without.
+
 ## Steps file (JSON)
 
 A list of steps, or `{"steps": [...]}`. Each step has `do`, a plain-English `caption`, and what that action needs:
@@ -31,6 +41,10 @@ A list of steps, or `{"steps": [...]}`. Each step has `do`, a plain-English `cap
 | `press` | `key` (e.g. `Enter`) | press a key |
 | `expect` | `text` | the text must be visible (waits up to the timeout) |
 | `wait` | `text` | wait until the text is visible |
+| `tap` | a target | tap it with a finger (touch), as on a phone; not in video mode |
+| `gone` | `text`, or a target | wait until no visible part matches (a spinner, a loading line); `text` works as in `expect`; not in video mode |
+| `hold` | `url` (a pattern, e.g. `**/api/save`), optional `name` | from now until its `release`, each request to that URL waits; not in video mode |
+| `release` | `name` (or the hold's `url`), optional `status` | wait for a held request, save a picture of the page while it waits, then let it through; with `status` (e.g. `503`), answer it with that error instead; not in video mode |
 
 A target is one of: `role` (+ optional `name`, e.g. `{"role":"button","name":"Save"}`), `text` (exact visible text), or `selector` (CSS).
 
@@ -44,11 +58,31 @@ A target is one of: `role` (+ optional `name`, e.g. `{"role":"button","name":"Sa
 
 A click that works but does nothing shows up at the next `expect`, so end each action with an `expect` of what a person would see.
 
+A held request pictures a loading or a failed state. Hold the request, click, `expect` the loading words, then `release`. Use `gone` to check the loading words leave:
+
+```json
+{"steps": [
+  {"do": "goto", "url": "/", "caption": "Open the page"},
+  {"do": "hold", "name": "client", "url": "**/api/client", "caption": "Hold the client request"},
+  {"do": "tap", "role": "button", "name": "Load", "caption": "Tap Load"},
+  {"do": "expect", "text": "Loading", "caption": "See it loading"},
+  {"do": "release", "name": "client", "status": 503, "caption": "Fail the request"},
+  {"do": "expect", "text": "Could not load", "caption": "See the failed state"},
+  {"do": "gone", "text": "Loading", "caption": "The loading line is gone"}
+]}
+```
+
+A `release` fails its step if no request came within the step timeout. A `release` needs a `hold` before it with the same name.
+
 ## Output (in `--out`)
 
-- `report.json`: `passed`, `launch_pid`, `summary`, and `steps` (index, do, caption, status `pass`/`fail`, and on failure `error` and `screenshot`).
-- `summary.txt`: the same in plain text.
+- `report.json`: `passed`, `launch_pid`, `summary`, and `steps` (index, do, caption, status `pass`/`fail`, and on failure `error` and `screenshot`). In test mode it also has `size` (`name`, `width`, `height`) and `reduced_motion`.
+- Step times, in test mode: each step has `ms`, the whole number of milliseconds the step took, also when it failed. A click's time ends when the click is done. The answer's time is on the `expect` after it. A `release` step's time includes its picture.
+- Frames and step times: with `--frames`, the frames are taken after a click's `ms` stops and before the next step starts. The page keeps going while they are taken, so the next step's `ms` misses that time. The click's step records it as `frames_ms`. A tap-to-answer time is the click's `ms`, plus that click's `frames_ms`, plus the next step's `ms`. Or measure with `--frames` off.
+- `summary.txt`: the same in plain text. Each step line ends with its time, for example `  3. [pass] See the answer (612 ms)`.
 - `fail-step-N.png`: the page at the moment step N failed. The run stops at the first failure.
+- `held-step-N.png`: the page while the request was held, saved by the `release` at step N. The step has `held` (how many requests it let go) and `screenshot`.
+- `frames-step-N.png`: with `--frames`, the strip after the click or tap at step N. The step has `frames` (`file`, and `at_ms`, each frame's time after the click) and `frames_ms`.
 
 ## Video mode
 
@@ -147,7 +181,7 @@ Python 3.12 with Playwright and its Chromium (`py -3.12 -c "import playwright"`;
 
 ## Tests
 
-`py -3.12 <this folder>/tests/test_walkthrough.py` and `tests/test_review_pack.py` and `tests/test_explainer.py` and `tests/test_auth.py` and `tests/test_panel.py` (fake screen, needs only ffmpeg; the rest use the fake site in `tests/fixture_site/`, served locally on a free port). Voice: `tests/test_voice.py` (fake provider and a local fake ElevenLabs server only, never real Higgsfield or ElevenLabs; it plants a fake key and checks no output file holds it). `test_auth.py` signs in to the fake site with a scripted stand-in for the user, in a hidden browser, and saves the sign-in to a scratch folder, never to `~/.walkthrough-auth`.
+`py -3.12 <this folder>/tests/test_walkthrough.py` and `tests/test_phone_steps.py` (sizes, tap, gone, step times, held requests, frames and reduced motion, on the stand-in pages `fixture_site/feel.html` and `fixture_site/held.html`) and `tests/test_review_pack.py` and `tests/test_explainer.py` and `tests/test_auth.py` and `tests/test_panel.py` (fake screen, needs only ffmpeg; the rest use the fake site in `tests/fixture_site/`, served locally on a free port). Voice: `tests/test_voice.py` (fake provider and a local fake ElevenLabs server only, never real Higgsfield or ElevenLabs; it plants a fake key and checks no output file holds it). `test_auth.py` signs in to the fake site with a scripted stand-in for the user, in a hidden browser, and saves the sign-in to a scratch folder, never to `~/.walkthrough-auth`.
 
 ## Sign in once, then run hidden (`login`, `--auth`)
 
