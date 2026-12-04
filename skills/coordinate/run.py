@@ -30,13 +30,13 @@
 
 The page goes to --out, else page.html next to the state file. Nothing is written if the new state fails page.py's checks.
 check sets run.checked, the coordinator's last check, to the clock (or --at), and adds no log line.
-report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing.
+report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing. A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
     With --map and --diff, it also refuses a missing or empty Entries ran line when the diff touches a mapped entry. A map with no entries is "no map" and does not pass.
     An entry may name a path in a registered chart. Entries ran then also names the moves that path exercised. States and moves with no map entry and no test are listed, and that list is not a pass. Pass --charts with --map when the map names a path.
     With --charts and --diff, it refuses a missing or empty Charts line when the diff touches a covered file, and unchanged with no reason. The last-confirmed commit moves in that same change only when the line says the chart still describes the code.
 map check reads a feature map and writes nothing. A map with no entries is "no map" and does not pass.
 map maintain checks one source pass and one live pass against the map. It accepts at most one proved correction and writes nothing. A stale map fails.
-digest prints each report's Ticket, State, Branch/commit, Merge conflict, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
+digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
     It is how a coordinator reads reports: the summary stays in its window and the full file does not. It writes nothing. A file with none of those lines prints its first line.
 reviewers prints, for each reviewer in that report shape, how often it ran, gave no verdict and found something (HQ #96). No verdict on more than one ticket is flagged by name. It also lists test layers that ran and caught nothing. It writes nothing. Every reviewer stays. A line marked reviewer or test layer after its placeholder is counted. A line whose placeholder says verdict, reviewer or stand-in counts as a reviewer too, so a later reviewer line is included.
 pick checks one pick against the routing table, as ticket does, and writes nothing. start-builder.ps1 calls it.
@@ -247,6 +247,42 @@ def take_top_line(text, pattern):
     return (found[0] if found else None), "".join(kept), len(found)
 
 
+FEEL_RESULTS = ("pass", "near", "fail", "not measured")
+FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near, fail or not measured), "
+              "then its parts split on \" | \", with fail, near and not measured counts")
+
+
+def feel_problems(value):
+    """What is wrong with a Feel line (ticket 183). A fail is refused unless each failed line is marked " | older (<lines>)"."""
+    parts = [p.strip() for p in " ".join(value.split()).split(" | ")]
+    fail = [re.fullmatch(r"fail (\d+)(?: \(([^()]*)\))?", p) for p in parts[1:]]
+    fail = [m for m in fail if m]
+    has = lambda word: any(re.fullmatch(r"%s \d+" % word, p) for p in parts[1:])
+    if parts[0] not in FEEL_RESULTS or len(fail) != 1 or not has("near") or not has("not measured"):
+        return [FEEL_SHAPE]
+    count = int(fail[0].group(1))
+    failed = [x.strip() for x in (fail[0].group(2) or "").split(",") if x.strip()]
+    problems, older = [], []
+    for p in parts:
+        if p.startswith("older"):
+            m = re.fullmatch(r"older \(([^()]*)\)", p)
+            if not m:
+                problems.append("Feel's older mark is not written \"older (<lines>)\"")
+            else:
+                older += [x.strip() for x in m.group(1).split(",") if x.strip()]
+    stray = [x for x in older if x not in failed]
+    if stray:
+        problems.append("Feel marks older on a line that did not fail: %s" % ", ".join(stray))
+    if count or parts[0] == "fail":
+        if count and len(failed) != count:
+            return problems + [FEEL_SHAPE]
+        left = [x for x in failed if x not in older]
+        if left or not failed:
+            problems.append("Feel shows a fail: %s. Fix it, or mark a fault in a part this ticket did not change "
+                            "by adding \" | older (%s)\"" % (", ".join(left) or "no line named", ", ".join(left)))
+    return problems
+
+
 def report_problems(text, rules, feature_map=None, diff=None, charts=None, registered=None, test_texts=None):
     """The lines a report lacks, leaves empty, repeats or puts out of order. Lines marked "screen changes only" may be left out, but not left empty. A mapped-feature line may be left out until a map and a diff say the ticket touches one. A covered-file line may be left out until charts and a diff say the ticket touches one."""
     shape = re.search(r"^## Report$.*?^```\n(.*?)^```", rules.read_text(encoding="utf-8"), re.S | re.M)
@@ -279,6 +315,9 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems.append("lines are out of order or repeated (a list line starts with \"- \")")
     if found[0].strip():
         problems.append("there is text before the first line")
+    feel = dict(pairs).get("Feel")
+    if feel is not None and feel.strip():
+        problems += feel_problems(feel)
     why = page.prose.problem(text, surface="report")
     if why:
         problems.append(why)
@@ -855,11 +894,11 @@ def edit_live(state, a):
 # Field names in BUILD-RULES-template.md's report shape. A shown list runs up to the next one of these.
 REPORT_KEYS = (
     "Ticket", "State", "Branch/commit", "Test", "New tests", "Entries ran", "Charts", "Range reviewed",
-    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Design", "Dom check",
+    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Feel", "Design", "Dom check",
     "Acceptance", "Severe", "Known limits", "Needs Dom",
 )
 # Design and Dom check carry a new "no" (SKILL.md section 2: look at the screenshots, and reject one left with no ticket).
-DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Design", "Dom check", "Severe", "Needs Dom")
+DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Feel", "Design", "Dom check", "Severe", "Needs Dom")
 ITEM_KEYS = ("Design", "Dom check", "Severe", "Needs Dom")  # a list under one of these is shown, up to 5 items
 
 

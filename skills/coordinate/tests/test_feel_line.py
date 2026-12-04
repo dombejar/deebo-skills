@@ -1,0 +1,152 @@
+"""The Feel line: a screen change's report carries the summary of ui-ux/check.py, and run.py report holds it.
+
+Run: python -m pytest skills/coordinate/tests/test_feel_line.py
+"""
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+COORD = Path(__file__).resolve().parent.parent
+RUN = COORD / "run.py"
+RULES = COORD / "BUILD-RULES-template.md"
+REPO = COORD.parent.parent
+CHECK = REPO / "ui-ux" / "check.py"
+STANDINS = REPO / "ui-ux" / "tests" / "standins"
+
+HEAD = """Ticket: t-1 Fake
+State: done
+Branch/commit: fake abc123
+Test: pytest -> 1 passed
+New tests: 1, each 3/3 pass
+Range reviewed: C:/wt int...HEAD
+Merge conflict: none
+Standards+Spec: pass
+Codex: pass
+"""
+TAIL = """Acceptance:
+- one criterion, ran a check, saw it pass
+Severe: none
+Known limits:
+- one limit
+Needs Dom: none
+"""
+SCREEN = "Browser: 3 PASS, 0 FAIL\n{feel}Design: 9/9 yes\nDom check: off\n"
+PASS = "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0\n"
+FAIL_I2 = "Feel: fail | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0"
+FAIL_TWO = "Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0"
+
+
+def report(feel=PASS, screen=True):
+    return HEAD + (SCREEN.format(feel=feel) if screen else feel) + TAIL
+
+
+def run(*args):
+    return subprocess.run([sys.executable, str(RUN)] + [str(a) for a in args], capture_output=True, text=True)
+
+
+def check(text):
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t-1.md"
+        f.write_text(text, encoding="utf-8")
+        return run("report", "--file", f, "--rules", RULES)
+
+
+class FeelLine(unittest.TestCase):
+    def assertOk(self, text):
+        r = check(text)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "report ok"), r.stderr)
+
+    def assertRefused(self, text, *words):
+        r = check(text)
+        self.assertNotEqual(r.returncode, 0, text)
+        for w in words:
+            self.assertIn(w, r.stderr)
+
+    def test_a_screen_change_with_the_feel_line_passes(self):
+        self.assertOk(report())
+
+    def test_a_screen_change_with_no_feel_line_is_refused_by_name(self):
+        self.assertRefused(report(feel=""), "Feel is missing")
+
+    def test_a_ticket_that_changes_no_screen_needs_no_feel_line(self):
+        self.assertOk(report(feel="", screen=False))
+
+    def test_a_feel_line_alone_asks_for_the_other_screen_lines(self):
+        self.assertRefused(report(screen=False), "Browser is missing", "Design is missing")
+
+    def test_a_fail_is_refused_and_named(self):
+        self.assertRefused(report(feel=FAIL_I2 + "\n"), "Feel shows a fail", "I2", "older (")
+
+    def test_a_fail_marked_older_passes(self):
+        self.assertOk(report(feel=FAIL_I2 + " | older (I2)\n"))
+
+    def test_each_failed_line_must_be_marked_older(self):
+        self.assertRefused(report(feel=FAIL_TWO + " | older (I2)\n"), "Feel shows a fail", "H1")
+        self.assertOk(report(feel=FAIL_TWO + " | older (I2, H1)\n"))
+
+    def test_a_fail_count_under_a_pass_word_is_still_a_fail(self):
+        self.assertRefused(report(feel="Feel: pass | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0\n"),
+                           "Feel shows a fail", "I2")
+
+    def test_a_line_that_is_not_the_check_summary_is_refused(self):
+        for bad in ("Feel: ran it, looks fine\n", "Feel: great | scan yes | probe yes | fail 0 | near 0 | not measured 0\n",
+                    "Feel: fail | scan yes | probe yes | near 0 | not measured 0\n"):
+            self.assertRefused(report(feel=bad), "Feel is not the last line of ui-ux/check.py")
+
+    def test_an_older_mark_on_a_pass_or_a_line_that_did_not_fail_is_refused(self):
+        self.assertRefused(report(feel=PASS.rstrip("\n") + " | older (I2)\n"), "older")
+        self.assertRefused(report(feel=FAIL_I2 + " | older (I2, K9)\n"), "K9")
+
+    def test_near_and_not_measured_do_not_refuse(self):
+        self.assertOk(report(feel="Feel: near | scan yes | probe yes | fail 0 | near 1 | not measured 0\n"))
+        self.assertOk(report(feel="Feel: not measured | scan yes | probe no | fail 0 | near 0 | not measured 3\n"))
+
+
+class Template(unittest.TestCase):
+    def test_the_template_names_the_check_command_and_the_older_mark(self):
+        text = RULES.read_text(encoding="utf-8")
+        self.assertIn("python ui-ux/check.py", text)
+        self.assertIn("Feel:", text)
+        self.assertIn("older (", text)
+        shape = text.split("## Report", 1)[1]
+        feel = next(l for l in shape.splitlines() if l.startswith("Feel:"))
+        self.assertIn("screen changes only", feel)
+
+
+@unittest.skipUnless(CHECK.is_file(), "ui-ux/check.py is not in this tree")
+class StandInRun(unittest.TestCase):
+    """A stand-in coordinator run: a builder runs the check on a stand-in app, writes its report, and the coordinator reads it."""
+
+    def feel(self, project):
+        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--project", str(project)],
+                           capture_output=True, text=True, cwd=str(REPO))
+        lines = [l for l in r.stdout.splitlines() if l.startswith("Feel:")]
+        self.assertEqual(len(lines), 1, r.stdout + r.stderr)
+        return lines[0]
+
+    def test_the_run_reads_a_report_with_the_feel_line(self):
+        clean = self.feel(STANDINS / "i2" / "clean")
+        bad = self.feel(STANDINS / "i2" / "bad")
+        self.assertTrue(clean.startswith("Feel: pass"), clean)
+        self.assertTrue(bad.startswith("Feel: fail"), bad)
+        with tempfile.TemporaryDirectory() as d:
+            reports = Path(d) / "reports"
+            reports.mkdir()
+            (reports / "t-1.md").write_text(report(feel=clean + "\n"), encoding="utf-8")
+            r = run("report", "--file", reports / "t-1.md", "--rules", RULES)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            g = run("digest", "--dir", reports)
+            self.assertEqual(g.returncode, 0, g.stderr)
+            self.assertIn(clean, g.stdout)
+            (reports / "t-2.md").write_text(report(feel=bad + "\n").replace("t-1", "t-2"), encoding="utf-8")
+            r = run("report", "--file", reports / "t-2.md", "--rules", RULES)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("I2", r.stderr)
+            (reports / "t-2.md").write_text(report(feel=bad + " | older (I2)\n").replace("t-1", "t-2"), encoding="utf-8")
+            self.assertEqual(run("report", "--file", reports / "t-2.md", "--rules", RULES).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
