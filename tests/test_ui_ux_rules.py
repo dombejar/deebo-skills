@@ -313,3 +313,42 @@ def test_lint_names_a_rule_line_with_an_unknown_fit(tmp_path):
     for path in (SKILL, skill):
         probs = mod.lint(path, data)
         assert any("T1" in p and "'Tablet' is not All, Phone or Desk" in p for p in probs), probs
+
+
+def _list_with_g7_text(tmp_path, extra):
+    recs = list_records()
+    for r in recs:
+        if r["id"] == "G7":
+            r["text"] = r["text"] + extra + "More."
+    data = tmp_path / "lines.jsonl"
+    data.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
+    return data
+
+
+def test_odd_line_breaks_in_the_list_neither_crash_nor_loop(tmp_path):
+    mod = rules_mod()
+    for extra in (" ", "\u0085", "\x0c"):
+        data = _list_with_g7_text(tmp_path, extra)
+        path = copy_skill(tmp_path)
+        assert any("G7" in p for p in mod.lint(path, data)), repr(extra)
+        mod.write(path, data)
+        assert mod.lint(path, data) == [], repr(extra)
+
+
+def test_write_keeps_crlf_line_endings(tmp_path):
+    mod = rules_mod()
+    path = tmp_path / "SKILL.md"
+    path.write_bytes(SKILL.read_bytes().replace(b"\n", b"\r\n"))
+    mod.write(path, DATA)
+    raw = path.read_bytes()
+    assert raw.count(b"\r\n") == raw.count(b"\n")
+    assert mod.lint(path, DATA) == []
+
+
+def test_lint_fails_on_an_edited_end_marker(tmp_path):
+    mod = rules_mod()
+    text = SKILL.read_text(encoding="utf-8").replace("<!-- rules:end -->", "<!-- rules:end hand -->", 1)
+    path = copy_skill(tmp_path, text)
+    assert any("marker" in p for p in mod.lint(path, DATA))
+    mod.write(path, DATA)
+    assert path.read_text(encoding="utf-8") == SKILL.read_text(encoding="utf-8")

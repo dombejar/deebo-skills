@@ -33,7 +33,13 @@ EMPTY = "No rule lines here yet."
 
 def load_rules(data: Path = DATA) -> list[dict]:
     """The list's records, in its own order."""
-    return [json.loads(l) for l in data.read_text(encoding="utf-8").splitlines() if l.strip()]
+    # Split on "\n" only, as ui-ux/lint.py does: text may hold other line breaks.
+    return [json.loads(l) for l in _read(data).split("\n") if l.strip()]
+
+
+def _read(path: Path) -> str:
+    """The file's text with CRLF made LF, and no other line break touched."""
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
 def render(records: list[dict]) -> str:
@@ -83,15 +89,16 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
     else:
         if START not in split[0]:
             probs.append("the rules:start marker is not the one rules.py --write writes")
+        if not split[2].startswith(END + "\n") and split[2] != END:
+            probs.append("the rules:end marker is not the one rules.py --write writes")
         block_start = len(split[0])
         block_end = block_start + len(split[1])
 
     seen: Counter = Counter()
     part = None
     pos = 0
-    for line in text.splitlines(keepends=True):
-        here, pos = pos, pos + len(line)
-        line = line.rstrip("\n")
+    for line in text.split("\n"):
+        here, pos = pos, pos + len(line) + 1
         inside = block_start <= here < block_end
         if inside and line.startswith("## "):
             part = line[3:].strip()
@@ -131,17 +138,22 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
 
 
 def lint(skill: Path = SKILL, data: Path = DATA) -> list[str]:
-    return lint_text(skill.read_text(encoding="utf-8"), load_rules(data))
+    return lint_text(_read(skill), load_rules(data))
 
 
 def write(skill: Path = SKILL, data: Path = DATA) -> None:
-    text = skill.read_text(encoding="utf-8")
+    raw = skill.read_bytes().decode("utf-8")
+    text = raw.replace("\r\n", "\n")
     split = _split(text)
     if split is None:
         raise SystemExit(f"{skill}: the rules:start and rules:end markers must each appear once")
     before, _, after = split
     before = START_RX.sub(lambda _m: START, before)
-    skill.write_text(before + _block(load_rules(data)) + after, encoding="utf-8")
+    after = END_RX.sub(lambda _m: END, after, count=1)
+    out = before + _block(load_rules(data)) + after
+    if "\r\n" in raw:  # keep a CRLF file CRLF
+        out = out.replace("\n", "\r\n")
+    skill.write_bytes(out.encode("utf-8"))
 
 
 def main(argv: list[str]) -> int:
