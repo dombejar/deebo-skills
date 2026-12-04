@@ -24,6 +24,7 @@
     python run.py live  --state run-state.json --target staging --url http://127.0.0.1:9/ok --expect "Widget ready" [--at "YYYY-MM-DD HH:MM"] [--waiting-on Pat --since "YYYY-MM-DD HH:MM"] [--still media/x.png | --link https://...] [--out page.html]
     python run.py catchup --state run-state.json
     python run.py gates --state run-state.json [--rules BUILD-RULES.md] [--today YYYY-MM-DD] [--out page.html]
+    python run.py walk  --state run-state.json --result "Walk on made-up data: 5 of 5 steps passed. Model called: none shown. Privacy review: PASS." [--rules BUILD-RULES.md] [--time HH:MM] [--out page.html]
     python run.py size [--worktree <builder's worktree>] [--state run-state.json [--id t-24] [--out page.html]]
     python run.py worktrees --repo <code repo> --into <integration branch> --protect <path> [--protect <path>] [--remove]
 
@@ -48,6 +49,9 @@ queue request asks for a slot, start begins the next waiting suite, and finish r
 live fetches one page and records what, when and the result on the Tower. A page that errors or lacks the expected text is recorded as not live, with the status. --waiting-on and --since record who it waits on outside, and since when. The word live in a note, or in the current status, is refused unless a recorded pass is still fresh.
 catchup prints the 2-hour note and writes nothing. The note opens with what waits, or says nothing does. Stills come before the recap. The recap stays under about 100 words.
 gates reads the standing-gate table in the run's BUILD-RULES.md (## This run) and records it on the Tower. Each row names the gate, who ruled, the date and the source. A row with no ruling from Dom, a row whose only source is the coordinator, a yes or no, a question, or a date after --today, is refused and nothing is written. No table, or a table with no rows, records an empty list. The page shows the gates in force.
+walk sets gate G2 from the batch walk's one-line result, and adds that line and the reason to the log. G2 passes only when every step passed and the privacy review says PASS, and one more thing holds.
+    Either the line names the model that was called, or the App model line in the run's BUILD-RULES.md (## This run) says `none (<the rule file or ticket that says so>)`.
+    No such line, a line with no source, or a source that is only the coordinator, means the app calls a model. Then a walk with no model call fails G2, and the reply says to ask Dom. A result line in another shape is refused and nothing is written.
 ticket sets one ticket's state from house chart `ticket`. A move the chart does not allow is refused and nothing changes. The reply names the allowed moves.
 Done needs reports/<id>.md beside the state file, and every blocker done. The same state is not a move.
 --override with --reason does the move, records the reason, and adds the ticket to needs_you so Dom can answer from the Tower line alone.
@@ -140,6 +144,49 @@ def standing_rows(rules):
             raise ValueError("%s: standing gate row %r is not Gate | Ruled by | Date | Source" % (rules, line.strip()))
         rows.append({"gate": cells[0], "by": cells[1], "date": cells[2], "source": cells[3]})
     return rows
+
+
+def no_model_source(rules):
+    """Where the project says the app calls no model, from the App model line in ## This run. None means the app calls a model."""
+    try:
+        text = Path(rules).read_text(encoding="utf-8-sig")
+    except OSError:
+        return None  # no rules file is no such line
+    sec = re.search(r"^## This run *$(.*?)(?=^## |\Z)", text, re.M | re.S)  # a line elsewhere in the file must not count
+    lines = re.findall(r"(?im)^- App model:(.*)$", sec.group(1) if sec else "")
+    if len(lines) != 1:  # two lines can disagree, so neither counts
+        return None
+    found = re.fullmatch(r"(?i)none *\((.+)\)\.?", lines[0].strip().strip("`").strip())
+    source = found.group(1).strip() if found else ""
+    if not source or "<" in source or ">" in source or page.coordinator_only(source):
+        return None  # the coordinator's own word is not the project's rule
+    return source
+
+
+WALK_LINE = re.compile(r"Walk on made-up data: (\d+) of (\d+) steps passed\. Model called: (\S.*?)\. Privacy review: (PASS|FIX|not run)\.")
+
+
+def walk_verdict(result, rules):
+    """(status, why, label) for gate G2, from the batch walk's one-line result and the run's build rules."""
+    found = WALK_LINE.fullmatch(result)
+    if not found:
+        raise ValueError('--result is not the walk\'s line: "Walk on made-up data: <passed> of <total> steps passed. '
+                         'Model called: <name, or none shown>. Privacy review: PASS, FIX or not run."')
+    passed, total, model, privacy = int(found.group(1)), int(found.group(2)), found.group(3).strip(), found.group(4)
+    if passed > total:
+        raise ValueError("--result says %d of %d steps passed" % (passed, total))
+    if "<" in model or ">" in model:
+        raise ValueError("--result needs the model's name, or none shown")
+    if total == 0 or passed < total:
+        return "failed", "%d of %d steps passed." % (passed, total), None
+    if privacy != "PASS":
+        return "failed", "Privacy review: %s." % privacy, None
+    if not re.fullmatch(r"(?i)none(?: shown)?", model):
+        return "passed", "A model call was shown: %s." % model, "walk: model call shown"
+    source = no_model_source(rules)
+    if source:
+        return "passed", "The build rules say the app calls no model. Source: %s." % source.rstrip("."), "walk: app calls no model"
+    return "failed", "No model call was shown, and the build rules do not say the app calls no model.", None
 
 
 def check_pick(table, role, model, effort, reason, doms_word):
@@ -715,6 +762,30 @@ def edit_gates(state, a, sp):
     if not rows:
         return "no standing gates"
     return "\n".join("%s: %s, %s" % (r["gate"], r["by"], r["date"]) for r in rows)
+
+
+def edit_walk(state, a, sp):
+    """Set gate G2 from the batch walk's result line, and log the line with the reason. A bad line changes nothing."""
+    result = (a.result or "").strip()
+    rules = a.rules or str(sp.with_name("BUILD-RULES.md"))
+    status, why, label = walk_verdict(result, rules)
+    if a.time is not None and not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", a.time):
+        raise ValueError("time %r is not HH:MM (00:00 to 23:59)" % a.time)
+    text = "%s Gate G2 %s. %s" % (result, status, why)
+    problem = page.prose.problem(text, surface="tower")
+    if problem:
+        raise ValueError(problem)
+    gate = {"id": "G2", "status": status, "why": why}
+    if label:
+        gate["label"] = label
+    gates = as_list(state, "gates")
+    at = next((i for i, g in enumerate(gates) if isinstance(g, dict) and g.get("id") == "G2"), len(gates))
+    state["gates"] = gates[:at] + [gate] + [g for g in gates[at:] if not (isinstance(g, dict) and g.get("id") == "G2")]
+    state.setdefault("log", []).append({"time": a.time or time.strftime("%H:%M"), "text": text})
+    msg = "G2 %s: %s" % (status, why)
+    if status == "failed" and why.startswith("No model call"):
+        msg += "\nThe merge holds. Ask Dom through run.py needs, or add the App model line to %s if the project's rules say the app calls no model." % rules
+    return msg
 
 
 def edit_live(state, a):
@@ -1301,6 +1372,12 @@ def main(argv=None):
     gts.add_argument("--out")
     gts.add_argument("--rules")
     gts.add_argument("--today")
+    wk = sub.add_parser("walk")
+    wk.add_argument("--state", required=True)
+    wk.add_argument("--out")
+    wk.add_argument("--result", required=True)
+    wk.add_argument("--rules")
+    wk.add_argument("--time")
     sub.choices["note"].add_argument("--text", required=True)
     sub.choices["note"].add_argument("--time")
     sub.choices["note"].add_argument("--updated")
@@ -1508,6 +1585,8 @@ def main(argv=None):
             msg = edit_live(state, a)
         elif a.cmd == "gates":
             msg = edit_gates(state, a, sp)
+        elif a.cmd == "walk":
+            msg = edit_walk(state, a, sp)
         elif a.cmd == "progress":
             pr = state.setdefault("progress", {})
             mine = sum(1 for x in state.get("tickets") or [] if x.get("state") == "done")

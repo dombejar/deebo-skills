@@ -10,7 +10,7 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   "right_now": "One or two sentences. Where the run is, and if anything needs Dom.",
   "needs_you": ["plain string", {"ticket": "t-19", "text": "What Dom must decide."}],
   "phases": {"current": "Build"},
-  "gates": [{"id": "G1", "status": "passed", "label": "optional text"}],
+  "gates": [{"id": "G1", "status": "passed", "label": "optional text", "why": "optional text"}],
   "wip_limit": {"sonnet": 2, "opus": 2, "fable": 1},
   "tickets": [
     {"id": "t-24", "title": "...", "state": "building", "owner": "builder-1",
@@ -36,6 +36,9 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   - A fresh, complete card writes nothing, not even the page. Refused, with nothing changed: a `--today` or card date that is not a real `YYYY-MM-DD`; a card date after `--today`; a card with no `Checked:` line; a card file that cannot be read; an empty `--ids`.
 - `phases.current`: one of `Spec`, `Tickets`, `Build`, `Review`, `Walk`, `Merged`. The roadmap draws the six stations in that order and puts "you are here" on the current one. `Video` is the old name of `Walk`. A state that still holds it builds, and the page shows `Walk`.
 - `gates`: ids `G1` (spec approved, after Spec), `G2` (walk passes, after Walk), `G3` (merge go, before Merged). `status` `passed` draws a blue signal; anything else (`waiting`, `failed`) draws a red one. A missing gate counts as waiting.
+  - `G2` is written by `run.py walk --state run-state.json --result "<the batch walk's one-line result>"`, never by hand. It sets `status` to `passed` or `failed`, and `why` to the reason in plain words. On a pass it also sets a short `label`, which shows beside the signal: `walk: model call shown` or `walk: app calls no model`. On a fail it drops the label. It adds the result line and the reason to `log`.
+  - `G2` passes only when every step passed, the privacy review says `PASS`, and one of these holds: the line names the model that was called, or the `App model` line in the run's `BUILD-RULES.md` (its `This run` section) says `none (<the rule file or ticket that says so>)`. The file is the one beside the state, or the one `--rules <path>` names. A missing file or line, a line outside `## This run`, two such lines, a `none` with no source, or a source that is only the coordinator, means the app calls a model.
+  - `why`: optional text on any gate. The roadmap's label for screen readers says it after that gate. Refused, with nothing changed: a `--result` that is not in the walk's shape, or a `--time` that is not `HH:MM`.
 - `tickets[].state`: `to_build`, `building`, `review`, `done`, `stuck`. Any other value is an error (the build fails). `stuck` tickets get their own red column and show `reason`.
 - `tickets[].machine`: optional text, the machine profile name of a builder on another machine (HQ #40, "Builders on another machine" in `SKILL.md`). The card says `builder-3 on studio`, and the builder's line on the roadmap `builder-3 · studio`. Set it with `run.py ticket ... --machine studio`; `--machine ""` clears it. Not text fails the build.
 - `tickets[].owner`: the builder name. One branch line per distinct owner. With more than 4 owners, the owners whose tickets are all done share one grey Done line under the live lines (first 10 drawn, then "+n more"), and a "Live now" line above the map names the live tickets. Tickets with no owner wait on a dotted spur at the Tickets station (first 5 shown, then "+n more").

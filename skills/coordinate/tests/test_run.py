@@ -1065,6 +1065,154 @@ class RunTests(unittest.TestCase):
         self.assertTrue(out.exists())
 
 
+WALK = "Walk on made-up data: %s steps passed. Model called: %s. Privacy review: %s."
+
+
+class WalkGateTests(unittest.TestCase):
+    """run.py walk on a stand-in run folder: the walk's one-line result, the run's BUILD-RULES.md, and gate G2 on the Tower (HQ #198)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.state = self.dir / "state.json"
+        self.state.write_text(json.dumps(BASE), encoding="utf-8")
+        self.rules = self.dir / "BUILD-RULES.md"
+        self.page = self.dir / "page.html"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def app(self, line=None):
+        """The stand-in app's build rules. line is its App model line; None leaves the line out."""
+        self.rules.write_text(TABLE if line is None else TABLE.replace("- Routing table:", line + "\n- Routing table:"), encoding="utf-8")
+
+    def walk(self, steps="5 of 5", model="none shown", privacy="PASS", *args):
+        return run("walk", "--state", self.state, "--result", WALK % (steps, model, privacy), "--time", "10:00", *args)
+
+    def load(self):
+        return json.loads(self.state.read_text(encoding="utf-8"))
+
+    def gate(self):
+        found = [g for g in self.load().get("gates") or [] if g.get("id") == "G2"]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def test_an_app_marked_no_model_passes_the_walk_gate_with_no_ruling(self):
+        self.app("- App model: `none (CLAUDE.md)`")
+        r = self.walk()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.gate()["status"], "passed")
+        self.assertIn("G2 passed", r.stdout)
+        self.assertNotIn("Dom", r.stdout)  # nothing to ask
+        state = self.load()
+        self.assertFalse(state.get("needs_you"))
+        self.assertFalse(state.get("standing"))
+        self.assertIn('<circle class="sig-ok" cx=', self.page.read_text(encoding="utf-8"))
+
+    def test_an_app_that_calls_a_model_still_needs_the_model_call(self):
+        for line in (None, "- App model: `stand-in-model`"):
+            self.app(line)
+            r = self.walk()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            gate = self.gate()
+            self.assertEqual(gate["status"], "failed", line)
+            self.assertIn("No model call was shown", gate["why"])
+            self.assertIn("G2 failed", r.stdout)
+            self.assertIn("Ask Dom", r.stdout)
+            self.assertNotIn('<circle class="sig-ok"', self.page.read_text(encoding="utf-8"))
+            r = self.walk("5 of 5", "stand-in-model 1.5")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.gate()["status"], "passed", line)
+
+    def test_the_gate_record_on_the_tower_says_why_it_passed(self):
+        self.app("- App model: none (CLAUDE.md)")
+        self.assertEqual(self.walk().returncode, 0)
+        why = "The build rules say the app calls no model. Source: CLAUDE.md."
+        self.assertEqual(self.gate()["why"], why)
+        html = self.page.read_text(encoding="utf-8")
+        self.assertIn("Gate G2 passed. " + why, html)  # the roadmap's words, and the log line
+        self.assertIn("</tspan> walk: app calls no model (passed)</text>", html)  # beside the signal
+        entry = self.load()["log"][-1]
+        self.assertEqual(entry, {"time": "10:00", "text": WALK % ("5 of 5", "none shown", "PASS") + " Gate G2 passed. " + why})
+        self.assertEqual(self.walk("5 of 5", "stand-in-model 1.5").returncode, 0)
+        why = "A model call was shown: stand-in-model 1.5."
+        self.assertEqual(self.gate()["why"], why)
+        html = self.page.read_text(encoding="utf-8")
+        self.assertEqual(html.count("Gate G2 passed. " + why), 2)  # the roadmap's words, and the log line
+        self.assertIn("</tspan> walk: model call shown (passed)</text>", html)
+
+    def test_an_app_with_no_such_line_is_an_app_that_calls_a_model(self):
+        template = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
+        self.assertIn("- App model: ", template)  # the template's own placeholder must not read as "none"
+        outside = TABLE.replace("## Set-up\n", "## Set-up\n\n- App model: none (CLAUDE.md)\n")
+        self.assertIn("App model", outside)
+        for text in (template, outside):
+            self.rules.write_text(text, encoding="utf-8")
+            self.assertEqual(self.walk().returncode, 0)
+            self.assertEqual(self.gate()["status"], "failed", text[:40])
+        for line in ("- App model: none", "- App model: none ()", "- App model: none (<rule file>)", "- App model: none (the coordinator)",
+                     "- App model: nonesuch (CLAUDE.md)", "- App model: none (CLAUDE.md)\n- App model: stand-in-model", "App model: none (CLAUDE.md)"):
+            self.app(line)
+            self.assertEqual(self.walk().returncode, 0, line)
+            self.assertEqual(self.gate()["status"], "failed", line)
+        self.rules.unlink()  # no rules file is no such line
+        r = self.walk()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.gate()["status"], "failed")
+
+    def test_rules_named_by_flag_are_the_ones_read(self):
+        self.app()
+        other = self.dir / "other" / "BUILD-RULES.md"
+        other.parent.mkdir()
+        other.write_bytes(TABLE.replace("- Routing table:", "- app model: None (ticket t-3).\n- Routing table:").replace("\n", "\r\n").encode("utf-8-sig"))
+        self.assertEqual(self.walk().returncode, 0)
+        self.assertEqual(self.gate()["status"], "failed")
+        self.assertEqual(self.walk("5 of 5", "none shown", "PASS", "--rules", other).returncode, 0)
+        self.assertEqual(self.gate()["status"], "passed")
+        self.assertIn("Source: ticket t-3.", self.gate()["why"])
+
+    def test_a_failed_step_or_privacy_review_fails_the_gate_for_any_app(self):
+        self.app("- App model: none (CLAUDE.md)")
+        for steps, privacy, says in (("4 of 5", "PASS", "4 of 5 steps passed."), ("0 of 0", "PASS", "0 of 0 steps passed."),
+                                     ("5 of 5", "FIX", "Privacy review: FIX."), ("5 of 5", "not run", "Privacy review: not run.")):
+            for model in ("none shown", "stand-in-model"):
+                r = self.walk(steps, model, privacy)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                gate = self.gate()
+                self.assertEqual((gate["status"], gate["why"]), ("failed", says))
+                self.assertNotIn("label", gate)
+                self.assertNotIn("Ask Dom", r.stdout)  # a failed step is fixed, not ruled on
+                self.assertTrue(self.load()["log"][-1]["text"].endswith("Gate G2 failed. " + says))
+        self.assertNotIn('<circle class="sig-ok"', self.page.read_text(encoding="utf-8"))
+
+    def test_a_new_walk_replaces_the_old_g2_and_keeps_the_other_gates(self):
+        s = dict(BASE, gates=[{"id": "G1", "status": "passed"}, {"id": "G2", "status": "passed", "label": "typed by hand"}])
+        self.state.write_text(json.dumps(s), encoding="utf-8")
+        self.app()
+        self.assertEqual(self.walk().returncode, 0)
+        gates = self.load()["gates"]
+        self.assertEqual(gates[0], {"id": "G1", "status": "passed"})
+        self.assertEqual([g["id"] for g in gates], ["G1", "G2"])
+        self.assertEqual(self.gate()["status"], "failed")
+        self.assertNotIn("typed by hand", self.page.read_text(encoding="utf-8"))
+
+    def test_a_result_out_of_shape_is_refused_and_nothing_changes(self):
+        self.app("- App model: none (CLAUDE.md)")
+        before = self.state.read_bytes()
+        good = WALK % ("5 of 5", "none shown", "PASS")
+        for result in ("The walk passed.", good.replace("5 of 5", "6 of 5"), good.replace("PASS", "pass"), good.replace("none shown", ""),
+                       good.replace("none shown", "<name>"), good + " And more.", good.replace("made-up", "real")):
+            r = run("walk", "--state", self.state, "--result", result)
+            self.assertNotEqual(r.returncode, 0, result)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+            self.assertEqual(self.state.read_bytes(), before, result)
+            self.assertFalse(self.page.exists(), result)
+        r = run("walk", "--state", self.state, "--result", good, "--time", "25:00")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.state.read_bytes(), before)
+
+
 CARD = Path(__file__).parent.parent / "MODELS.md"
 IDS = "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5,claude-fable-5-2"
 

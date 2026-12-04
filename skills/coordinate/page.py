@@ -927,7 +927,10 @@ def sec_roadmap(state):
     if cur:
         summ += " You are here: %s." % cur
     for g in GATES:
-        summ += " Gate %s %s." % (g, "passed" if (gate_status.get(g) or {}).get("status") == "passed" else "open")
+        gate = gate_status.get(g) or {}
+        summ += " Gate %s %s." % (g, "passed" if gate.get("status") == "passed" else "open")
+        if isinstance(gate.get("why"), str) and gate["why"].strip():  # run.py walk writes why G2 passed or failed (HQ #198)
+            summ += " " + gate["why"].strip()
     for o in lanes:
         summ += " %s: %s." % (o, "; ".join("%s %s" % (t.get("id"), state_word(t["state"])) for t in tickets if t.get("owner") == o))
     if folded:
