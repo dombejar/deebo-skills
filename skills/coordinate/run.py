@@ -51,7 +51,7 @@ catchup prints the 2-hour note and writes nothing. The note opens with what wait
 gates reads the standing-gate table in the run's BUILD-RULES.md (## This run) and records it on the Tower. Each row names the gate, who ruled, the date and the source. A row with no ruling from Dom, a row whose only source is the coordinator, a yes or no, a question, or a date after --today, is refused and nothing is written. No table, or a table with no rows, records an empty list. The page shows the gates in force.
 walk sets gate G2 from the batch walk's one-line result, and adds that line and the reason to the log. G2 passes only when every step passed and the privacy review says PASS, and one more thing holds.
     Either the line names the model that was called, or the App model line in the run's BUILD-RULES.md (## This run) says `none (<the rule file or ticket that says so>)`.
-    No such line, a line with no source, or a source that is only the coordinator, means the app calls a model. Then a walk with no model call fails G2, and the reply says to ask Dom. A result line in another shape is refused and nothing is written.
+    No such line, a line with no source, a source that names no file or ticket number, or a source that is only the coordinator, means the app calls a model. Then a walk with no model call fails G2, and the reply says to ask Dom. A result line in another shape, or one whose model is neither a name nor none shown (unknown, not shown), is refused and nothing is written.
 ticket sets one ticket's state from house chart `ticket`. A move the chart does not allow is refused and nothing changes. The reply names the allowed moves.
 Done needs reports/<id>.md beside the state file, and every blocker done. The same state is not a move.
 --override with --reason does the move, records the reason, and adds the ticket to needs_you so Dom can answer from the Tower line alone.
@@ -158,12 +158,17 @@ def no_model_source(rules):
         return None
     found = re.fullmatch(r"(?i)none *\((.+)\)\.?", lines[0].strip().strip("`").strip())
     source = found.group(1).strip() if found else ""
-    if not source or "<" in source or ">" in source or page.coordinator_only(source):
+    if "<" in source or ">" in source or page.coordinator_only(source):
         return None  # the coordinator's own word is not the project's rule
+    if not re.search(r"\w\.[A-Za-z]|\d", source):
+        return None  # a source names a file (CLAUDE.md) or a ticket number, so "me" or "I checked" is not one
     return source
 
 
 WALK_LINE = re.compile(r"Walk on made-up data: (\d+) of (\d+) steps passed\. Model called: (\S.*?)\. Privacy review: (PASS|FIX|not run)\.")
+
+
+NOT_A_MODEL = re.compile(r"(?i)\b(?:none|no|not|n/?a|unknown|nothing|nil|null|shown|tbd)\b|^\W*$")
 
 
 def walk_verdict(result, rules):
@@ -175,13 +180,15 @@ def walk_verdict(result, rules):
     passed, total, model, privacy = int(found.group(1)), int(found.group(2)), found.group(3).strip(), found.group(4)
     if passed > total:
         raise ValueError("--result says %d of %d steps passed" % (passed, total))
-    if "<" in model or ">" in model:
-        raise ValueError("--result needs the model's name, or none shown")
+    called = not re.fullmatch(r"(?i)none(?: shown)?", model)
+    # "unknown" or "not shown" is no model's name, and must not pass as a model call
+    if "<" in model or ">" in model or (called and NOT_A_MODEL.search(model)):
+        raise ValueError("--result needs the model's name after Model called, or none shown: %r is neither" % model)
     if total == 0 or passed < total:
         return "failed", "%d of %d steps passed." % (passed, total), None
     if privacy != "PASS":
         return "failed", "Privacy review: %s." % privacy, None
-    if not re.fullmatch(r"(?i)none(?: shown)?", model):
+    if called:
         return "passed", "A model call was shown: %s." % model, "walk: model call shown"
     source = no_model_source(rules)
     if source:

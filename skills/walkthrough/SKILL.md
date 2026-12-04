@@ -72,9 +72,9 @@ Per-ticket videos are off by default. Make a video for Dom only when he asks. In
 2. Run `walkthrough.py run --mode video` with the project's steps. Give every step a caption, because a step with no caption gets no frame. Set `--step-timeout` longer than the slowest model call. Do not use `--voice`. Video mode is what makes the frames for the review. The video stays in `--out` and does not go to Dom.
 3. Run the privacy review below on that output. A failed step writes no review pack, so the review cannot run.
 4. Write the result as one line: `Walk on made-up data: <passed> of <total> steps passed. Model called: <name, or none shown>. Privacy review: PASS, FIX or not run.`
-5. Name the model from the app's log or its answer, not from its settings. For an app that calls no model, write `none shown`.
+5. Name the model from the app's log or its answer, not from its settings. If no call shows, or the app calls no model, write `none shown`, never another word such as `unknown`.
 
-The merge waits until all steps pass, the privacy review says `PASS`, and you can show a model call. An app that calls no model needs no model call, when the `App model` line in the run's build rules says so (`skills/coordinate/SKILL.md`, section 3). For any other app, a walk with no model call does not count: ask Dom. The coordinator gives the line from step 4 to `run.py walk`, which applies this rule.
+The merge waits until all steps pass, the privacy review says `PASS`, and you can show a model call. An app that calls no model needs no model call, when the `App model` line in the run's build rules says so (`skills/coordinate/SKILL.md`, section 2). For any other app, a walk with no model call does not count: ask Dom. The coordinator gives the line from step 4 to `run.py walk`, which applies this rule.
 
 ## Review pack and the privacy review (before a walk or a video counts)
 

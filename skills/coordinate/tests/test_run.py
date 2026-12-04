@@ -1150,7 +1150,7 @@ class WalkGateTests(unittest.TestCase):
             self.rules.write_text(text, encoding="utf-8")
             self.assertEqual(self.walk().returncode, 0)
             self.assertEqual(self.gate()["status"], "failed", text[:40])
-        for line in ("- App model: none", "- App model: none ()", "- App model: none (<rule file>)", "- App model: none (the coordinator)",
+        for line in ("- App model: none", "- App model: none ()", "- App model: none (<rule file>)", "- App model: none (the coordinator)", "- App model: none (me)", "- App model: none (I checked)",
                      "- App model: nonesuch (CLAUDE.md)", "- App model: none (CLAUDE.md)\n- App model: stand-in-model", "App model: none (CLAUDE.md)"):
             self.app(line)
             self.assertEqual(self.walk().returncode, 0, line)
@@ -1201,7 +1201,8 @@ class WalkGateTests(unittest.TestCase):
         before = self.state.read_bytes()
         good = WALK % ("5 of 5", "none shown", "PASS")
         for result in ("The walk passed.", good.replace("5 of 5", "6 of 5"), good.replace("PASS", "pass"), good.replace("none shown", ""),
-                       good.replace("none shown", "<name>"), good + " And more.", good.replace("made-up", "real")):
+                       good.replace("none shown", "<name>"), good + " And more.", good.replace("made-up", "real"),
+                       *(good.replace("none shown", x) for x in ("unknown", "no model", "not shown", "n/a", "none, shown", "model none shown", "tbd", "?", "-"))):
             r = run("walk", "--state", self.state, "--result", result)
             self.assertNotEqual(r.returncode, 0, result)
             self.assertNotIn("Traceback", r.stderr)
