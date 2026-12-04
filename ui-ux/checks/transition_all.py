@@ -7,6 +7,7 @@ from uiux_core import FAIL, Finding
 
 LINE = "I2"
 LIMIT = "name each property, never all"
+STYLE_SHEETS = (".css", ".scss", ".sass", ".less")
 FILES = (".css", ".scss", ".sass", ".less", ".html", ".htm", ".js", ".jsx", ".mjs",
          ".ts", ".tsx", ".vue", ".svelte", ".astro")
 
@@ -44,6 +45,8 @@ def scan_file(path: str, text: str):
             n = text.count("\n", 0, m.start()) + 1
             shown = f"{m.group(1)}: {value.strip()}"
             yield Finding(LINE, FAIL, {"file": path, "line": n}, shown, LIMIT)
+    if path.lower().endswith(STYLE_SHEETS):
+        return  # a style sheet defines .transition-all; the rule above holds it
     for m in CLASS.finditer(text):
         n = text.count("\n", 0, m.start()) + 1
         yield Finding(LINE, FAIL, {"file": path, "line": n}, "class transition-all", LIMIT)

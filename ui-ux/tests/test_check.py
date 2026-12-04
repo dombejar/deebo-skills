@@ -196,3 +196,25 @@ def test_json_finding_shape():
     assert f["part"] == {"file": "style.css", "line": 4}
     assert f["value"] == "transition: all 200ms ease"
     assert f["limit"]
+
+
+def test_a_file_too_big_to_search_is_not_measured_never_a_pass(tmp_path):
+    big = tmp_path / "huge.css"
+    big.write_text(".a { color: red; }\n" * 600_000, encoding="utf-8")  # over 10 MB
+    (tmp_path / "small.css").write_text(".b { transition: opacity 1s; }\n", encoding="utf-8")
+    res = run("--app", "phone", "--project", tmp_path)
+    assert res.returncode == 1, res.stdout + res.stderr
+    nm = [ln for ln in res.stdout.splitlines() if ln.startswith("I2 not measured")]
+    assert nm and "huge.css" in nm[0] and "too big" in nm[0], res.stdout
+    assert feel(res.stdout).startswith("Feel: not measured")
+
+
+def test_tailwind_class_in_markup_is_found_and_a_style_sheet_rule_is_not(tmp_path):
+    (tmp_path / "index.html").write_text(
+        "<!doctype html>\n<p>A made-up page.</p>\n<button class=\"px-4 transition-all\">Go</button>\n",
+        encoding="utf-8")
+    (tmp_path / "tw.css").write_text(".transition-all { transition-property: opacity; }\n",
+                                     encoding="utf-8")
+    res = run("--app", "phone", "--project", tmp_path)
+    hits = [ln for ln in res.stdout.splitlines() if ln.startswith("I2 fail")]
+    assert len(hits) == 1 and "index.html:3" in hits[0], res.stdout

@@ -54,7 +54,7 @@ Each finding names the line, the part (a file and line number, or an element on 
 - `fail`: past the limit.
 - `not measured`: the check could not run, with the reason. It is never a pass.
 
-A page with nothing on it, or one that does not open, is a `failed load`. Its probe lines are `not measured`. With no Playwright or no Chromium, each probe line is `not measured` and the scan still runs.
+A page with nothing on it, or one that does not open, is a `failed load`. Its probe lines are `not measured`. The command then never passes. A file the scan cannot read, or one over 10 MB, makes its lines `not measured` too. With no Playwright or no Chromium, each probe line is `not measured` and the scan still runs.
 
 The last line starts with `Feel:`. It goes in a builder's report (line T6). It gives the counts of fail, near and not measured, and the numbers of the failed lines.
 

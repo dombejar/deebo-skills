@@ -113,7 +113,10 @@ def find_checks(lines: dict[str, dict] | None = None) -> list[Check]:
     for path in sorted(CHECKS_DIR.glob("*.py")):
         if path.name.startswith("_"):
             continue
-        mod = _load_module(path)
+        try:
+            mod = _load_module(path)
+        except Exception as exc:
+            raise CheckError(f"checks/{path.name} does not load: {exc!r}") from exc
         name = path.stem
         line_id = getattr(mod, "LINE", None)
         rec = lines.get(line_id)
@@ -144,12 +147,16 @@ def line_results(findings: list[Finding], asked: list[str]) -> dict[str, str]:
     return out
 
 
-def feel_line(results: dict[str, str]) -> str:
-    """The one summary line for a builder's report (line T6)."""
+def feel_line(results: dict[str, str], incomplete: bool = False) -> str:
+    """The one summary line for a builder's report (line T6).
+
+    incomplete: a page failed to load, or a part was asked with no line to
+    measure. Then the head is never pass.
+    """
     by = {r: [lid for lid, res in results.items() if res == r] for r in ORDER}
     if by[FAIL]:
         head = FAIL
-    elif by[NOT_MEASURED]:
+    elif by[NOT_MEASURED] or incomplete:
         head = NOT_MEASURED
     elif by[NEAR]:
         head = NEAR

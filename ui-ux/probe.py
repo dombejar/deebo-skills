@@ -57,12 +57,12 @@ def _not_measured(checks, pages, why: str) -> list[Finding]:
 
 def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[str]]:
     """Returns the findings and one note per page that failed to load."""
-    if not checks or not pages:
+    if not pages:
         return [], []
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        return _not_measured(checks, pages, f"not measured: playwright is not installed ({exc})"), []
+        return _not_measured(checks, pages, f"playwright is not installed ({exc})"), []
 
     findings: list[Finding] = []
     failed: list[str] = []
@@ -81,7 +81,7 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
                         why = _load(page, page_url(label))
                         if why:
                             failed.append(f"failed load: {label}: {why}")
-                            findings += _not_measured(checks, [label], f"failed load: {why}")
+                            findings += _not_measured(checks, [label], "the page failed to load")
                             continue
                         view = PageView(page, label, app)
                         for c in checks:
@@ -95,7 +95,7 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
             finally:
                 browser.close()
     except Exception as exc:
-        return _not_measured(checks, pages, f"not measured: the browser failed ({exc!r})"), failed
+        return _not_measured(checks, pages, f"the browser failed ({exc!r})"), failed
     return findings, failed
 
 

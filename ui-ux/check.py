@@ -80,7 +80,11 @@ def main(argv=None) -> int:
     if skipped:
         header.append(f"skipped: {skipped}")
 
+    empty_parts = False
     scans = [c for c in used if c.kind == "scan"]
+    if project is not None and not scans:
+        header.append(f"scan: no scan line fits app {app}; nothing measured")
+        empty_parts = True
     if project is not None:
         from scan import run_scans
         header.append(f"scan: {project}")
@@ -92,12 +96,16 @@ def main(argv=None) -> int:
     if args.page:
         from probe import run_probes, size_text
         header.append(f"probe: {', '.join(args.page)} at {size_text(app)}")
+        if not probes:
+            header.append(f"probe: no probe line fits app {app}; nothing measured")
+            empty_parts = True
         found, failed_loads = run_probes(args.page, app, probes)
         findings += found
         asked += [c.line for c in probes]
 
     results = line_results(findings, asked)
-    feel = feel_line(results)
+    incomplete = bool(failed_loads) or empty_parts
+    feel = feel_line(results, incomplete)
 
     if args.json:
         print(json.dumps({
@@ -110,7 +118,7 @@ def main(argv=None) -> int:
             print(row)
         print("lines: " + (", ".join(f"{lid} {res}" for lid, res in results.items()) or "none"))
         print(feel)
-    return 1 if any(r in (FAIL, NOT_MEASURED) for r in results.values()) else 0
+    return 1 if incomplete or any(r in (FAIL, NOT_MEASURED) for r in results.values()) else 0
 
 
 if __name__ == "__main__":

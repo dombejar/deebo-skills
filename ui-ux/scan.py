@@ -13,7 +13,7 @@ SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", "out", ".next", ".nuxt", "coverage",
     "vendor", "__pycache__", ".venv", "venv", ".cache",
 }
-MAX_BYTES = 2_000_000
+MAX_BYTES = 10_000_000
 
 
 def project_files(project: Path):
@@ -21,7 +21,7 @@ def project_files(project: Path):
         rel = path.relative_to(project)
         if any(part in SKIP_DIRS for part in rel.parts[:-1]):
             continue
-        if path.is_file() and path.stat().st_size <= MAX_BYTES:
+        if path.is_file():
             yield path, rel.as_posix()
 
 
@@ -32,9 +32,17 @@ def run_scans(project: Path, checks) -> list[Finding]:
         wanted = [c for c in checks if path.suffix.lower() in c.module.FILES and c.line not in broken]
         if not wanted:
             continue
+        why = ""
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            if path.stat().st_size > MAX_BYTES:
+                why = f"file too big to search (over {MAX_BYTES // 1_000_000} MB)"
+            else:
+                text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            why = f"file could not be read ({exc.strerror or exc})"
+        if why:
+            # A file the scan could not search is never a pass.
+            findings += [Finding(c.line, NOT_MEASURED, {"file": rel}, note=why) for c in wanted]
             continue
         for c in wanted:
             try:
