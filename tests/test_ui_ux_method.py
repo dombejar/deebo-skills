@@ -42,7 +42,8 @@ STEPS = [
     ("installer", r"\bnpx\b|\bnpm (?:i|install|exec|run)\b|\bpnpm\b|\byarn (?:add|dlx)\b|\bbunx\b|\bpip3? install\b"
                   r"|\bbrew install\b|\bapt(?:-get)? install\b|\bcurl\s|\bwget\s|\binstaller\b|/plugin (?:install|marketplace)"
                   r"|\bskills@|\binstall (?:it|this|the|our) (?:skill|plugin|cli|extension|tool|hooks?)\b"),
-    ("sign-in", r"\b(?:sign|log)[ -]?in (?:to|with|first)\b|\bimpeccable (?:init|login|auth)\b|\bapi[ -]key\b"),
+    ("sign-in", r"\b(?:sign|log)[ -]?in (?:to|with|first|themselves|yourself)\b|\bimpeccable (?:init|login|auth)\b|\bapi[ -]key\b"
+                r"|\bsave (?:that|the|their) (?:sign-in |signed-in |login )?state\b"),
     ("hook", r"\b(?:enable|turn on|install|add|register|wire up)\b[^.\n]{0,30}\bhooks?\b(?! *\()"
              r"|\bPreToolUse\b|\bPostToolUse\b|\bSessionStart\b|\bUserPromptSubmit\b"),
     ("settings", r"\.claude/|settings\.json|settings\.local|\bsettings files?\b|\badb\b|\bsimctl\b|\bdefaults write\b"
@@ -57,7 +58,8 @@ STEP_RX = [(name, re.compile(rx, re.I | re.M)) for name, rx in STEPS]
 LEFTOVERS = [
     ("maker file", r"\bPRODUCT\.md\b|\bDESIGN\.md\b|\bnew-work(?:\.md)?\b|\badapt\.native\b|\baudit\.native\b|\blive\.md\b"),
     ("agent control", r"\bsub-?agents?\b|structured question tool|\bthe last thing in the response\b"
-                      r"|\bwithheld until the user answers\b|\bwhen this skill is first invoked\b"),
+                      r"|\bwithheld until the user answers\b|\bwhen this skill is first invoked\b"
+                      r"|\bQuestions skipped\b|\bdelegated run\b|\bfinal-question gate\b|\bincomplete run\b"),
 ]
 LEFTOVER_RX = [(name, re.compile(rx, re.I)) for name, rx in LEFTOVERS]
 
@@ -191,6 +193,8 @@ def test_no_copy_points_to_a_missing_maker_file_or_tells_the_agent_how_to_run(pa
     "When a sub-agent tool is available and permitted, run these independently.",
     "Use the structured question tool when available.",
     "The question is the LAST thing in the response.",
+    "Carry the literal line `Questions skipped: <reason>`.",
+    "Skipping is allowed on a read-only or delegated run.",
 ])
 def test_the_leftover_check_catches_a_maker_pointer_or_an_agent_rule(line):
     assert leftovers(line), line
@@ -232,6 +236,7 @@ def test_the_rule_file_points_to_each_copy():
     "Download and run the installer.",
     "/plugin marketplace add someone/skills",
     "Sign in to your account first.",
+    "If there's no way in, ask the user to sign in themselves and save that state.",
     "Run `impeccable init` to set up.",
     "Turn on the hooks so the check runs on every edit.",
     "Add a PostToolUse entry.",
@@ -298,6 +303,7 @@ GONE = [
     ("impeccable/craft-floor.md", "65-75ch"),
     ("impeccable/ios.md", "2–5 top-level"),
     ("impeccable/android.md", "48×48 dp minimum"),
+    ("emil-kowalski/animate-recipes.md", "clip-path 600ms"),
 ]
 
 

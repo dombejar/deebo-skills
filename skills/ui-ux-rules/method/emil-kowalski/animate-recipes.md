@@ -5,6 +5,7 @@
 > We changed it:
 > - Pointed the mention of SKILL.md at `animate.md`.
 > - Dropped the path to a skill file that was not copied; the sentence keeps the stagger idea.
+> - Changed the scroll reveal from 600ms to 250ms, to match list line I3 (all else under 300 ms).
 >
 > Hidden characters: none.
 
@@ -252,7 +253,7 @@ Marketing surfaces only. Don't do this to functional UI a user visits daily.
 ```css
 .reveal {
   clip-path: inset(0 0 100% 0);
-  transition: clip-path 600ms var(--ease-in-out);
+  transition: clip-path 250ms var(--ease-in-out);
 }
 
 .reveal[data-visible] {

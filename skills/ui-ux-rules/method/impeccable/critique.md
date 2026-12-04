@@ -11,6 +11,7 @@
 > - Filled the blanks: suggested commands became method files in this folder, and the questions line says to ask and wait.
 > - Reworded the maker's project files as the project's own product notes, and "the chat response" as "the report".
 > - Dropped the rules on message layout; kept the method of writing the report, then asking what to fix first.
+> - Cut the rules that made the run print a set `Questions skipped` line, and the skip for a delegated run; the 3-issue count stays.
 >
 > Hidden characters: none.
 
@@ -22,7 +23,6 @@ Resolve one stable target, assess it as a design director, synthesize a design c
 
 - Viewable targets require inspection of the live page when you can open it.
 - Write the entire report first, then ask the person what to fix first.
-- A run that ends with neither the targeted questions nor a literal `Questions skipped: <reason>` line is an incomplete run. The report is not the finish; the close is.
 
 ### Setup
 
@@ -165,9 +165,9 @@ Ask questions along these lines (adapt to the specific findings; do not ask gene
 - Every question must reference specific findings from the report. Never ask generic "who is your audience?" questions.
 - Keep it to 2-4 questions maximum. Respect the user's time.
 - Offer concrete options, not open-ended prompts.
-- Skipping is allowed only when the report listed **fewer than 3 Priority Issues**, or on a read-only or delegated run. Count them; do not judge the findings "straightforward" by feel. At 3 or more on an interactive run, the questions are required.
+- Skip the questions only when the report listed **fewer than 3 Priority Issues**. Count them; do not judge the findings "straightforward" by feel. At 3 or more, ask.
 
-**Final-question gate.** The user-visible response must either include the targeted questions or carry the literal line `Questions skipped: <reason>` naming the count or the delegated run that permitted the skip. Each question must include 2-3 concrete answer options tied to the actual critique findings. Do not end with only open-ended questions, and do not end with neither: stopping after the report, having asked nothing and printed no skip line, is the most common way this command fails.
+Each question must include 2-3 concrete answer options tied to the actual critique findings. Do not end with only open-ended questions.
 
 ### Recommended Actions
 

@@ -7,6 +7,7 @@
 > - Replaced the hand-off to the maker's polish command with a link to [polish.md](polish.md).
 > - Pointed native projects at ios.md and android.md, and removed the name of a file that was not copied.
 > - Kept the "Additional context needed" lines in every file that has one; they only ask what to learn about the project.
+> - Reworded the line that said the sections below were once a separate file; it now says they are the deep responsive reference.
 >
 > Hidden characters: none.
 
