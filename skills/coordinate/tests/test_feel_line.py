@@ -115,6 +115,12 @@ class FeelLine(unittest.TestCase):
                     "Feel: fail | scan yes | probe yes | fail 2 (I2, I2) | near 0 | not measured 0 | older (I2)"):
             self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
 
+    def test_the_line_must_be_spaced_as_the_check_prints_it(self):
+        for bad in ("Feel: fail | scan yes | probe yes | fail 2 (I2,H1) | near 0 | not measured 0 | older (I2, H1)",
+                    "Feel: pass |  scan yes | probe yes | fail 0 | near 0 | not measured 0",
+                    "Feel: pass | scan yes\n| probe yes | fail 0 | near 0 | not measured 0"):
+            self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
+
     def test_an_older_mark_must_name_each_line_once(self):
         for bad in (FAIL_I2 + " | older ()", FAIL_I2 + " | older (I2, I2)"):
             self.assertRefused(report(feel=bad + "\n"), "older")
@@ -136,6 +142,11 @@ class OldRules(unittest.TestCase):
         r = self.check_old(report(feel=FAIL_I2 + "\n"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Feel shows a fail", r.stderr)
+
+    def test_an_old_copy_refuses_an_empty_feel_line(self):
+        r = self.check_old(report(feel="Feel:\n"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Feel is empty", r.stderr)
 
     def test_an_old_copy_takes_a_good_feel_line_or_none(self):
         self.assertEqual(self.check_old(report()).returncode, 0)

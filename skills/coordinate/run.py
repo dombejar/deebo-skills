@@ -253,8 +253,9 @@ FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near
 
 
 FEEL_LINE = re.compile(r"^Feel\s*:")
-FEEL_RX = re.compile(r"(pass|near|fail|not measured) \| scan (?:yes|no) \| probe (?:yes|no) \| fail (\d+)(?: \(([^()]*)\))?"
-                     r" \| near (\d+) \| not measured (\d+)(?: \| older \(([^()]*)\))?")
+FEEL_IDS = r"[A-Z]\d+(?:, [A-Z]\d+)*"  # check.py joins the line numbers with ", "
+FEEL_RX = re.compile(r"(pass|near|fail|not measured) \| scan (?:yes|no) \| probe (?:yes|no) \| fail (\d+)(?: \((%s)\))?"
+                     r" \| near (\d+) \| not measured (\d+)(?: \| older \(([^()]*)\))?" % FEEL_IDS)
 
 
 def _ids(text):
@@ -264,7 +265,7 @@ def _ids(text):
 def feel_problems(value):
     """What is wrong with a Feel line (ticket 183). It must be the last line of ui-ux/check.py, as it printed, with
     its first word the worst result its counts show. A fail is refused unless each failed line is marked " | older (<lines>)"."""
-    m = FEEL_RX.fullmatch(" ".join(value.split()))
+    m = FEEL_RX.fullmatch(value.strip())  # one line, spaced as check.py prints it
     if not m:
         return [FEEL_SHAPE]
     head, fails, named, nears, unmeasured, older = m.groups()
@@ -329,6 +330,8 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     feel = dict(pairs).get("Feel", pulled_feel)
     if pulled_feel_n > 1:
         problems.append("Feel is repeated")
+    if pulled_feel_n and not (pulled_feel or "").strip():
+        problems.append("Feel is empty")
     if feel is not None and feel.strip():
         problems += feel_problems(feel)
     why = page.prose.problem(text, surface="report")
