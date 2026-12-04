@@ -66,6 +66,11 @@ def parts(text):
     return out
 
 
+def crlf_bytes(path):
+    """The file's bytes with CRLF line ends, the same on an LF or a CRLF checkout."""
+    return path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+
+
 def copy_skill(tmp_path, text=None):
     path = tmp_path / "SKILL.md"
     path.write_text(SKILL.read_text(encoding="utf-8") if text is None else text, encoding="utf-8")
@@ -338,7 +343,7 @@ def test_odd_line_breaks_in_the_list_neither_crash_nor_loop(tmp_path):
 def test_write_keeps_crlf_line_endings(tmp_path):
     mod = rules_mod()
     path = tmp_path / "SKILL.md"
-    path.write_bytes(SKILL.read_bytes().replace(b"\n", b"\r\n"))
+    path.write_bytes(crlf_bytes(SKILL))
     mod.write(path, DATA)
     raw = path.read_bytes()
     assert raw.count(b"\r\n") == raw.count(b"\n")
@@ -352,3 +357,17 @@ def test_lint_fails_on_an_edited_end_marker(tmp_path):
     assert any("marker" in p for p in mod.lint(path, DATA))
     mod.write(path, DATA)
     assert path.read_text(encoding="utf-8") == SKILL.read_text(encoding="utf-8")
+
+
+def test_a_crlf_copy_of_the_skill_and_the_list_lints_clean_and_write_changes_nothing(tmp_path):
+    mod = rules_mod()
+    skill = tmp_path / "SKILL.md"
+    data = tmp_path / "lines.jsonl"
+    skill.write_bytes(crlf_bytes(SKILL))
+    data.write_bytes(crlf_bytes(DATA))
+    before = skill.read_bytes()
+    assert b"\r\r\n" not in before and before.count(b"\r\n") == before.count(b"\n")
+    assert mod.lint(skill, data) == []
+    mod.write(skill, data)
+    assert skill.read_bytes() == before
+    assert mod.lint(skill, data) == []
