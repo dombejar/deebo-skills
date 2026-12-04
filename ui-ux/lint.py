@@ -25,7 +25,7 @@ REQUIRED_FIELDS = ("id", "group", "group_name", "text", "kinds", "fits", "from",
 # check that holds a Scan or Probe line.
 OPTIONAL_FIELDS = ("check",)
 
-ID_RX = re.compile(r"^([A-Z])([1-9][0-9]*)$")
+ID_RX = re.compile(r"([A-Z])([1-9][0-9]*)")
 # The repo is public: these never belong in the list.
 PRIVATE = (("Dom", re.compile(r"\bDom\b")), ("HQ #", re.compile(r"HQ #")))
 
@@ -62,7 +62,7 @@ def lint_records(records) -> list[str]:
         if _blank(rid) or not isinstance(rid, str):
             probs.append(f"line {n}: no id")
         else:
-            m = ID_RX.match(rid)
+            m = ID_RX.fullmatch(rid)
             if not m:
                 probs.append(f"{name}: id {rid!r} is not a group letter and a number")
             elif rec.get("group") != m.group(1):
@@ -113,17 +113,44 @@ def lint_records(records) -> list[str]:
     return probs
 
 
+class _RepeatedKey(ValueError):
+    pass
+
+
+def _no_repeated_keys(pairs):
+    keys = [k for k, _ in pairs]
+    for k in keys:
+        if keys.count(k) > 1:
+            raise _RepeatedKey(f"field {k!r} given twice")
+    return dict(pairs)
+
+
 def lint_file(path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"no such file: {path}"]
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as e:
+        return [f"not UTF-8 text ({e.reason} at byte {e.start})"]
     probs: list[str] = []
     records = []
-    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    # Split on newlines only: str.splitlines() also splits on U+2028 and the like.
+    rows = text.split("\n")
+    if rows and rows[-1] == "":
+        rows.pop()
+    for n, raw in enumerate(rows, 1):
+        raw = raw.rstrip("\r")
         if not raw.strip():
             probs.append(f"line {n}: blank line")
             continue
         try:
-            records.append((n, json.loads(raw)))
+            records.append((n, json.loads(raw, object_pairs_hook=_no_repeated_keys)))
+        except _RepeatedKey as e:
+            probs.append(f"line {n}: {e}")
         except json.JSONDecodeError as e:
             probs.append(f"line {n}: not JSON ({e.msg})")
+        except (ValueError, RecursionError) as e:
+            probs.append(f"line {n}: not JSON ({type(e).__name__})")
     if not records:
         probs.append("the file holds no lines")
     return probs + lint_records(records)
@@ -131,9 +158,6 @@ def lint_file(path: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else DEFAULT
-    if not path.is_file():
-        print(f"no such file: {path}")
-        return 1
     probs = lint_file(path)
     if probs:
         print(f"{len(probs)} problem(s) in {path.name}:")

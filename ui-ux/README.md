@@ -9,10 +9,10 @@ Each record:
 | `id` | The line's number, such as `A1`. Its letter is its group. |
 | `group`, `group_name` | The group, A to T, and its name. |
 | `text` | The line's words, copied exactly. |
-| `kinds` | One or two of: Ask, Rule, Scan, Probe, Eye, Person, Report check. |
+| `kinds` | One or more of: Ask, Rule, Scan, Probe, Eye, Person, Report check. |
 | `fits` | All, Phone or Desk. |
 | `from` | The source, as the list writes it. |
-| `sure` | One or two marks: R, C, F, E, H. |
+| `sure` | One or more marks: R, C, F, E, H. |
 | `check` | Optional, for later: the name of the check that holds a Scan or Probe line. |
 
 `lint.py` reads the file and fails on a bad line: a number used twice, a missing kind, fit or source, a kind not in its `KINDS` list, an unknown field, or a private mark. Run it with `python ui-ux/lint.py`. It also runs in `python -m pytest` and `python scripts/selfcheck.py`.

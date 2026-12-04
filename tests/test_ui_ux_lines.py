@@ -182,3 +182,48 @@ def test_lint_fails_on_an_unknown_field(tmp_path):
     r = run_lint(write(tmp_path, [good_line(knds=["Ask"])]))
     assert r.returncode == 1
     assert "knds" in r.stdout
+
+
+# --- hostile input: report, never crash ---
+
+def assert_reported(r, bit):
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
+    assert bit in r.stdout
+
+
+def test_lint_reports_a_file_that_is_not_utf8(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    path.write_bytes(b"\xff\xfe" + json.dumps(good_line()).encode() + b"\n")
+    assert_reported(run_lint(path), "UTF-8")
+
+
+def test_lint_reports_deep_nesting(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    path.write_text("[" * 100000 + "\n", encoding="utf-8")
+    assert_reported(run_lint(path), "line 1")
+
+
+def test_lint_reports_a_missing_file(tmp_path):
+    lint = load_lint()
+    probs = lint.lint_file(tmp_path / "nope.jsonl")
+    assert probs and "no such file" in probs[0]
+
+
+def test_lint_rejects_an_id_with_a_trailing_newline(tmp_path):
+    r = run_lint(write(tmp_path, [good_line(), good_line(id="A1\n")]))
+    assert_reported(r, "A1")
+
+
+def test_lint_rejects_a_repeated_key(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    rec = json.dumps(good_line())[:-1] + ', "kinds": ["Ask"]}'
+    path.write_text(rec + "\n", encoding="utf-8")
+    assert_reported(run_lint(path), "kinds")
+
+
+def test_lint_keeps_a_line_separator_inside_text(tmp_path):
+    path = tmp_path / "lines.jsonl"
+    path.write_text(json.dumps(good_line(text="a b"), ensure_ascii=False) + "\n", encoding="utf-8")
+    r = run_lint(path)
+    assert r.returncode == 0, r.stdout
