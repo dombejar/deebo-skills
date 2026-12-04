@@ -12,6 +12,8 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
+import shutil
 import re
 import subprocess
 import sys
@@ -29,6 +31,7 @@ EMPTY = HERE / "empty"
 # A printed finding: a line number, then a result that is not a pass.
 FINDING = re.compile(r"[A-T][0-9]+ (fail|near|not measured):")
 HEADS = ("pass", "near", "not measured", "fail")
+EXTRA_CHECKS_ENV = "UIUX_TEST_CHECKS_DIR"
 
 # Runs check.py with Playwright made impossible to import, as on a machine
 # with no browser.
@@ -71,6 +74,9 @@ def serve(tmp_path):
 
 
 def run(*args, no_browser=False):
+    # The meta test below points every run at a copy of checks/ with more checks in it.
+    if "--checks-dir" not in args and os.environ.get(EXTRA_CHECKS_ENV):
+        args = ("--checks-dir", os.environ[EXTRA_CHECKS_ENV], *args)
     if no_browser:
         cmd = [sys.executable, "-I", "-c", NO_BROWSER, str(CHECK), *map(str, args)]
     else:
@@ -130,6 +136,8 @@ def clean_cases():
         name = folder.parent.name
         info = BUILT.get(name, {"parts": [], "fits": "All"})
         for part in info["parts"]:
+            if part not in ("scan", "probe"):  # "broken" or "none": nothing to run
+                continue
             for app in apps_for(info["fits"]):
                 marks = [pytest.mark.browser] if part == "probe" else []
                 yield pytest.param(folder, part, app, id=f"{name}/{folder.name}/{part}/{app}", marks=marks)
@@ -198,7 +206,7 @@ def test_nothing_to_check_is_refused():
 # --- The Feel line ------------------------------------------------------------
 
 def test_feel_line_says_which_parts_ran():
-    res = run("--app", "phone", "--project", STANDINS / "i2" / "clean")
+    res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "clean")
     assert res.returncode == 0, res.stdout + res.stderr
     f = feel(res.stdout)
     assert f["line"] == "Feel: pass | scan yes | probe no | fail 0 | near 0 | not measured 0"
@@ -207,7 +215,7 @@ def test_feel_line_says_which_parts_ran():
 
 @pytest.mark.browser
 def test_feel_line_after_scan_and_probe(site):
-    res = run("--app", "phone", "--project", STANDINS / "i2" / "clean",
+    res = run("--app", "phone", "--line", "I2", "--line", "H1", "--project", STANDINS / "i2" / "clean",
               "--page", site(STANDINS / "h1" / "clean" / "index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
     assert feel(res.stdout)["line"] == "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0"
@@ -217,7 +225,7 @@ def test_feel_line_after_scan_and_probe(site):
 # --- Nothing measured is never a pass -----------------------------------------
 
 def test_empty_project_folder_is_not_measured(tmp_path):
-    res = run("--app", "phone", "--project", tmp_path)
+    res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
     assert res.returncode == 1, res.stdout + res.stderr
     nm = findings(res.stdout, "I2 not measured")
     assert nm and "no files to scan" in nm[0], res.stdout
@@ -227,7 +235,7 @@ def test_empty_project_folder_is_not_measured(tmp_path):
 
 def test_project_with_no_file_a_scan_reads_is_not_measured(tmp_path):
     (tmp_path / "notes.txt").write_text("transition: all 1s\n", encoding="utf-8")
-    res = run("--app", "phone", "--project", tmp_path)
+    res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "no files to scan" in res.stdout
     assert feel(res.stdout)["head"] == "not measured"
@@ -236,7 +244,7 @@ def test_project_with_no_file_a_scan_reads_is_not_measured(tmp_path):
 def test_a_file_too_big_to_search_is_not_measured_never_a_pass(tmp_path):
     (tmp_path / "huge.css").write_text(".a { color: red; }\n" * 600_000, encoding="utf-8")  # over 10 MB
     (tmp_path / "small.css").write_text(".b { transition: opacity 1s; }\n", encoding="utf-8")
-    res = run("--app", "phone", "--project", tmp_path)
+    res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
     assert res.returncode == 1, res.stdout + res.stderr
     nm = findings(res.stdout, "I2 not measured")
     assert nm and "huge.css" in nm[0] and "too big" in nm[0], res.stdout
@@ -245,7 +253,7 @@ def test_a_file_too_big_to_search_is_not_measured_never_a_pass(tmp_path):
 
 @pytest.mark.browser
 def test_empty_page_is_a_failed_load_not_a_clean_page(site):
-    res = run("--app", "phone", "--page", site(EMPTY / "index.html"))
+    res = run("--app", "phone", "--line", "H1", "--page", site(EMPTY / "index.html"))
     assert res.returncode == 1, res.stdout + res.stderr
     assert "failed load" in res.stdout
     assert findings(res.stdout, "H1 not measured"), res.stdout
@@ -255,10 +263,10 @@ def test_empty_page_is_a_failed_load_not_a_clean_page(site):
 
 @pytest.mark.browser
 def test_missing_page_is_a_failed_load(tmp_path, site):
-    res = run("--app", "phone", "--page", tmp_path / "nothing-here.html")
+    res = run("--app", "phone", "--line", "H1", "--page", tmp_path / "nothing-here.html")
     assert res.returncode == 1, res.stdout + res.stderr
     assert "failed load" in res.stdout
-    res = run("--app", "phone", "--page", site(EMPTY) + "/nothing-here.html")
+    res = run("--app", "phone", "--line", "H1", "--page", site(EMPTY) + "/nothing-here.html")
     assert res.returncode == 1, res.stdout + res.stderr
     assert "failed load" in res.stdout and "HTTP 404" in res.stdout
     f = feel(res.stdout)
@@ -271,7 +279,7 @@ def test_a_redirecting_page_spoils_no_other_page(tmp_path, site, serve):
     redir = tmp_path / "redir.html"
     redir.write_text("<meta http-equiv='refresh' content='0;url=target.html'><p>hi</p>",
                      encoding="utf-8")
-    res = run("--app", "phone", "--page", serve("redir.html"),
+    res = run("--app", "phone", "--line", "H1", "--page", serve("redir.html"),
               "--page", site(STANDINS / "h1" / "bad" / "index.html"))
     assert any("button#close" in ln for ln in findings(res.stdout, "H1 fail")), res.stdout
     assert "browser failed" not in res.stdout
@@ -280,14 +288,14 @@ def test_a_redirecting_page_spoils_no_other_page(tmp_path, site, serve):
 # --- No browser ---------------------------------------------------------------
 
 def test_scan_runs_with_no_browser():
-    res = run("--app", "phone", "--project", STANDINS / "i2" / "bad", no_browser=True)
+    res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "bad", no_browser=True)
     assert res.returncode == 1, res.stdout + res.stderr
     assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
 
 
 def test_probe_with_no_browser_is_not_measured_and_the_scan_still_runs():
     folder = STANDINS / "i2" / "bad"
-    res = run("--app", "phone", "--project", folder, "--page", folder / "index.html",
+    res = run("--app", "phone", "--line", "I2", "--line", "H1", "--project", folder, "--page", folder / "index.html",
               no_browser=True)
     assert res.returncode == 1, res.stdout + res.stderr
     assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
@@ -300,7 +308,7 @@ def test_probe_with_no_browser_is_not_measured_and_the_scan_still_runs():
 # --- Other kinds of app -------------------------------------------------------
 
 def test_other_kind_of_app_is_named_in_the_first_line():
-    res = run("--app", "phon", "--project", STANDINS / "i2" / "bad")
+    res = run("--app", "phon", "--line", "I2", "--project", STANDINS / "i2" / "bad")
     assert res.returncode == 1, res.stdout + res.stderr
     first = res.stdout.splitlines()[0]
     assert '"phon"' in first and "only the lines that fit All" in first, first
@@ -309,7 +317,7 @@ def test_other_kind_of_app_is_named_in_the_first_line():
 
 @pytest.mark.browser
 def test_other_kind_of_app_has_no_hit_area_limit(site):
-    res = run("--app", "watch", "--page", site(STANDINS / "h1" / "clean" / "index.html"))
+    res = run("--app", "watch", "--line", "H1", "--page", site(STANDINS / "h1" / "clean" / "index.html"))
     assert res.returncode == 1, res.stdout + res.stderr
     nm = findings(res.stdout, "H1 not measured")
     assert nm and "watch" in nm[0], res.stdout
@@ -317,7 +325,7 @@ def test_other_kind_of_app_has_no_hit_area_limit(site):
 
 @pytest.mark.browser
 def test_hit_area_limit_is_24_on_a_desktop_tool(site):
-    res = run("--app", "desk", "--page", site(STANDINS / "h1" / "bad" / "index.html"))
+    res = run("--app", "desk", "--line", "H1", "--page", site(STANDINS / "h1" / "bad" / "index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
     assert "H1 pass" in res.stdout
 
@@ -331,7 +339,7 @@ def test_a_value_just_under_the_limit_is_near_not_fail(tmp_path, serve):
         "<body><p>A made-up page.</p><button id='ok'>Go</button></body></html>",
         encoding="utf-8",
     )
-    res = run("--app", "phone", "--page", serve("index.html"))
+    res = run("--app", "phone", "--line", "H1", "--page", serve("index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
     assert any("button#ok" in ln and "43" in ln for ln in findings(res.stdout, "H1 near")), res.stdout
     assert feel(res.stdout)["line"] == "Feel: near | scan no | probe yes | fail 0 | near 1 | not measured 0"
@@ -347,7 +355,7 @@ def test_transition_all_in_every_written_form_and_not_in_comments(tmp_path):
         ".d { transition: opacity 1s; }\n",
         encoding="utf-8")
     (tmp_path / "b.js").write_text("const s = {\n  transition: `0.3s all`,\n};\n", encoding="utf-8")
-    res = run("--app", "phone", "--project", tmp_path)
+    res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
     places = sorted(ln.split(": ")[1] for ln in findings(res.stdout, "I2 fail"))
     assert places == ["a.css:1", "a.css:3", "b.js:2"], res.stdout
 
@@ -358,13 +366,13 @@ def test_tailwind_class_in_markup_is_found_and_a_style_sheet_rule_is_not(tmp_pat
         encoding="utf-8")
     (tmp_path / "tw.css").write_text(".transition-all { transition-property: opacity; }\n",
                                      encoding="utf-8")
-    res = run("--app", "phone", "--project", tmp_path)
+    res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
     hits = findings(res.stdout, "I2 fail")
     assert len(hits) == 1 and "index.html:3" in hits[0], res.stdout
 
 
 def test_json_finding_shape():
-    res = run("--app", "phone", "--project", STANDINS / "i2" / "bad", "--json")
+    res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "bad", "--json")
     assert res.returncode == 1, res.stdout + res.stderr
     data = json.loads(res.stdout)
     assert data["project_file"] is None
@@ -379,7 +387,7 @@ def test_json_finding_shape():
 
 
 def test_json_gives_a_passing_line_with_no_findings():
-    res = run("--app", "phone", "--project", STANDINS / "i2" / "clean", "--json")
+    res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "clean", "--json")
     assert res.returncode == 0, res.stdout + res.stderr
     assert json.loads(res.stdout)["lines"] == {"I2": {"result": "pass", "findings": []}}
 
@@ -593,3 +601,40 @@ def test_a_probe_can_hold_a_request_on_a_served_page(tmp_path, serve):
     res = run("--checks-dir", checks, "--app", "phone", "--page", serve("index.html"))
     hits = findings(res.stdout, "C15 near")
     assert hits and hits[0].endswith(": held (limit: made up)"), res.stdout
+
+
+def test_a_check_that_calls_exit_does_not_stop_the_run(tmp_path):
+    checks = made_up_checks(tmp_path, {
+        "c13.py": "import sys\nFILES = ('.css',)\ndef scan_file(path, text):\n    sys.exit(3)\n    yield\n",
+    })
+    res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout + res.stderr
+    nm = findings(res.stdout, "C13 not measured")
+    assert nm and "SystemExit" in nm[0], res.stdout
+    assert "Feel:" in res.stdout
+
+
+@pytest.mark.browser
+def test_other_checks_change_nothing_in_these_tests(tmp_path):
+    """A later builder's checks must not break these tests. Copy checks/, add a
+    made-up scan and a made-up probe that fail on everything, and run this file again."""
+    extra = tmp_path / "checks"
+    shutil.copytree(CHECKS, extra, ignore=shutil.ignore_patterns("__pycache__"))
+    (extra / "k10.py").write_text(
+        "from uiux_core import FAIL, Finding\n"
+        "FILES = ('.css', '.html', '.js', '.txt')\n"
+        "def scan_file(path, text):\n"
+        "    yield Finding('K10', FAIL, {'file': path, 'line': 1}, 'made up', 'made up')\n",
+        encoding="utf-8")
+    (extra / "b9.py").write_text(
+        "from uiux_core import FAIL, Finding\n"
+        "def measure(page, run):\n"
+        "    yield Finding('B9', FAIL, {'page': run.label, 'element': 'body'}, 'made up', 'made up')\n",
+        encoding="utf-8")
+    env = {**os.environ, EXTRA_CHECKS_ENV: str(extra)}
+    # The stand-in rule is left out: the made-up checks have no stand-ins on purpose.
+    skip = "not test_other_checks_change_nothing and not test_every_check_file_has_a_bad_and_a_clean_standin"
+    res = subprocess.run(
+        [sys.executable, "-m", "pytest", str(Path(__file__)), "-q", "-p", "no:cacheprovider", "-k", skip],
+        capture_output=True, text=True, timeout=600, env=env, cwd=str(UIUX.parent))
+    assert res.returncode == 0, res.stdout[-3000:] + res.stderr[-2000:]

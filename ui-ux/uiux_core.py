@@ -172,7 +172,9 @@ def collect(check: Check, produce) -> tuple[list[Finding], bool]:
                 out.append(Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} gave {why}"))
                 return out, False
             out.append(f)
-    except Exception as exc:
+    except BaseException as exc:  # even sys.exit() in a check must not stop the run
+        if isinstance(exc, KeyboardInterrupt):
+            raise
         out.append(Finding(check.line, NOT_MEASURED, {}, note=f"check {check.name} broke: {exc!r}"))
         return out, False
     return out, True
