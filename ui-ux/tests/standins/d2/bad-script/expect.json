@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "app.js:2", "value": "window.confirm", "result": "warn"}

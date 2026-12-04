@@ -1,0 +1,170 @@
+"""The code search for the Scan lines of groups A to D, P and Q (HQ ticket 187).
+
+The stand-in folders run through the shared tests in test_check.py. These
+tests add what that file does not hold: that each of these lines has its
+check, its fail or warn by the house rule, and that one clean made-up app
+gives no finding for any of them.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+UIUX = HERE.parent
+CHECK = UIUX / "check.py"
+STANDINS = HERE / "standins"
+CLEAN_APP = HERE / "forms-clean"
+GROUPS = "ABCDPQ"
+# Group D scans the page's words. Each keeps its own plain word list.
+WORD_LISTS = {"D1": ("VAGUE",), "D2": ("VAGUE",), "D3": ("VAGUE", "BLAME")}
+
+sys.path.insert(0, str(UIUX))
+import markup  # noqa: E402
+
+
+def records():
+    return [json.loads(r) for r in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines() if r]
+
+
+LINES = {r["id"]: r for r in records() if r["group"] in GROUPS and "Scan" in r["kinds"]}
+
+
+def house(rec) -> str:
+    """The house rule: a line fails when its sure holds C or R, holds neither
+    E nor H, and its text has a number. Every other line warns."""
+    sure = set(rec["sure"])
+    held = bool(sure & {"C", "R"}) and not sure & {"E", "H"}
+    return "fail" if held and re.search(r"\d", rec["text"]) else "warn"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"t187_{name}", UIUX / "checks" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run(*args):
+    return subprocess.run([sys.executable, "-I", str(CHECK), *map(str, args)],
+                          capture_output=True, text=True, timeout=180)
+
+
+def test_the_groups_hold_25_scan_lines():
+    counts = {g: sum(1 for lid in LINES if lid[0] == g) for g in GROUPS}
+    assert counts == {"A": 2, "B": 5, "C": 12, "D": 3, "P": 1, "Q": 2}
+
+
+@pytest.mark.parametrize("lid", sorted(LINES))
+def test_the_data_file_names_each_lines_check_and_the_file_is_there(lid):
+    rec = LINES[lid]
+    assert rec["check"] == lid.lower()
+    assert (UIUX / "checks" / f"{rec['check']}.py").is_file()
+
+
+@pytest.mark.parametrize("lid", sorted(LINES))
+def test_each_check_fails_or_warns_by_the_house_rule(lid):
+    mod = load(lid.lower())
+    assert mod.LINE == lid
+    assert mod.HOUSE == house(LINES[lid])
+    for exp in (STANDINS / lid.lower()).glob("bad*/expect.json"):
+        assert json.loads(exp.read_text(encoding="utf-8")).get("result", "fail") == mod.HOUSE, exp
+
+
+def test_only_b2_and_b11_fail():
+    assert sorted(lid for lid, rec in LINES.items() if house(rec) == "fail") == ["B11", "B2"]
+
+
+@pytest.mark.parametrize("lid", sorted(LINES))
+def test_each_check_holds_its_scan_half_only(lid):
+    mod = load(lid.lower())
+    assert hasattr(mod, "scan_file") or hasattr(mod, "scan_project")
+    assert not hasattr(mod, "measure")
+
+
+@pytest.mark.parametrize("lid", sorted(WORD_LISTS))
+def test_each_word_line_keeps_a_plain_word_list(lid):
+    mod = load(lid.lower())
+    for name in WORD_LISTS[lid]:
+        words = getattr(mod, name)
+        assert words and all(isinstance(w, str) and w == w.lower().strip() for w in words), name
+
+
+@pytest.mark.parametrize("lid", sorted(LINES))
+def test_each_check_names_its_line_on_its_bad_standin(lid):
+    """The checks run on their own: each bad folder gives a finding for its own line."""
+    mod = load(lid.lower())
+    for exp_file in sorted((STANDINS / lid.lower()).glob("bad*/expect.json")):
+        exp = json.loads(exp_file.read_text(encoding="utf-8"))
+        got = list(findings(mod, exp_file.parent))
+        assert any(f"{f.part['file']}:{f.part['line']}" == exp["part"] and exp["value"] in f.value
+                   for f in got), (exp_file, [f.text() for f in got])
+        assert all(f.line == lid and f.result == "fail" for f in got)
+
+
+def findings(mod, folder):
+    files = [(p.relative_to(folder).as_posix(), p.read_text(encoding="utf-8"))
+             for p in sorted(folder.rglob("*")) if p.is_file() and p.name != "expect.json"]
+    if hasattr(mod, "scan_file"):
+        for path, text in files:
+            if path.lower().endswith(tuple(mod.FILES)):
+                yield from mod.scan_file(path, text)
+    if hasattr(mod, "scan_project"):
+        yield from mod.scan_project(files)
+
+
+@pytest.mark.parametrize("app", ["phone", "desk"])
+def test_a_clean_app_gives_no_finding_for_any_of_these_lines(app):
+    lines = [a for lid in sorted(LINES) for a in ("--line", lid)]
+    res = run("--app", app, *lines, "--project", CLEAN_APP)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert not re.search(r"^[A-T]\d+ (fail|near|warn|not measured):", res.stdout, re.M), res.stdout
+    assert res.stdout.splitlines()[-1].startswith("Feel: pass"), res.stdout
+
+
+def test_a_bad_standin_shows_its_line_in_the_command_output():
+    res = run("--app", "phone", "--line", "C13", "--project", STANDINS / "c13" / "bad")
+    assert "C13 " in res.stdout and 'onpaste="return false"' in res.stdout, res.stdout
+
+
+# --- the markup reader --------------------------------------------------------
+
+def test_tags_skip_a_jsx_brace_that_holds_a_closing_angle():
+    text = '<button onClick={() => a > b} disabled>Go</button>'
+    (tag,) = markup.tags(text, ["button"])
+    assert tag.attr("onClick") == "() => a > b" and tag.has("disabled")
+
+
+def test_tags_match_the_name_as_written_so_a_component_is_left_out():
+    text = '<Input name="a" />\n<input name="b">'
+    assert [t.attr("name") for t in markup.tags(text, ["input"])] == ["b"]
+
+
+def test_an_attribute_inside_another_name_is_not_read():
+    (tag,) = markup.tags('<button aria-disabled="true">Pay</button>', ["button"])
+    assert not tag.has("disabled") and tag.attr("aria-disabled") == "true"
+
+
+def test_elements_count_nested_tags_of_the_same_name():
+    text = '<div class="sheet"><div>one</div><button>Done</button></div><p>after</p>'
+    outer = next(markup.elements(text, ["div"]))
+    assert outer.text == "one Done"
+
+
+def test_css_rules_read_a_rule_inside_media():
+    rules = list(markup.css_rules("a.css", "@media (min-width: 1px) {\n  .a { width: 100vw; }\n}\n"))
+    assert [(r.selector, r.get("width")) for r in rules] == [(".a", "100vw")]
+
+
+def test_comments_are_blank_and_lines_hold():
+    text = "<!-- <button disabled>x</button> -->\n<button disabled>y</button>"
+    blank = markup.blank_comments("a.html", text)
+    (tag,) = markup.tags(blank, ["button"])
+    assert markup.line_of(blank, tag.start) == 2

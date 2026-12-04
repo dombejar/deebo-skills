@@ -1,0 +1,34 @@
+"""Line P11: a hover note holds no step the person must read, and no link or
+button. It stays while the pointer is on it. Escape closes it.
+
+The scan half only: a hover note (role="tooltip", or a tooltip class) that
+holds a link, a button or a field is a fault. Whether it stays and whether
+Escape closes it needs the probe, which comes later.
+"""
+from __future__ import annotations
+
+import re
+
+from markup import MARKUP_FILES, blank_comments, elements, line_of, tags
+from uiux_core import FAIL, WARN, Finding
+
+LINE = "P11"
+# The house rule: sure C, and no number in its words, so a broken P11 warns.
+HOUSE = WARN
+LIMIT = "a hover note holds no link or button"
+FILES = MARKUP_FILES
+
+TIP = re.compile(r"(?<![\w-])tooltip(?![\w-])", re.I)
+KINDS = {"a": "link", "button": "button", "input": "field", "select": "field", "textarea": "field"}
+
+
+def scan_file(path: str, text: str):
+    text = blank_comments(path, text)
+    for el in elements(text, ["div", "span", "p", "section", "aside"]):
+        t = el.tag
+        if (t.attr("role") or "").lower() != "tooltip" and not TIP.search(t.classes()):
+            continue
+        inside = [i for i in tags(el.inner, list(KINDS)) if i.name != "a" or i.has("href")]
+        if inside:
+            yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, t.start)},
+                          f"a hover note holds a {KINDS[inside[0].name]}", LIMIT)
