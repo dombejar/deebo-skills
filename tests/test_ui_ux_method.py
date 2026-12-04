@@ -53,6 +53,14 @@ STEPS = [
 ]
 STEP_RX = [(name, re.compile(rx, re.I | re.M)) for name, rx in STEPS]
 
+# A pointer to a maker's file that is not in the plugin, or a rule about how the agent itself must run or reply.
+LEFTOVERS = [
+    ("maker file", r"\bPRODUCT\.md\b|\bDESIGN\.md\b|\bnew-work(?:\.md)?\b|\badapt\.native\b|\baudit\.native\b|\blive\.md\b"),
+    ("agent control", r"\bsub-?agents?\b|structured question tool|\bthe last thing in the response\b"
+                      r"|\bwithheld until the user answers\b|\bwhen this skill is first invoked\b"),
+]
+LEFTOVER_RX = [(name, re.compile(rx, re.I)) for name, rx in LEFTOVERS]
+
 ZERO_WIDTH_OR_BIDI = set(range(0x200B, 0x2010)) | set(range(0x202A, 0x202F)) | set(range(0x2060, 0x2070)) \
     | {0x00AD, 0x034F, 0x061C, 0x180E, 0xFEFF} | set(range(0xFE00, 0xFE10)) | set(range(0xE0000, 0xE0080)) \
     | set(range(0xE0100, 0xE01F0))
@@ -79,6 +87,12 @@ def step_problems(body):
             if rx.search(line):
                 found.append((name, i, line.strip()[:120]))
     return found
+
+
+def leftovers(body):
+    """Each pointer to a maker's missing file, and each rule on how the agent runs or replies, as (kind, line, text)."""
+    return [(name, i, line.strip()[:120]) for i, line in enumerate(body.split("\n"), 1)
+            for name, rx in LEFTOVER_RX if rx.search(line)]
 
 
 def hidden(text):
@@ -163,6 +177,23 @@ def test_the_license_files_are_whole():
 def test_no_copy_holds_an_install_sign_in_hook_settings_step_or_a_script(path):
     _, body = split_note(path.read_text(encoding="utf-8"))
     assert step_problems(body) == []
+
+
+@pytest.mark.parametrize("path", copies(), ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_no_copy_points_to_a_missing_maker_file_or_tells_the_agent_how_to_run(path):
+    _, body = split_note(path.read_text(encoding="utf-8"))
+    assert leftovers(body) == []
+
+
+@pytest.mark.parametrize("line", [
+    "If PRODUCT.md has a `## Users` section, read it.",
+    "Follow new-work.md through visual authority.",
+    "When a sub-agent tool is available and permitted, run these independently.",
+    "Use the structured question tool when available.",
+    "The question is the LAST thing in the response.",
+])
+def test_the_leftover_check_catches_a_maker_pointer_or_an_agent_rule(line):
+    assert leftovers(line), line
 
 
 def test_no_script_file_in_the_method_folder():

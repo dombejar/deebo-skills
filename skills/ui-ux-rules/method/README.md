@@ -28,7 +28,7 @@ We did not take his measuring script, `learn-taste`, or the React, Expo and Swif
 
 ## impeccable (Apache-2.0)
 
-From <https://github.com/pbakaus/impeccable> by Paul Bakaus, read at commit `e81c01c2b8d73c3dec77091137bcc8200647a692`. License: [impeccable/LICENSE](impeccable/LICENSE), the full Apache-2.0 text. Its notice file: [impeccable/NOTICE.md](impeccable/NOTICE.md). Its phone references come from ehmo's `platform-design-skills` under MIT: [impeccable/LICENSE-platform-design-skills](impeccable/LICENSE-platform-design-skills).
+From <https://github.com/pbakaus/impeccable> by Paul Bakaus, read at commit `e81c01c2b8d73c3dec77091137bcc8200647a692`. License: [impeccable/LICENSE](impeccable/LICENSE), the full Apache-2.0 text. Its notice file: [impeccable/NOTICE.md](impeccable/NOTICE.md). We keep that file whole, as the license asks. It also names the maker's fonts and consent rules, which we did not take. Its phone references come from ehmo's `platform-design-skills` under MIT: [impeccable/LICENSE-platform-design-skills](impeccable/LICENSE-platform-design-skills).
 
 | Copy | What it teaches |
 | --- | --- |
