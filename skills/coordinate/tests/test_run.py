@@ -1108,6 +1108,11 @@ class WalkGateTests(unittest.TestCase):
         self.assertFalse(state.get("needs_you"))
         self.assertFalse(state.get("standing"))
         self.assertIn('<circle class="sig-ok" cx=', self.page.read_text(encoding="utf-8"))
+        for source in ("docs/rules.md, section 2", "HQ #198", "ticket 198", "t-3"):  # a file or a ticket is a source
+            self.app("- App model: none (%s)" % source)
+            self.assertEqual(self.walk("4 of 5").returncode, 0)
+            self.assertEqual(self.walk().returncode, 0)
+            self.assertEqual(self.gate()["why"], "The build rules say the app calls no model. Source: %s." % source)
 
     def test_an_app_that_calls_a_model_still_needs_the_model_call(self):
         for line in (None, "- App model: `stand-in-model`"):
@@ -1151,6 +1156,7 @@ class WalkGateTests(unittest.TestCase):
             self.assertEqual(self.walk().returncode, 0)
             self.assertEqual(self.gate()["status"], "failed", text[:40])
         for line in ("- App model: none", "- App model: none ()", "- App model: none (<rule file>)", "- App model: none (the coordinator)", "- App model: none (me)", "- App model: none (I checked)",
+                     "- App model: none (I checked, 2 times)", "- App model: none (e.g. I think so)", "- App model: none (v. 2)",
                      "- App model: nonesuch (CLAUDE.md)", "- App model: none (CLAUDE.md)\n- App model: stand-in-model", "App model: none (CLAUDE.md)"):
             self.app(line)
             self.assertEqual(self.walk().returncode, 0, line)
