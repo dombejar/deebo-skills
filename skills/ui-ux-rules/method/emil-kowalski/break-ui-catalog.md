@@ -54,7 +54,7 @@ Unbreakable strings: they have no spaces, so the browser has nowhere to wrap the
 | Twelve tags on one item: `design`, `frontend`, `q3`, `urgent`, `needs-review`, … | Tag rows that wrap into a wall; needs a `+8` overflow |
 | A tag named `customer-feedback-from-enterprise-onboarding` | One tag wider than its container |
 | `Untitled` / empty string / `   ` | Title missing; collapsed heading, zero-height row |
-| `<script>alert(1)</script>` / `&amp;` / `**bold**` | Escaping; must render as literal text |
+| `<i>not italic</i>` / `&amp;` / `**bold**` | Escaping; must render as literal text |
 | `Line one` + newline + `Line two` | Newline in a single-line field; doubles row height or is silently dropped |
 | A 2,000-character pasted description | Clamps, "show more", and textarea growth |
 

@@ -2,7 +2,7 @@
 
 Ready-to-build implementations for the cases that come up most. Start from the recipe, then adapt — don't rebuild from scratch.
 
-Curves are the `--ease-out`, `--ease-in-out`, and `--ease-drawer` tokens defined in SKILL.md.
+Curves are the `--ease-out`, `--ease-in-out`, and `--ease-drawer` tokens defined in [animate.md](animate.md).
 
 ---
 
@@ -169,7 +169,7 @@ Keep it short — this is one of the few animations that costs layout on every f
 
 ## Stagger a group entrance
 
-For a list or grid the user sees occasionally — not for a list they scroll past all day. For group entrances, follow `../choreograph/SKILL.md` (one entrance per container, non-uniform delays).
+For a list or grid the user sees occasionally — not for a list they scroll past all day. For group entrances, follow the stagger rules (one entrance per container, non-uniform delays).
 
 ```css
 .item {

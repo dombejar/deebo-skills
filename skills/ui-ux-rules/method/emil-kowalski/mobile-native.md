@@ -1,8 +1,3 @@
----
-name: mobile-native
-description: Make a web app feel native on a phone — the small CSS and meta-tag fixes that separate "a website in a browser" from something that feels installed. Covers sticky hover states, tap highlight flashes, the 100vh bug, inputs that zoom the page, laggy taps, pull-to-refresh hijacking scroll, content under the notch, long-press selecting button text, carousels that scroll the wrong way, mismatched status bars, and the rule that you test on real hardware. Use when a web app is being built for or reviewed on mobile, when something "works in Chrome but feels wrong on my phone", when building a PWA, a bottom sheet, a carousel, a full-screen layout, or any touch interaction. For motion itself use animate; for React Native use animate-expo.
----
-
 # Feeling Native On Mobile
 
 ## Initial Response
@@ -226,7 +221,7 @@ The status bar and the browser chrome take their color from `theme-color`. One v
 
 ```html
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="rgb(10 10 10)" />
 <meta name="color-scheme" content="light dark" />
 ```
 
@@ -250,7 +245,7 @@ When starting a mobile-facing app, this is the floor. Ship it before the first c
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="rgb(10 10 10)" />
 ```
 
 ```css

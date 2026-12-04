@@ -1,6 +1,6 @@
 # Layout Shift Catalog
 
-Causes of layout shift, grouped by what arrives or changes late. Each row says how the shift shows up in the report or video, why it happens, and the fix. Every fix follows the same rule: make the final size known before the content arrives.
+Causes of layout shift, grouped by what arrives or changes late. Each row says how the shift shows up in the report, why it happens, and the fix. Every fix follows the same rule: make the final size known before the content arrives.
 
 The report names the element that *moved*. The cause is usually something above it or beside it that *changed size*. Look up the cause, not the element that moved.
 
@@ -124,7 +124,7 @@ The hidden bold copy, for tabs and nav links:
 
 ## Overlays and scrollbars
 
-Test these with scrollbars always visible (macOS: System Settings → Appearance → Show scroll bars → Always). Overlay scrollbars hide this whole class of bug from you, not from your Windows users.
+Test these with scrollbars always visible. Overlay scrollbars hide this whole class of bug from you, not from your Windows users.
 
 | You see | Cause | Fix |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ The server renders one layout, the client renders another, and the user watches 
 | --- | --- | --- |
 | Ad slot collapses, expands, or changes size | Ad size unknown until filled | `min-height` for the most common size served in that slot; never collapse an empty slot after load |
 | Chat widget, consent manager, or feedback tab pushes content | Widget injected into the flow | Fixed-position overlay |
-| Embedded third-party content shifts internally | Shifts inside cross-origin iframes aren't reported to the page | Watch the video; reserve the iframe's size from outside |
+| Embedded third-party content shifts internally | Shifts inside cross-origin iframes aren't reported to the page | Watch the page load; reserve the iframe's size from outside |
 
 ## Animation
 
@@ -188,4 +188,4 @@ The Layout Instability API reports elements whose start position changed between
 - an element that grows without moving anything (a box growing at the bottom of the page),
 - shifts entirely outside the viewport.
 
-Watch every video for movement the report doesn't list. Text whose width changes in place is the most common miss: if nothing beside it moves, the API sees nothing, but the user sees the text jitter.
+Watch every page load for movement the report doesn't list. Text whose width changes in place is the most common miss: if nothing beside it moves, the API sees nothing, but the user sees the text jitter.

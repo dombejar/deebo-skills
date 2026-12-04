@@ -1,3 +1,13 @@
+> **Changed by us.** Copied from <https://github.com/pbakaus/impeccable>, file `skill/reference/critique-rubric.md`, at commit `e81c01c2b8d73c3dec77091137bcc8200647a692` (2026-12-02). License: Apache-2.0, in `LICENSE` beside this file, with `NOTICE.md`. Copyright 2025 Paul Bakaus. This is a changed copy, not the original.
+>
+> Explains rules: A12, A21, A22, E6, L3, T7.
+>
+> We changed it:
+> - Cut the parenthetical that names the maker's setup command.
+> - Kept the rest whole; no blanks or hand-offs were in this file.
+>
+> Hidden characters: none.
+
 # Critique rubric
 
 Assessment A's rubric in [critique.md](critique.md): cognitive load, the heuristic scores, and personas. The score bands and P0 to P3 severity stay in critique.md, where the report uses them.
@@ -477,7 +487,7 @@ Choose personas based on the interface type:
 
 #### Project-Specific Personas
 
-If PRODUCT.md has a `## Users` section (written by `impeccable init`), derive 1–2 additional personas from it and from `## Brand Commitments`:
+If PRODUCT.md has a `## Users` section, derive 1–2 additional personas from it and from `## Brand Commitments`:
 
 1. Read the target audience description
 2. Identify the primary user archetype not covered by the 5 predefined personas
