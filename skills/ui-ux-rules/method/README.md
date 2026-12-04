@@ -6,7 +6,7 @@ Each file here names the rule numbers it explains, its source, and its license. 
 
 Each copy starts with a note headed "Changed by us". The note names the file and the commit we read, the license, the rules it explains, and each change we made. Where a copy gave a number that differs from `ui-ux/lines.jsonl`, we changed the copy to the list's number, and the note says so.
 
-What we left out of every copy: any script or program, any step that runs an installer or a command-line tool, signs in, turns on a hook, writes a settings file, or changes a device's settings. We also left out the makers' launchers, hooks, account set-up, live modes, add-ons, update checks and pings.
+What we left out of every copy: any script or program, any step that runs an installer or a command-line tool, signs in, turns on a hook, writes a settings file, or changes a device's settings. We also left out the makers' launchers, hooks, account set-up, live modes, add-ons, update checks and pings. We cut the steps that join a phone to a computer, open a dev server to the network, build onto a device or change a package version. We also cut the rules on how an agent treats its user: refusing a request, stopping until a set command, or fixed lines to say.
 
 ## Emil Kowalski's skills (MIT)
 
@@ -54,4 +54,4 @@ From <https://github.com/pbakaus/impeccable> by Paul Bakaus, read at commit `e81
 
 We did not take its launcher, its scripts, its hooks, `init`, live mode, the add-ons, the main skill file, `AGENTS.md`, `CLAUDE.md` or `plugin.json`.
 
-The test `tests/test_ui_ux_method.py` checks each copy: its license is beside it, its note is there, it holds no script and no install, sign-in, hook or settings step, and every hidden character is explained.
+The test `tests/test_ui_ux_method.py` checks each copy: its license is beside it, its note is there, it holds no script and no install, sign-in, hook, settings, device or package step, and every hidden character is explained.

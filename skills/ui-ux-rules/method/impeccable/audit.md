@@ -9,6 +9,7 @@
 > - Filled the blanks: suggested commands became method files in this folder, and the last step points to polish.md.
 > - Dropped the link to audit.native.md, which was not copied.
 > - Pointed native projects at ios.md and android.md; the document-them line now names the method file that fits each issue.
+> - Cut the fixed line to say to the user after the summary.
 >
 > Hidden characters: none.
 
@@ -141,10 +142,6 @@ List recommended method files in priority order (P0 first, then P1, then P2):
 2. **[P?] [layout.md](layout.md)**: Brief description (specific context)
 
 **Rules**: Only recommend method files that exist in this folder, such as [harden.md](harden.md), [layout.md](layout.md), [typeset.md](typeset.md), [colorize.md](colorize.md), [optimize.md](optimize.md), [adapt.md](adapt.md) or [clarify.md](clarify.md). Map findings to the most appropriate file. Then do the final pass with [polish.md](polish.md) if any fixes were recommended.
-
-After presenting the summary, tell the user:
-
-> You can ask me to run these one at a time, all at once, or in any order you prefer.
 
 Keep P3s few: a long tail of minor issues buries the ones that matter.
 

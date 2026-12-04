@@ -48,6 +48,11 @@ STEPS = [
              r"|\bPreToolUse\b|\bPostToolUse\b|\bSessionStart\b|\bUserPromptSubmit\b"),
     ("settings", r"\.claude/|settings\.json|settings\.local|\bsettings files?\b|\badb\b|\bsimctl\b|\bdefaults write\b"
                  r"|--remote-debugging-port|\btelemetry\b|\bupdate check\b"),
+    ("device", r"0\.0\.0\.0|chrome://|\bUSB\b|\bremote (?:debugging|devtools)\b|\bweb inspector\b"
+               r"|\b(?:by|on) (?:the machine's |its )?(?:LAN |local )?IP\b|\bbuild and (?:install|run)\b"
+               r"|\binstall (?:it |the app )?on (?:a|the|your) (?:device|phone|emulator)\b"),
+    ("package change", r"\bupgrad(?:e|ing)\b|\b(?:npm|pnpm|yarn) (?:update|upgrade|up)\b"
+                       r"|\bbump (?:the )?(?:version|package|dependenc)"),
     ("script", r"<script\b|^#!|^\s*\$ \S|```(?:bash|sh|shell|zsh|fish|console|powershell|ps1|pwsh|cmd|bat)\b"
                r"|\{\{\s*[a-z_]+\s*\}\}|\.impeccable/|(?<![\w/])scripts/[\w.-]+\.\w+|\bnode \S+\.c?m?js\b"
                r"|\bpython3? \S+\.py\b|\.cjs\b|\.mjs\b"),
@@ -60,6 +65,8 @@ LEFTOVERS = [
     ("agent control", r"\bsub-?agents?\b|structured question tool|\bthe last thing in the response\b"
                       r"|\bwithheld until the user answers\b|\bwhen this skill is first invoked\b"
                       r"|\bQuestions skipped\b|\bdelegated run\b|\bfinal-question gate\b|\bincomplete run\b"),
+    ("conduct", r"\bdecline\b|\btell the user\s*:|\bI'll apply\b|\bonly when asked\b|\bon request\b"
+                r"|\bdon't write the\b|\breport and stop\b|\brunning, and stop\b|\bask me to\b"),
 ]
 LEFTOVER_RX = [(name, re.compile(rx, re.I)) for name, rx in LEFTOVERS]
 
@@ -195,6 +202,12 @@ def test_no_copy_points_to_a_missing_maker_file_or_tells_the_agent_how_to_run(pa
     "The question is the LAST thing in the response.",
     "Carry the literal line `Questions skipped: <reason>`.",
     "Skipping is allowed on a read-only or delegated run.",
+    "If asked to review general code, decline and point to a general review skill.",
+    "If the request fails this gate, say so plainly and don't write the animation.",
+    "List them all, propose a fix for each, then stop. Fix only when asked.",
+    "### Phase 5 — Report and stop",
+    "After presenting the summary, tell the user:",
+    "> You can ask me to run these one at a time.",
 ])
 def test_the_leftover_check_catches_a_maker_pointer_or_an_agent_rule(line):
     assert leftovers(line), line
@@ -249,6 +262,15 @@ def test_the_rule_file_points_to_each_copy():
     "Run `{{scripts_path}}/impeccable detect`.",
     "#!/usr/bin/env node",
     "Use [scripts/shifts.cjs](scripts/shifts.cjs).",
+    "Connect the phone over USB, run the dev server on `0.0.0.0`.",
+    "Open it by the machine's LAN IP.",
+    "Android: `chrome://inspect`.",
+    "Use Safari's Web Inspector or Chrome remote debugging.",
+    "Turn on USB debugging on the phone.",
+    "Build and install, then capture every device class.",
+    "Install the app on a device first.",
+    "On versions before 14.2, upgrade to 14.2+.",
+    "Run `npm update motion`.",
 ])
 def test_the_step_check_catches_a_forbidden_line(line):
     assert step_problems(line), line
@@ -261,15 +283,17 @@ def test_the_step_check_catches_a_forbidden_line(line):
     "```css",
     "<motion.div animate={{ x: 100 }} />",
     "rAF animations stutter while the browser loads/scripts/paints.",
+    "A person can test on a real phone, with the phone browser's own tools.",
+    "Screenshots come from the emulator or a real device, never a browser.",
 ])
 def test_the_step_check_leaves_method_text_alone(line):
     assert step_problems(line) == [], line
 
 
 def test_the_hidden_check_finds_zero_width_and_bidi_and_takes_a_note():
-    bare = "> **Changed by us.** Hidden characters: none.\n\nab​c and ‮evil"
+    bare = "> **Changed by us.** Hidden characters: none.\n\nab\u200bc and \u202eevil"
     assert unexplained_hidden(bare) == ["U+200B", "U+202E"]
-    noted = "> **Changed by us.** Hidden characters: U+200B, U+202E, each explained.\n\nab​c ‮"
+    noted = "> **Changed by us.** Hidden characters: U+200B, U+202E, each explained.\n\nab\u200bc \u202e"
     assert unexplained_hidden(noted) == []
     assert hidden("plain text, emoji \U0001F600, accents é") == set()
 

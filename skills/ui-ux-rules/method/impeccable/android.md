@@ -6,6 +6,7 @@
 > - Deleted the hidden rule comments.
 > - Cut the `adb` capture, theme and font-scale commands; kept the advice to capture each device class and check dark theme and a larger font scale.
 > - Changed the touch target from 48 dp to 44 dp, to match list line H1. The line now also says Material's guide gives 48 dp.
+> - Cut the step to build and install the app on a device; the screenshot rule stays.
 >
 > Hidden characters: none.
 
@@ -52,6 +53,6 @@ Would a fluent Android user trust this app, or trip on off-spec components? The 
 
 ## Verifying the build
 
-- **Screenshots come from the emulator or a connected device, never a browser.** Build and install, then capture every device class the app ships to, at least one phone and, when tablets are a target, one tablet.
+- **Screenshots come from the emulator or a real device, never a browser.** Capture every device class the app ships to, at least one phone and, when tablets are a target, one tablet.
 - **Dark theme and font scale belong in the pass.** A check in the dark theme and at a larger font scale catches the clipped labels a fixed layout hides.
 - **Emulators give breadth; gestures, refresh rates, and performance need hardware.** Say which one produced the evidence.

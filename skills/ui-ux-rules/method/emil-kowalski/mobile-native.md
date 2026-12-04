@@ -7,6 +7,8 @@
 > - Cut the YAML frontmatter at the top.
 > - Wrote the two dark theme-color values as rgb(10 10 10), the same color, because a hex color starting with a digit is not allowed here.
 > - Linked our copies of animate and review-animations; named the skill that was not copied as "not copied here".
+> - Cut the steps that join a phone by cable, open the dev server to the network, and turn on remote debugging.
+> - Said instead that a person can test on a real phone.
 >
 > Hidden characters: none.
 
@@ -31,7 +33,7 @@ Two failure modes, and the first is worse:
 2. **Media queries over device sniffing.** `(hover: hover)`, `(pointer: fine)`, `env()`, `dvh` — the platform tells you what it can do. Never branch on user agent strings or screen width to guess at touch.
 3. **Touch and mouse are not exclusive.** iPads with trackpads, laptops with touchscreens, phones with a mouse. Write for both at once; gate by capability, not by device.
 4. **Never disable zoom.** `user-scalable=no` and `maximum-scale=1` are accessibility failures. Fix the input font size instead, which is what was causing the zoom.
-5. **Test on hardware before calling it done.** Connect the phone, open the dev server by IP, use Safari's Web Inspector or Chrome remote debugging. Emulation cannot reproduce sticky hover, tap delay, rubber-banding, safe areas, or the keyboard.
+5. **Real hardware is the bar.** Emulation cannot reproduce sticky hover, tap delay, rubber-banding, safe areas, or the keyboard. A person can test on a real phone before calling it done.
 
 ## The Symptom Table
 
@@ -235,8 +237,7 @@ Match the value to the color at the very top of your page — the header backgro
 
 Nothing above reproduces in device emulation. Sticky hover, the tap highlight, the URL bar's effect on `vh`, input zoom, the click delay, overscroll, safe areas, the software keyboard — every one is a real-hardware behavior.
 
-- Connect the phone over USB, run the dev server on `0.0.0.0`, open it by the machine's LAN IP.
-- iOS: Safari → Develop → the device. Android: `chrome://inspect`.
+- A person can test on a real phone, with the phone browser's own tools.
 - Test on a phone that's a few years old, not the newest one on your desk. Test with the keyboard open. Test in landscape once.
 - Test as an installed PWA if that's a target; standalone mode changes viewport, safe areas, and status bar behavior.
 

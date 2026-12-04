@@ -8,6 +8,8 @@
 > - Pointed the recipes links at `animate-recipes.md`.
 > - Dropped the path to a skill file that was not copied; the sentence now says to pick a library built for it.
 > - Named the skills that were not copied as "not copied here", and linked our copy of review-animations.
+> - Reworded the gate: a request that fails it is flagged, with the non-motion option, not refused.
+> - Cut the advice to change the Motion package version; the full transform string stays.
 >
 > Hidden characters: none.
 
@@ -47,7 +49,7 @@ Never present motion options as a menu. Make the call, state the reasoning in on
 
 **Keyboard-initiated actions are a disqualifier, not a judgment call.** Raycast has no open/close animation — that is correct for something opened hundreds of times a day.
 
-If the request fails this gate, say so plainly and don't write the animation. Offer the non-motion alternative (instant state change, a static affordance) instead.
+If the request fails this gate, flag the problem plainly, and offer the non-motion alternative (instant state change, a static affordance).
 
 ### 2. What is the purpose?
 
@@ -189,7 +191,7 @@ Self-check before you finish. Each of these is an automatic block in `review-ani
 | `transform-origin: center` on a trigger-anchored popover | `var(--transform-origin)` (modals exempt) |
 | Keyframes on toasts, toggles, rapidly-triggered elements | CSS transitions |
 | Animating `width`/`height`/`margin`/`padding`/`top`/`left` | `transform` / `opacity` |
-| Motion `x`/`y`/`scale` props under load on versions before 14.2 | Upgrade to 14.2+, or a full `transform` string |
+| Motion `x`/`y`/`scale` props under load on versions before 14.2 | A full `transform` string |
 | Ungated `:hover` motion | `@media (hover: hover) and (pointer: fine)` |
 | Missing `prefers-reduced-motion` | Gentler variant, not zero |
 | Everything entering at once | 30–80ms stagger |

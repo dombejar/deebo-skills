@@ -6,6 +6,7 @@
 > - Deleted the hidden rule comments.
 > - Cut the `xcrun simctl` capture and appearance commands; kept the advice to capture each device class and check Dark Mode and large Dynamic Type.
 > - Changed the tab bar from 2-5 sections to 3-5, to match list line B2.
+> - Cut the step to build and run the app; the screenshot rule stays.
 >
 > Hidden characters: none.
 
@@ -57,6 +58,6 @@ Would a fluent iPhone user trust this app, or pause at off-spec controls? The te
 
 ## Verifying the build
 
-- **Screenshots come from the Simulator, never a browser.** Build and run, then capture every device class the app ships to, at least one iPhone and, when iPad is a target, one iPad.
+- **Screenshots come from the Simulator, never a browser.** Capture every device class the app ships to, at least one iPhone and, when iPad is a target, one iPad.
 - **Dark Mode and Dynamic Type belong in the pass.** A check in the dark appearance and at a large Dynamic Type size catches the truncation a fixed layout hides.
 - **Simulators give breadth; posture, gestures, and performance need hardware.** Say which one produced the evidence.

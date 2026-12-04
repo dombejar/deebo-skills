@@ -12,6 +12,7 @@
 > - Reworded the maker's project files as the project's own product notes, and "the chat response" as "the report".
 > - Dropped the rules on message layout; kept the method of writing the report, then asking what to fix first.
 > - Cut the rules that made the run print a set `Questions skipped` line, and the skip for a delegated run; the 3-issue count stays.
+> - Cut the fixed lines to say to the user after the summary.
 >
 > Hidden characters: none.
 
@@ -190,12 +191,6 @@ List the method files to use, in priority order, based on the user's answers:
 - If the user chose a limited scope, only include items within that scope
 - If the user marked areas as off-limits, exclude files that would touch those areas
 - Then do the final pass with [polish.md](polish.md) if any fixes were recommended
-
-After presenting the summary, tell the user:
-
-> You can ask me to run these one at a time, all at once, or in any order you prefer.
->
-> Ask for the critique again after fixes to see your score improve.
 
 ---
 

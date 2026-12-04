@@ -4,6 +4,8 @@
 >
 > We changed it:
 > - Dropped the path to a skill file that was not copied; the stagger sentence keeps its idea.
+> - Cut the step that joins a phone to the dev server with remote tools; a person can test gestures on a real phone instead.
+> - Cut the advice to change the Motion package version; the full transform string stays.
 >
 > Hidden characters: none.
 
@@ -124,7 +126,7 @@ Slow where the user is deciding, fast where the system responds.
   element.style.setProperty('--swipe-amount', `${d}px`); // bad: recalc on all children
   element.style.transform = `translateY(${d}px)`;        // good: only this element
   ```
-- **Motion shorthands are hardware-accelerated from `motion` 14.2.** Before 14.2, `x`/`y`/`scale` run on the main thread via rAF and drop frames under load, so on those versions upgrade or use the full transform string. Layout animations (`layout`, `layoutId`) run on the main thread in every version:
+- **Motion shorthands are hardware-accelerated from `motion` 14.2.** Before 14.2, `x`/`y`/`scale` run on the main thread via rAF and drop frames under load, so on those versions use the full transform string. Layout animations (`layout`, `layoutId`) run on the main thread in every version:
   ```jsx
   <motion.div animate={{ x: 100 }} />                          // motion 14.2+: hardware accelerated
   <motion.div animate={{ transform: "translateX(100px)" }} />  // hardware accelerated in every version
@@ -189,7 +191,7 @@ Reduced motion means fewer and gentler animations, not zero — keep transitions
 
 - **Slow motion**: bump duration 2–5× or use DevTools animation inspector. Check colors crossfade cleanly, easing doesn't stop abruptly, `transform-origin` is right, coordinated properties stay in sync.
 - **Frame-by-frame**: Chrome DevTools Animations panel reveals timing drift between coordinated properties.
-- **Real devices** for gestures (drawers, swipe) — connect a phone, hit the dev server by IP, use Safari remote devtools.
+- **Real devices** for gestures (drawers, swipe): a person can test them on a real phone.
 - **Fresh eyes next day** — imperfections invisible during development surface later.
 
 ## Cohesion
