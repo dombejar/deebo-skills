@@ -31,6 +31,7 @@ BUILT = ["L2", "L3", "L4", "L5", "L8", "L9", "L10", "L11", "L12", "L14", "L17",
          "N1", "N3", "N4", "N5", "N6", "N7", "N8",
          "O3", "O7",
          "R2", "R3", "R5"]
+BOTH = ["L7", "N2", "O8"]   # lines with a scan half and a probe half
 
 
 def run(*args):
@@ -246,3 +247,61 @@ def test_white_over_a_dark_background():
     assert r3.white_over("#a0a0a0", "#121212") == pytest.approx(0.599, abs=0.002)
     assert r3.white_over("#1d4ed8", "#121212") is None     # a color of its own
     assert r3.white_over("#000000", "#121212") is None     # darker than what is under it
+
+
+# --- Lines with a scan half and a probe half: L7, N2, O8 ----------------------
+
+@pytest.mark.parametrize("line", BOTH)
+def test_a_scan_and_probe_line_holds_both_halves(line):
+    mod = module(line.lower())
+    assert LINES[line]["kinds"] == ["Scan", "Probe"]
+    assert hasattr(mod, "scan_file") and hasattr(mod, "measure") and mod.HOUSE == house_result(line) == "warn"
+    folder = STANDINS / line.lower()
+    kinds = {json.loads(e.read_text(encoding="utf-8"))["kind"] for e in folder.glob("bad*/expect.json")}
+    assert kinds == {"scan", "probe"}, kinds
+    for e in folder.glob("bad*/expect.json"):
+        assert (json.loads(e.read_text(encoding="utf-8"))["kind"] == "probe") == e.parent.name.startswith("bad-page"), e
+    assert (folder / "clean-page").is_dir() and (folder / "clean").is_dir()
+
+
+@pytest.mark.browser
+def test_a_broken_picture_is_named():
+    res = check("O8", "o8/bad-page")
+    assert res.returncode == 0, res.stdout + res.stderr   # a house line: it warns
+    assert any("img#shoe" in r and 'did not load: "made-up-missing.png"' in r for r in rows(res.stdout, "O8 warn:")), res.stdout
+
+
+def _project(tmp_path, scales: dict):
+    (tmp_path / "tokens.json").write_text(json.dumps({"scales": scales}), encoding="utf-8")
+    pf = tmp_path / "ui-ux.json"
+    pf.write_text(json.dumps({"design_file": "tokens.json"}), encoding="utf-8")
+    return pf
+
+
+def test_the_radius_scale_comes_from_the_project_file(tmp_path):
+    css = tmp_path / "app"
+    css.mkdir()
+    (css / "style.css").write_text(".card {\n  border-radius: 6px;\n}\n.box {\n  border-radius: 12px;\n}\n", encoding="utf-8")
+    plain = run("--app", "phone", "--line", "N2", "--project", css)
+    hit = rows(plain.stdout, "N2 warn:")
+    assert len(hit) == 2 and all("on the scale 4, 8, 16" in r for r in hit), plain.stdout
+    pf = _project(tmp_path, {"radius": [6, 12]})
+    res = run("--app", "phone", "--line", "N2", "--project", css, "--project-file", pf)
+    assert res.returncode == 0 and not rows(res.stdout, "N2 warn:"), res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_picture_off_the_project_picture_scale_is_named(tmp_path):
+    pf = _project(tmp_path, {"picture": [100, 200]})
+    res = run("--app", "phone", "--line", "O8", "--project-file", pf,
+              "--page", STANDINS / "o8" / "clean-page" / "index.html")
+    hit = rows(res.stdout, "O8 warn:")
+    assert any("img#shoe" in r and "300 px wide" in r and "picture scale" in r for r in hit), res.stdout
+    assert any("img#square" in r and "150 px wide" in r for r in hit), res.stdout
+
+
+def test_a_ramp_that_turns_back_is_named_and_short_ramps_are_left_out():
+    l7 = module("l7")
+    got = list(l7.scan_file("t.css", ":root { --blue-100: #dbeafe; --blue-200: #bfdbfe; --blue-300: #93c5fd; "
+                                     "--blue-400: #60a5fa; --blue-500: #a5c8ff; --red-1: #fff; --red-2: #000; --red-3: #fff; }"))
+    assert len(got) == 1 and got[0].value == "--blue-500 #a5c8ff is lighter than --blue-400 #60a5fa", got

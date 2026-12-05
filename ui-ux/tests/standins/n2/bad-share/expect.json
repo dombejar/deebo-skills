@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:5", "value": ".dialog and .chip share a 8 px corner", "result": "warn"}

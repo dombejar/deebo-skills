@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "img#shoe", "value": "did not load: \"made-up-missing.png\"", "result": "warn"}
