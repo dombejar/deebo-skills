@@ -1,0 +1,6 @@
+{"steps": [
+  {"do": "click", "role": "button", "name": "Add socks", "caption": "Add the socks"},
+  {"do": "click", "role": "button", "name": "Basket", "caption": "Open the basket"},
+  {"do": "click", "role": "button", "name": "Done", "caption": "Finish"},
+  {"do": "expect", "text": "Your socks are in the basket", "caption": "The socks are in"}
+]}

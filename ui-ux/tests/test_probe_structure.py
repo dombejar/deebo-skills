@@ -66,7 +66,7 @@ def test_each_line_is_a_probe_line_of_groups_a_to_c_with_its_check():
         assert (UIUX / "checks" / f"{lid.lower()}.py").is_file(), lid
 
 
-@pytest.mark.parametrize("line", [lid for lid in LINES if lid != "A14"])
+@pytest.mark.parametrize("line", LINES)
 def test_each_line_has_a_bad_and_a_clean_page(line):
     folder = STANDINS / line.lower()
     assert any(p.name.startswith("bad") for p in folder.iterdir()), line
