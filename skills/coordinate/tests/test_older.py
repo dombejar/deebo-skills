@@ -14,7 +14,7 @@ RUN = COORD / "run.py"
 RULES = COORD / "BUILD-RULES-template.md"
 REPO = COORD.parent.parent
 CHECK = REPO / "ui-ux" / "check.py"
-STANDIN = REPO / "ui-ux" / "tests" / "standins" / "i2" / "bad"
+STANDIN = REPO / "ui-ux" / "tests" / "standins" / "i5" / "bad"
 
 HEAD = """Ticket: t-1 Fake
 State: done
@@ -37,6 +37,7 @@ Known limits:
 Needs Dom: none
 """
 FEEL_I2 = "Feel: fail | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0 | warn 0 | no project file"
+FEEL_I5 = "Feel: fail | scan yes | probe no | fail 1 (I5) | near 0 | not measured 0 | warn 0 | no project file"
 FEEL_TWO = "Feel: fail | scan yes | probe no | fail 2 (I2, H1) | near 0 | not measured 0 | warn 0 | no project file"
 FAKE_EMAIL = "pat.fake@example.com"
 
@@ -116,58 +117,59 @@ class Base(unittest.TestCase):
 
 @unittest.skipUnless(CHECK.is_file(), "ui-ux/check.py is not in this tree")
 class StandIn(Base):
-    """The stand-in app with a known fault: ui-ux/tests/standins/i2/bad has transition: all on style.css line 4."""
+    """The stand-in app with a known fault: ui-ux/tests/standins/i5/bad starts at scale(0) on style.css lines 2 and 6.
+    I5 is a house fail line; I2 now warns (ticket 185), so it would not show the fault."""
 
     def check(self):
-        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--project", str(STANDIN), "--line", "I2", "--json"],
+        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--project", str(STANDIN), "--line", "I5", "--json"],
                            capture_output=True, text=True, cwd=str(REPO))
         self.assertTrue(r.stdout.strip(), r.stderr)
         return json.loads(r.stdout)
 
     def test_a_ticket_that_does_not_touch_the_part_passes_the_report_check(self):
         out = self.lines(self.mark(self.check(), "app/index.html\n"))
-        self.assertEqual(out[0], FEEL_I2 + " | older (I2)")
+        self.assertEqual(out[0], FEEL_I5 + " | older (I5)")
         self.assertReportOk(report(out))
 
     def test_the_report_lists_the_older_fault_with_its_line_number(self):
         out = self.lines(self.mark(self.check(), "app/index.html\n"))
-        self.assertEqual(out[1], "Older: I2 app/style.css:4 (ticket older-1, new)")
+        self.assertEqual(out[1], "Older: I5 app/style.css:2,6 (ticket older-1, new)")
 
     def test_the_first_report_files_one_ticket_and_a_second_names_it_and_files_none(self):
         first = self.lines(self.mark(self.check(), "app/index.html\n", ticket="t-1"))
         self.assertEqual(self.bodies(), ["older-1.md"])
         body = (self.dir / "older-1.md").read_text(encoding="utf-8")
         second = self.lines(self.mark(self.check(), "app/other.js\n", ticket="t-2"))
-        self.assertEqual(second[1], "Older: I2 app/style.css:4 (ticket older-1)")
+        self.assertEqual(second[1], "Older: I5 app/style.css:2,6 (ticket older-1)")
         self.assertEqual(self.bodies(), ["older-1.md"])
         self.assertEqual((self.dir / "older-1.md").read_text(encoding="utf-8"), body, "a later run rewrote the ticket")
         self.assertIn("(ticket older-1, new)", first[1])
 
     def test_a_fault_in_a_part_the_ticket_changed_still_fails(self):
         out = self.lines(self.mark(self.check(), "app/style.css\napp/index.html\n"))
-        self.assertEqual(out, [FEEL_I2, "Older: none"])
+        self.assertEqual(out, [FEEL_I5, "Older: none"])
         self.assertEqual(self.bodies(), [])
-        self.assertReportRefused(report(out), "Feel shows a fail", "I2")
+        self.assertReportRefused(report(out), "Feel shows a fail", "I5")
 
     def test_a_unified_diff_names_the_changed_files_too(self):
         diff = ("diff --git a/app/style.css b/app/style.css\n--- a/app/style.css\n+++ b/app/style.css\n"
                 "@@ -1 +1 @@\n-a\n+b\n")
-        self.assertEqual(self.lines(self.mark(self.check(), diff))[0], FEEL_I2)
+        self.assertEqual(self.lines(self.mark(self.check(), diff))[0], FEEL_I5)
         other = diff.replace("app/style.css", "app/index.html")
-        self.assertEqual(self.lines(self.mark(self.check(), other))[0], FEEL_I2 + " | older (I2)")
+        self.assertEqual(self.lines(self.mark(self.check(), other))[0], FEEL_I5 + " | older (I5)")
 
     def test_the_filed_ticket_holds_no_real_data(self):
         data = self.check()
-        for f in data["lines"]["I2"]["findings"]:
-            f["value"] = "transition: all 200ms; /* %s */" % FAKE_EMAIL
+        for f in data["lines"]["I5"]["findings"]:
+            f["value"] = "transform: scale(0); /* %s */" % FAKE_EMAIL
             f["note"] = "seen for " + FAKE_EMAIL
         self.mark(data, "app/index.html\n")
         body = (self.dir / "older-1.md").read_text(encoding="utf-8")
         ledger = (self.dir / "ledger.json").read_text(encoding="utf-8")
         for text in (body, ledger):
             self.assertNotIn(FAKE_EMAIL, text)
-            self.assertNotIn("200ms", text)
-        for want in ("I2", "app/style.css", "4", "Never `transition: all`", "t-1"):
+            self.assertNotIn("scale(0)", text)
+        for want in ("I5", "app/style.css", "2, 6", "Nothing starts at size 0", "t-1"):
             self.assertIn(want, body)
 
 
