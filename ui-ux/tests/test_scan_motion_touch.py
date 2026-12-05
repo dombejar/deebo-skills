@@ -48,13 +48,18 @@ def test_the_group_is_sixteen_scan_lines():
     assert {g: len(v) for g, v in by.items()} == {"G": 3, "H": 4, "I": 9}, by
 
 
+# Lines whose probe half is built too: G6 by ticket 189.
+PROBE_BUILT = {"G6"}
+
+
 @pytest.mark.parametrize("rec", GROUP, ids=lambda r: r["id"])
 def test_the_data_file_names_the_check_and_the_check_is_a_scan(rec):
     name = rec["id"].lower()
     assert rec["check"] == name
     mod = module(name)
     assert hasattr(mod, "scan_file") or hasattr(mod, "scan_project"), name
-    assert not hasattr(mod, "measure"), "the probe half comes later"
+    if rec["id"] not in PROBE_BUILT:
+        assert not hasattr(mod, "measure"), "the probe half comes later"
     assert getattr(mod, "LINE", rec["id"]) == rec["id"]
 
 
