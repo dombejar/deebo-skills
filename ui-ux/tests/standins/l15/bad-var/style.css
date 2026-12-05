@@ -1,0 +1,6 @@
+:root {
+  --accent: #ff6600;
+}
+.btn {
+  border-color: var(--accent);
+}

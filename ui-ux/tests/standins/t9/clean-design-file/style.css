@@ -1,0 +1,15 @@
+/* tokens.css: each value copies the design file, design/tokens.json */
+:root {
+  --brand: #0a7a5c;
+  --on-brand: #fff;
+  --scrim: rgba(0, 0, 0, 0.33);
+  --shadow-menu: 0 8px 16px rgba(26, 26, 46, 0.16);
+}
+.btn {
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: var(--shadow-menu);
+}
+.dim {
+  background-color: var(--scrim);
+}
