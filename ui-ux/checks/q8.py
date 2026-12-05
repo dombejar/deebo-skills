@@ -6,9 +6,10 @@ aria-label, aria-labelledby or title, no image with alt text, no svg title);
 a field with no label; a div, span or li that takes a click with no role;
 and a heading that skips a level.
 
-The probe half: errors are announced. For each form with a button, the
-probe submits it empty (stopping the submit before it leaves the page, and
-blocking any request the page sends). The browser's own check on required
+The probe half: errors are announced. For each form, the probe submits it
+empty (stopping the submit before it leaves the page, and blocking any
+request but a GET the page sends). A form whose submit button looks risky
+(probe_kit's guard) is not submitted, and is "not measured: risky control". The browser's own check on required
 fields is announced. An error the page shows itself must sit in a live region
 (role="alert" or "status", or aria-live), or be named by a field's
 aria-describedby or aria-errormessage. A name written as an expression ({...}) in the text
@@ -101,18 +102,26 @@ ERRORS = r"""(mark) => {
   return out;
 }"""
 
+BUTTON = r"""(i) => {
+  const f = document.querySelectorAll('form')[i];
+  const b = f && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit]');
+  if (!b) return false;
+  b.setAttribute('data-uiux-q8b', String(i));
+  return true;
+}"""
+
 SUBMIT = r"""(i) => {
   const f = document.querySelectorAll('form')[i];
   if (!f) return 'gone';
   if (!f.noValidate && !f.checkValidity()) return 'browser';
-  const b = f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit]');
+  const b = f.querySelector('[data-uiux-q8b]');
   if (b) b.click(); else f.requestSubmit();
   return 'page';
 }"""
 
 
 def measure(page, run):
-    from probe_kit import fresh, settle
+    from probe_kit import fresh, risk_of, risky_finding, settle
 
     page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
     forms = page.evaluate("() => document.querySelectorAll('form').length")
@@ -120,10 +129,19 @@ def measure(page, run):
         if i:
             fresh(page, run)
         page.evaluate(ERRORS, True)
-        if page.evaluate(SUBMIT, i) != "page":
+        if page.evaluate(BUTTON, i):
+            control = risk_of(page, f'[data-uiux-q8b="{i}"]')
+            if control and control["risky"]:
+                yield risky_finding(LINE, run, control)
+                continue
+        try:
+            if page.evaluate(SUBMIT, i) != "page":
+                continue
+            settle(page)
+            errors = page.evaluate(ERRORS, False)
+        except Exception:  # the page left: nothing more to read on this form
             continue
-        settle(page)
-        for e in page.evaluate(ERRORS, False):
+        for e in errors:
             if not e["told"]:
                 yield Finding(LINE, FAIL, {"page": run.label, "element": e["name"]},
                               "an error shows but is not announced", ANNOUNCED)

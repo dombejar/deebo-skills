@@ -377,3 +377,14 @@ def wait_loaders(page) -> None:
     except Exception:
         pass
     settle(page)
+
+
+def risk_of(page, selector: str) -> dict | None:
+    """The control a selector names, as controls() gives it: {"name", "risky"}, with the
+    project file's safe_to_tap list applied. None when nothing matches."""
+    found = page.evaluate("(sel) => { " + NAME_JS + RISKY_JS
+                          + " const el = document.querySelector(sel);"
+                          + " return el ? {name: uiuxName(el), risky: uiuxRisky(el)} : null; }", selector)
+    if found and found["risky"] and any(found["name"] == s or found["name"].startswith(s + " ") for s in safe_to_tap()):
+        found["risky"] = ""
+    return found

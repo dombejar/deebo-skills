@@ -1,7 +1,8 @@
 """Line S8: rows are 24, 32, 40, 48 or 64 high.
 
 Reads the height of each body row of each table (tbody rows, or role="row"
-outside a header). Each table is named once, with its first row of another
+outside a header). A row of one cell across the table, such as "no rows
+yet", is left out. Each table is named once, with its first row of another
 height. A denser control dropping 4 in height, and alerts never made denser,
 need a reading of intent, so they are left to the eye.
 """
@@ -22,7 +23,9 @@ ROWS = r"""() => {
   for (const t of document.querySelectorAll('table, [role=table], [role=grid]')) {
     const rows = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')]
       .filter(r => !r.closest('thead') && !r.querySelector(':scope > th:only-child') && uiuxShown(r));
-    out.push({name: uiuxKeyName(t).split(' "')[0], heights: rows.map(r => r.getBoundingClientRect().height)});
+    const width = Math.max(0, ...rows.map(r => r.children.length));
+    const real = rows.filter(r => !(r.children.length === 1 && (width > 1 || r.children[0].colSpan > 1)));
+    out.push({name: uiuxKeyName(t).split(' "')[0], heights: real.map(r => r.getBoundingClientRect().height)});
   }
   return out;
 }"""

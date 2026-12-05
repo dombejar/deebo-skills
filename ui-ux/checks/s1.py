@@ -39,6 +39,7 @@ TABLES = r"""() => {
     return !!hit && (hit === cell || cell.contains(hit));
   };
   const out = [];
+  const pageTop = root.scrollTop, pageLeft = root.scrollLeft;
   for (const t of document.querySelectorAll('table, [role=table], [role=grid]')) {
     const head = t.querySelector('thead tr, tr:has(> th), [role=row]:has(> [role=columnheader])');
     const cell = head && head.querySelector('th, td, [role=columnheader]');
@@ -64,6 +65,7 @@ TABLES = r"""() => {
       if (!seen(first, x)) out.push({name, what: 'the first column scrolls out of view'});
       x.scrollLeft = keep; x.scrollTop = keepY;
     }
+    root.scrollTop = pageTop; root.scrollLeft = pageLeft;
   }
   return out;
 }"""

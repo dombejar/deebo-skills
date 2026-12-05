@@ -26,9 +26,14 @@ TITLES = r"""() => {
       const hides = cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
       return hides && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1);
     });
-    const range = document.createRange();
-    range.selectNodeContents(th);
-    const tops = new Set([...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.top)));
+    const tops = new Set();
+    const walk = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
+    }
     const lh = parseFloat(getComputedStyle(th).lineHeight) || parseFloat(getComputedStyle(th).fontSize) * 1.2;
     const text = boxes.find(b => b.scrollHeight > b.clientHeight + 1) || th;
     const shown = Math.max(1, Math.round(Math.min(text.clientHeight, th.clientHeight) / lh));

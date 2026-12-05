@@ -24,7 +24,10 @@ def measure(page, run):
         return
     page.mouse.move(0, 0)
     first = notes[0]
-    page.hover(f'[data-uiux-h="{first["key"]}"]')
+    try:
+        page.hover(f'[data-uiux-h="{first["key"]}"]', timeout=3000)
+    except Exception:  # covered or gone: not read
+        return
     took = wait_note(page, first["tip"])
     if took is None:
         return
@@ -33,7 +36,10 @@ def measure(page, run):
                       f"the first hover note opens after {number(round(took))} ms", LIMIT)
     if len(notes) > 1:
         nxt = notes[1]
-        page.hover(f'[data-uiux-h="{nxt["key"]}"]')
+        try:
+            page.hover(f'[data-uiux-h="{nxt["key"]}"]', timeout=3000)
+        except Exception:
+            return
         took = wait_note(page, nxt["tip"])
         if took is not None and took > NEXT_MS:
             yield Finding(LINE, FAIL, {"page": run.label, "element": nxt["name"]},

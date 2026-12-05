@@ -1,6 +1,8 @@
 """Line Q4: in a grid, the arrow keys move one cell and stop at the edge. Enter or F2 edits. Escape goes back.
 
-For each role="grid", the focus goes to its first cell that takes focus.
+For each role="grid", the focus goes to its first cell that takes focus (a
+cell itself, never a button or link inside one). A grid that keeps the focus
+on itself and moves aria-activedescendant is "not measured".
 ArrowRight must move it to the next cell of the same row, and ArrowLeft back.
 Pressed once more than the row has cells, ArrowRight must stop on the last
 cell. Then Enter (or F2) on a cell: when that moves the focus into a field in
@@ -11,7 +13,7 @@ from __future__ import annotations
 
 from probelib import KEY_NAME
 from scanlib import house_result
-from uiux_core import FAIL, Finding
+from uiux_core import FAIL, NOT_MEASURED, Finding
 
 LINE = "Q4"
 HOUSE = house_result(LINE)
@@ -39,17 +41,22 @@ AT = r"""(key) => {
 
 START = r"""(key) => {
   const g = document.querySelector('[data-uiux-g="' + key + '"]');
-  const c = g.querySelector('[role=gridcell][tabindex], [role=gridcell] [tabindex], td[tabindex]')
-         || g.querySelector('[tabindex="0"]');
-  if (c) { c.focus(); return true; }
-  return false;
+  const c = g.querySelector('[role=gridcell][tabindex], td[tabindex], th[tabindex], [role=columnheader][tabindex], [role=rowheader][tabindex]');
+  if (c) { c.focus(); return 'cell'; }
+  if (g.hasAttribute('aria-activedescendant') || g.hasAttribute('tabindex')) return 'grid';
+  return '';
 }"""
 
 
 def measure(page, run):
     for g in page.evaluate(GRIDS):
         part = {"page": run.label, "element": g["name"]}
-        if not page.evaluate(START, g["key"]):
+        start = page.evaluate(START, g["key"])
+        if start == "grid":
+            yield Finding(LINE, NOT_MEASURED, part,
+                          note="the grid keeps the focus itself (aria-activedescendant); its keys are not read")
+            continue
+        if not start:
             yield Finding(LINE, FAIL, part, "no cell in the grid takes focus", LIMIT)
             continue
         at = page.evaluate(AT, g["key"])

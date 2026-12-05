@@ -20,7 +20,8 @@ PAD = 6  # px around the part, so a ring outside it shows in the picture
 RING = r"""(key) => {
   const el = document.querySelector('[data-uiux-f="' + key + '"]');
   const cs = getComputedStyle(el);
-  return {style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) || 0, color: cs.outlineColor};
+  return {style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) || 0, color: cs.outlineColor,
+          shadow: cs.boxShadow && cs.boxShadow !== 'none'};
 }"""
 
 
@@ -49,8 +50,8 @@ def measure(page, run):
             yield Finding(LINE, FAIL, part, "no visible ring", LIMIT)
             continue
         ring = page.evaluate(RING, f["key"])
-        if ring["style"] in ("none", "hidden") or ring["width"] <= 0 or ring["style"] == "auto":
-            continue  # drawn another way, or the browser's own ring
+        if ring["style"] in ("none", "hidden") or ring["width"] <= 0 or ring["style"] == "auto" or ring["shadow"]:
+            continue  # drawn another way (a shadow too), or the browser's own ring
         if ring["width"] < 2:
             yield Finding(LINE, FAIL, part, f"a {number(ring['width'])} px ring", LIMIT)
             continue

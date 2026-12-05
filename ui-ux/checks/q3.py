@@ -6,7 +6,11 @@ a fresh copy of the page. When a dialog shows that was not there before
 (<dialog>, role="dialog" or "alertdialog", or aria-modal="true"), it checks:
 the focus moved into it; Tab, pressed more times than it has parts, never
 lands on a part outside it; Escape hides it; and the focus is back on the
-button that opened it. Each dialog is judged once.
+button that opened it. The focus and Tab rules hold for a modal dialog
+(an open modal <dialog>, aria-modal="true" or role="alertdialog"); a popover
+that is not modal is judged on Escape and the focus going back only. Each
+dialog is judged once. A dialog already open when the page loads is not
+judged here.
 """
 from __future__ import annotations
 
@@ -24,9 +28,10 @@ LIMIT = "Tab stays inside, Escape closes it, focus goes back"
 DIALOGS = r"""() => {
 """ + KEY_NAME + r"""
   const q = 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true]';
-  return [...document.querySelectorAll(q)].filter(uiuxShown).map((el, i) => {
-    el.setAttribute('data-uiux-d', uiuxKeyName(el).split(' "')[0]);
-    return el.getAttribute('data-uiux-d');
+  return [...document.querySelectorAll(q)].filter(uiuxShown).map(el => {
+    if (!el.hasAttribute('data-uiux-d')) el.setAttribute('data-uiux-d', String(document.querySelectorAll('[data-uiux-d]').length + 1));
+    return {key: el.getAttribute('data-uiux-d'), name: uiuxKeyName(el).split(' "')[0],
+            modal: el.matches('dialog:modal, [aria-modal=true], [role=alertdialog]')};
   });
 }"""
 
@@ -57,17 +62,19 @@ def _first_inside(page, name):
       if (f) f.focus(); }""", name)
 
 
-def _judge(page, run, i, opener, name):
-    part = {"page": run.label, "element": name}
+def _judge(page, run, i, opener, d):
+    name = d["key"]
+    part = {"page": run.label, "element": d["name"]}
     w = page.evaluate(WHERE, name)
-    if not w["inside"]:
-        yield Finding(LINE, FAIL, part, "focus did not move into the dialog", LIMIT)
-        _first_inside(page, name)
-    for _ in range(w["parts"] + 2):
-        page.keyboard.press("Tab")
-        if page.evaluate(WHERE, name)["outside"]:
-            yield Finding(LINE, FAIL, part, "Tab left the dialog", LIMIT)
-            break
+    if d["modal"]:  # a popover that is not modal may let the focus go on
+        if not w["inside"]:
+            yield Finding(LINE, FAIL, part, "focus did not move into the dialog", LIMIT)
+            _first_inside(page, name)
+        for _ in range(w["parts"] + 2):
+            page.keyboard.press("Tab")
+            if page.evaluate(WHERE, name)["outside"]:
+                yield Finding(LINE, FAIL, part, "Tab left the dialog", LIMIT)
+                break
     _first_inside(page, name)
     page.keyboard.press("Escape")
     settle(page)
@@ -80,7 +87,7 @@ def _judge(page, run, i, opener, name):
 
 def measure(page, run):
     settle(page)
-    before = set(page.evaluate(DIALOGS))
+    before = {d["key"] for d in page.evaluate(DIALOGS)}
     judged, start = set(), time.monotonic()
     for i, c in enumerate(controls(page)[:MAX_PARTS]):
         if time.monotonic() - start > BUDGET_S:
@@ -93,8 +100,8 @@ def measure(page, run):
         if not tap(page, run, i):
             continue
         settle(page)
-        opened = [d for d in page.evaluate(DIALOGS) if d not in before and d not in judged]
+        opened = [d for d in page.evaluate(DIALOGS) if d["key"] not in before and d["name"] not in judged]
         if not opened:
             continue
-        judged.add(opened[0])
+        judged.add(opened[0]["name"])
         yield from _judge(page, run, i, c["name"], opened[0])

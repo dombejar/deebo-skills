@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S4 a header row with no thead</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<div id="batch" role="toolbar" aria-label="Made-up batch" hidden><button type="button">Move</button></div>
+<table id="items"><tbody><tr><th><input type="checkbox" aria-label="Select all"></th><th>Item</th></tr><tr><td><input type="checkbox" class="pick" aria-label="Pick 1"></td><td>Made-up item 1</td></tr><tr><td><input type="checkbox" class="pick" aria-label="Pick 2"></td><td>Made-up item 2</td></tr><tr><td><input type="checkbox" class="pick" aria-label="Pick 3"></td><td>Made-up item 3</td></tr></tbody></table><script>for (const b of document.querySelectorAll('.pick')) b.addEventListener('change', () => { document.getElementById('batch').hidden = ![...document.querySelectorAll('.pick')].some(x => x.checked); });</script>
+</body>
+</html>

@@ -1,9 +1,9 @@
 """Line P7: no alert when the app starts. No alert that only informs.
 
 Opens the page again with an ear on the browser's own alert, confirm and
-prompt boxes, then looks for a modal alert on the page itself
-(role="alertdialog", an open modal <dialog>, or aria-modal="true") once the
-page settles. Either is named. The alert's words are never copied, since they
+prompt boxes, then looks for an alert on the page itself (role="alertdialog")
+once the page settles. A start-up box that is not an alert, such as a sign-in
+box, is not named. Either is named. The alert's words are never copied, since they
 may hold real data. An alert that only informs, later on, needs a tap the
 probe does not guess, so it is not checked here.
 """
@@ -21,9 +21,7 @@ VALUE = "an alert shows when the app starts"
 
 MODAL = r"""() => {
 """ + KEY_NAME + r"""
-  const q = '[role=alertdialog], dialog[open], [aria-modal=true]';
-  return [...document.querySelectorAll(q)]
-    .filter(el => uiuxShown(el) && (el.tagName !== 'DIALOG' || el.matches(':modal') || el.getAttribute('role') === 'alertdialog'))
+  return [...document.querySelectorAll('[role=alertdialog]')].filter(uiuxShown)
     .map(el => uiuxKeyName(el).split(' "')[0]);
 }"""
 

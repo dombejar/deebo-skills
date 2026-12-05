@@ -70,3 +70,21 @@ def test_contrast_matches_the_known_values():
 def test_the_helpers_import_no_playwright():
     src = (UIUX / "probelib.py").read_text(encoding="utf-8")
     assert "import playwright" not in src and "from playwright" not in src
+
+
+SEND_FORM = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up send</title></head><body>
+<h1>Made-up form</h1><form id="f" novalidate><label for="m">Made-up note</label> <input id="m">
+<p id="m-error" class="error" hidden>Write a note.</p><button id="send">Send</button></form>
+<script>document.getElementById('f').addEventListener('submit', e => { e.preventDefault();
+document.getElementById('m-error').hidden = false; document.title = 'sent'; });</script></body></html>"""
+
+
+@pytest.mark.browser
+def test_q8_never_submits_a_form_whose_button_is_risky(tmp_path):
+    import subprocess
+    page = tmp_path / "index.html"
+    page.write_text(SEND_FORM, encoding="utf-8")
+    res = subprocess.run([sys.executable, str(UIUX / "check.py"), "--app", "desk", "--line", "Q8", "--page", str(page)],
+                         capture_output=True, text=True)
+    assert "Q8 not measured" in res.stdout and "risky control" in res.stdout, res.stdout
+    assert "not announced" not in res.stdout, res.stdout

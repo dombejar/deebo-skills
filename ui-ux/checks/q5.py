@@ -3,7 +3,8 @@
 For each role="combobox": with the focus on it, Down must open its list and
 move into it (aria-activedescendant names an option, or an option takes the
 focus). Enter must then take that option and close the list. Down again and
-Escape must close it.
+Escape must close it. A submit that Enter starts is stopped before it leaves
+the page, and any request but a GET is blocked.
 """
 from __future__ import annotations
 
@@ -42,6 +43,9 @@ STATE = r"""(key) => {
 
 
 def measure(page, run):
+    # Enter in a field may submit its form: stop the submit, and block any request but a GET.
+    page.evaluate("() => addEventListener('submit', e => e.preventDefault(), true)")
+    page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
     for c in page.evaluate(BOXES):
         part = {"page": run.label, "element": c["name"]}
         page.focus(f'[data-uiux-c="{c["key"]}"]')
@@ -54,7 +58,8 @@ def measure(page, run):
         page.keyboard.press("Enter")
         settle(page)
         after = page.evaluate(STATE, c["key"])
-        if after["open"] or s["picked"] not in after["value"]:
+        took = after["value"] and (s["picked"] in after["value"] or after["value"] in s["picked"])
+        if after["open"] or not took:
             yield Finding(LINE, FAIL, part, "Enter does not take the pick", LIMIT)
         page.focus(f'[data-uiux-c="{c["key"]}"]')
         page.keyboard.press("ArrowDown")

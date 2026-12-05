@@ -1,8 +1,8 @@
 """Line Q6: in a tab set, the arrows move between tabs. Tab leaves the set.
 
 For each role="tablist" with two tabs or more: the focus goes to its chosen
-tab (aria-selected="true", or the first). ArrowRight must move the focus to
-another tab of the set. Then Tab must leave the set, not land on another tab.
+tab (aria-selected="true", or the first). ArrowRight (ArrowDown in a set with
+aria-orientation="vertical") must move the focus to another tab of the set. Then Tab must leave the set, not land on another tab.
 """
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ SETS = r"""() => {
 """ + KEY_NAME + r"""
   return [...document.querySelectorAll('[role=tablist]')].filter(uiuxShown).map((t, i) => {
     t.setAttribute('data-uiux-t', String(i + 1));
-    return {key: String(i + 1), name: uiuxKeyName(t).split(' "')[0], tabs: t.querySelectorAll('[role=tab]').length};
+    return {key: String(i + 1), name: uiuxKeyName(t).split(' "')[0], tabs: t.querySelectorAll('[role=tab]').length,
+            down: t.getAttribute('aria-orientation') === 'vertical'};
   }).filter(t => t.tabs > 1);
 }"""
 
@@ -40,7 +41,7 @@ def measure(page, run):
         part = {"page": run.label, "element": s["name"]}
         page.evaluate(START, s["key"])
         first = page.evaluate(ON, s["key"])
-        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowDown" if s["down"] else "ArrowRight")
         moved = page.evaluate(ON, s["key"])
         if moved < 0 or moved == first:
             yield Finding(LINE, FAIL, part, "the arrows do not move between tabs", LIMIT)

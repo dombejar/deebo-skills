@@ -24,8 +24,9 @@ TABLES = r"""() => {
     if (uiuxShown(el)) el.setAttribute('data-uiux-was', '1');
   return [...document.querySelectorAll('table, [role=grid], [role=table]')].filter(uiuxShown).map((t, i) => {
     t.setAttribute('data-uiux-s', String(i + 1));
-    const head = t.querySelector('thead, [role=rowgroup]:first-child');
-    const rows = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')].filter(r => !(head && head.contains(r)));
+    const thRow = [...t.querySelectorAll('tr')].find(r => r.children.length && [...r.children].every(c => c.tagName === 'TH'));
+    const head = t.querySelector('thead, [role=rowgroup]:first-child:has([role=columnheader])') || thRow;
+    const rows = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')].filter(r => !(head && (head === r || head.contains(r))));
     const ticks = rows.filter(r => r.querySelector(BOX)).length;
     return {key: String(i + 1), name: uiuxKeyName(t).split(' "')[0], rows: rows.length, ticks,
             all: !!(head && head.querySelector(BOX))};
@@ -34,7 +35,9 @@ TABLES = r"""() => {
 
 TICK = r"""(key) => {
   const t = document.querySelector('[data-uiux-s="' + key + '"]');
-  const row = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')].find(r => r.querySelector('input[type=checkbox], [role=checkbox]'));
+  const row = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')]
+    .find(r => r.querySelector('input[type=checkbox], [role=checkbox]') && !r.querySelector('th, [role=columnheader]'));
+  if (!row) return null;
   const box = row.querySelector('input[type=checkbox], [role=checkbox]');
   box.setAttribute('data-uiux-tick', '1');
   return row.getBoundingClientRect().top;
@@ -55,10 +58,19 @@ def measure(page, run):
         if not t["all"]:
             yield Finding(LINE, FAIL, part, "no Select all in the header", LIMIT)
         top = page.evaluate(TICK, t["key"])
-        page.click('[data-uiux-tick="1"]')
+        if top is None:  # every ticked row is a header row
+            continue
+        try:
+            page.click('[data-uiux-tick="1"]', timeout=3000)
+        except Exception:  # a checkbox drawn another way, or covered: the bar is not read
+            page.evaluate("() => document.querySelector('[data-uiux-tick]').removeAttribute('data-uiux-tick')")
+            continue
         settle(page)
         if not page.evaluate(BAR, top):
             yield Finding(LINE, FAIL, part, "picking a row shows no batch bar at the top", LIMIT)
-        page.click('[data-uiux-tick="1"]')
+        try:
+            page.click('[data-uiux-tick="1"]', timeout=3000)
+        except Exception:
+            pass
         page.evaluate("() => document.querySelector('[data-uiux-tick]').removeAttribute('data-uiux-tick')")
         settle(page)

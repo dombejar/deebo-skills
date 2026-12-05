@@ -11,6 +11,7 @@ note. The note must stay. Then Escape must close it.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from markup import MARKUP_FILES, blank_comments, elements, line_of, tags
@@ -50,11 +51,14 @@ PROBE_LIMIT = "it stays while the pointer is on it, and Escape closes it"
 def measure(page, run):
     for n in hover_notes(page):
         page.mouse.move(0, 0)
-        page.hover(f'[data-uiux-h="{n["key"]}"]')
+        try:
+            page.hover(f'[data-uiux-h="{n["key"]}"]', timeout=3000)
+        except Exception:  # covered or gone: this part is not read
+            continue
         if wait_note(page, n["tip"]) is None:
             continue
         part = {"page": run.label, "element": n["name"]}
-        box = page.locator(f"#{n['tip']}").bounding_box()
+        box = page.locator("[id=%s]" % json.dumps(n["tip"])).bounding_box()
         if box:
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=8)
             page.wait_for_timeout(300)
