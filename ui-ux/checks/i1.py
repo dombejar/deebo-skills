@@ -89,7 +89,9 @@ def scan_file(path: str, text: str):
 
 def measure(page, run):
     seen = set()
-    for e, when in probelib.motions(probelib.explore(page, run)):
+    found = probelib.explore(page, run)
+    yield from probelib.risky_findings(LINE, run, found)
+    for e, when in probelib.motions(found):
         layout = [p for p in probelib.props_of(e) if _is_layout(p)]
         if not layout or (e["element"], tuple(layout)) in seen:
             continue

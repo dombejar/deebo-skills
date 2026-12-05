@@ -6,7 +6,7 @@ is named. A flat button, with no shadow at rest, is left out.
 """
 from __future__ import annotations
 
-from probelib import looks, rest_point
+from probelib import block_writes, looks, rest_point
 from scanlib import house_result
 from uiux_core import FAIL, NOT_MEASURED, Finding
 
@@ -39,6 +39,7 @@ LIFT = r"""(el) => {
 
 
 def measure(page, run):
+    block_writes(page)   # it only hovers; a hover handler still writes nothing
     looks(page)
     away = rest_point(page)
     if away is None:

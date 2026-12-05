@@ -7,7 +7,7 @@ is read against the ring's own box, so a round ring on a round part fits.
 """
 from __future__ import annotations
 
-from probelib import looks
+from probelib import block_writes, looks
 from scanlib import house_result
 from uiux_core import FAIL, Finding, number
 
@@ -36,6 +36,7 @@ RINGS = r"""() => {
 
 
 def measure(page, run):
+    block_writes(page)   # it focuses parts; a focus handler could save
     looks(page)
     for r in page.evaluate(RINGS)[:8]:
         want = r["part"] + r["gap"]

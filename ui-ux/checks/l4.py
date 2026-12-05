@@ -8,7 +8,7 @@ it. Native checkboxes, radios and sliders are left out: the browser draws them.
 """
 from __future__ import annotations
 
-from probelib import looks, ratio_text
+from probelib import block_writes, looks, ratio_text
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -47,6 +47,7 @@ EDGES = r"""() => {
 
 
 def measure(page, run):
+    block_writes(page)   # it focuses parts; a focus handler could save
     looks(page)
     found = 0
     for c in page.evaluate(EDGES):

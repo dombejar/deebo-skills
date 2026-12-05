@@ -9,6 +9,7 @@ On a phone the browser reports no hover, so a rule inside
 from __future__ import annotations
 
 from probe_kit import NAME_JS
+from probelib import block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -40,6 +41,7 @@ BOX = """el => new Promise(done => {
 
 
 def measure(page, run):
+    block_writes(page)   # it only hovers; a hover handler still writes nothing
     names = page.evaluate(LIST, ITEMS)[:MOST]
     for i, name in enumerate(names):
         el = page.evaluate_handle(NTH, [ITEMS, i]).as_element()

@@ -176,11 +176,17 @@ def scan_project(files):
 
 
 def measure(page, run):
+    probelib.block_writes(page)
     probelib.start(page)
     began = time.monotonic()
+    skipped = {"risky": []}
     for n, part in enumerate(probelib.parts(page), 1):
         if time.monotonic() - began > probelib.BUDGET_S:
             break
+        risky = probelib.risky_part(page, part["key"])
+        if risky:
+            skipped["risky"].append(risky)
+            continue
         got = probelib.press(page, part["key"], n)
         if got is None:
             continue
@@ -203,3 +209,4 @@ def measure(page, run):
         d = max(e["duration"] for e in moves)
         if not 100 <= d <= 160:
             yield Finding(LINE, NEAR if 90 <= d <= 170 else FAIL, where, f"press motion {_num(d)}ms", LIMIT)
+    yield from probelib.risky_findings(LINE, run, skipped)

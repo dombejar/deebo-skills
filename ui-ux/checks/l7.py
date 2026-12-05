@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-from probelib import looks, ratio_text
+from probelib import block_writes, looks, ratio_text
 from scanlib import STYLE_FILES, blank_comments, css_rules, house_result, line_of
 from uiux_core import FAIL, Finding
 
@@ -124,6 +124,7 @@ ORDER = [("quiet", "quiet border"), ("control", "border of a control"), ("ring",
 
 
 def measure(page, run):
+    block_writes(page)   # it focuses parts; a focus handler could save
     looks(page)
     best = page.evaluate(JOBS)
     shown = [(label, best[job]) for job, label in ORDER if best[job]]

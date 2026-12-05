@@ -7,6 +7,7 @@ stays (a toggle such as Follow to Following) is not a busy state.
 from __future__ import annotations
 
 from probe_kit import TARGETS_JS, controls, fresh, risky_finding, tap
+from probelib import block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -33,6 +34,7 @@ START = "(i) => { " + TARGETS_JS + r"""
 
 
 def measure(page, run):
+    block_writes(page)   # the guard skips a risky button; this stops any write a safe-looking one starts
     fresh(page)
     found = controls(page)[:8]
     first = True

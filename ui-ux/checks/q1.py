@@ -8,7 +8,7 @@ another way (a shadow, a border or a fill that changes) counts as visible.
 """
 from __future__ import annotations
 
-from probelib import BACKDROP, MAX_TABS, contrast, rgba, tab
+from probelib import BACKDROP, MAX_TABS, block_writes, contrast, rgba, tab
 from scanlib import house_result
 from uiux_core import FAIL, Finding, number
 
@@ -31,6 +31,7 @@ def _shot(page, f):
 
 
 def measure(page, run):
+    block_writes(page)   # it tabs and focuses parts; a focus handler could save
     page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); window.scrollTo(0, 0); }")
     seen = set()
     for _ in range(MAX_TABS):

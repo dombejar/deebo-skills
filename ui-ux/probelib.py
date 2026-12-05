@@ -241,9 +241,13 @@ def press(page, key: str, n: int | None = None):
     """Holds a press on one part, reads its look, then slides off before letting
     go. No click reaches the page while the press is held. Returns (look
     before, look while pressed), or None when the part cannot be pressed: it
-    is covered, or the pointer has no free point to slide off to. With `n`,
-    the motions of the press itself are logged under mark n: not the hover
-    before it, nor the release after it."""
+    is covered, the pointer has no free point to slide off to, or the guard
+    calls it risky (see risky_part). Writes are blocked first (block_writes).
+    With `n`, the motions of the press itself are logged under mark n: not
+    the hover before it, nor the release after it."""
+    block_writes(page)
+    if risky_part(page, key):
+        return None
     loc = locate(page, key)
     try:
         loc.scroll_into_view_if_needed(timeout=2000)
@@ -310,17 +314,21 @@ def _hover(page, key: str) -> None:
 def explore(page, run, close: bool = False) -> dict:
     """Opens each part a person taps, and closes it again when `close`.
 
-    Returns {"load": [motions at load], "steps": [{"part", "press", "open", "close"}]},
-    where each motion is a recorder entry. A motion on the tapped part itself,
-    or on a small part inside it (PRESS_TAGS), is its press, kept apart in
-    "press". When a second tap cannot close what opened, it presses Escape,
-    then taps a point on no part (rest_point), as on a backdrop. Motion the
-    page runs on its own, seen in AMBIENT_MS with no tap, is left out of each step. A hover look
-    is let run before each tap is marked. It stops tapping after BUDGET_S.
+    Returns {"load": [motions at load], "steps": [{"part", "press", "open", "close"}],
+    "risky": [{"name", "risky"}]}, where each motion is a recorder entry.
+    Writes are blocked first (block_writes). A part the guard calls risky is
+    not tapped: it goes in "risky", for risky_findings, unless the project
+    lists it in safe_to_tap. A motion on the tapped part itself, or on a small
+    part inside it (PRESS_TAGS), is its press, kept apart in "press". When a
+    second tap cannot close what opened, it presses Escape, then taps a point
+    on no part (rest_point), as on a backdrop. Motion the page runs on its
+    own, seen in AMBIENT_MS with no tap, is left out of each step. A hover
+    look is let run before each tap is marked. It stops tapping after BUDGET_S.
     """
+    block_writes(page)
     start(page)
     home = page.url
-    out = {"load": log(page, 0), "steps": []}
+    out = {"load": log(page, 0), "steps": [], "risky": []}
     # Motion the page runs on its own (a carousel, a ticker) is not what a tap opened.
     mark(page, -3)
     page.wait_for_timeout(AMBIENT_MS)
@@ -334,6 +342,10 @@ def explore(page, run, close: bool = False) -> dict:
             continue
         if time.monotonic() - began > BUDGET_S:
             break
+        risky = risky_part(page, p["key"])
+        if risky:
+            out["risky"].append(risky)
+            continue
         _rest(page)
         _hover(page, p["key"])
         mark(page, n)
@@ -459,7 +471,9 @@ def find_focused(page, key: str):
 
 
 def tab(page, back: bool = False) -> dict | None:
-    """Presses Tab (Shift+Tab with back) and returns the part that took the focus."""
+    """Presses Tab (Shift+Tab with back) and returns the part that took the focus.
+    Writes are blocked first (block_writes): a focus handler may save."""
+    block_writes(page)
     page.keyboard.press("Shift+Tab" if back else "Tab")
     return focused(page)
 
@@ -594,13 +608,18 @@ def block_writes(page) -> None:
     """Stops every request that could change something on the app's side (any
     method but GET, HEAD or OPTIONS), for the rest of the check. A check that
     taps or submits calls it first, as a second fence behind the guard. It
-    covers the page's whole context, so a popup or a new tab is fenced too."""
+    covers the page's whole context, so a popup or a new tab is fenced too.
+    A second call on the same context does nothing."""
+    if getattr(page.context, "_uiux_writes_blocked", False):
+        return
+
     def handle(route):
         if route.request.method in WRITES_OK:
             route.continue_()
         else:
             route.abort()
     page.context.route("**/*", handle)
+    page.context._uiux_writes_blocked = True   # only once the route is in place
 
 
 def guard(loc) -> tuple[str, str]:
@@ -614,6 +633,31 @@ def guard(loc) -> tuple[str, str]:
     if got["risky"] and any(got["name"] == s or got["name"].startswith(s + " ") for s in safe_to_tap()):
         got["risky"] = ""
     return got["name"], got["risky"]
+
+
+def risky_part(page, key: str) -> dict | None:
+    """None when the marked part is safe to tap. Else {"name", "risky"}, and
+    the part is not tapped: "risky" says why, or is "" when the guard could
+    not read the part (it fails closed; risky_findings leaves those out)."""
+    try:
+        loc = locate(page, key)
+        loc.wait_for(state="attached", timeout=2000)   # a part gone from the page costs 2 s, not 30
+        name, why = guard(loc)
+    except Exception:
+        return {"name": key, "risky": ""}
+    return {"name": name, "risky": why} if why else None
+
+
+def risky_findings(line: str, run, found: dict) -> list:
+    """A "not measured: risky control" finding for each part left untapped
+    because the guard calls it risky, once per name."""
+    from probe_kit import risky_finding
+    seen, out = set(), []
+    for c in found.get("risky", []):
+        if c["risky"] and c["name"] not in seen:
+            seen.add(c["name"])
+            out.append(risky_finding(line, run, c))
+    return out
 
 
 def touch(loc, run) -> bool:

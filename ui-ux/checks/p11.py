@@ -15,7 +15,7 @@ import json
 import re
 
 from markup import MARKUP_FILES, blank_comments, elements, line_of, tags
-from probelib import hover_notes, note_shown, wait_note
+from probelib import block_writes, hover_notes, note_shown, wait_note
 from uiux_core import FAIL, WARN, Finding
 
 LINE = "P11"
@@ -49,6 +49,7 @@ PROBE_LIMIT = "it stays while the pointer is on it, and Escape closes it"
 
 
 def measure(page, run):
+    block_writes(page)   # it only hovers and presses Escape; the fence is there all the same
     for n in hover_notes(page):
         page.mouse.move(0, 0)
         try:
