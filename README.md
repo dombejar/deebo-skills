@@ -49,7 +49,7 @@ Grok Bot can load third-party skill plugins, but there is no documented, support
 | `claude-accounts` | C — live profiles | Vendored checkers; profiles stay in `$HQ_ROOT/accounts` and `$HQ_ROOT/machines` |
 | `coordinate` | C — live state | Vendored scripts in this folder (`$C`). Run state, `decisions.md`, and house charts stay in an HQ checkout (`$HQ_ROOT`) |
 | `draft-chart` | C — live charts | Vendored `check.py` and `FORMAT.md`. Charts live in `$CHARTS_HOME` or `$HQ_ROOT/charts` |
-| `ui-ux-rules` | A — prose | House UI and UX rules a builder reads before it makes or changes a screen. Written from the Rule lines of `ui-ux/lines.jsonl` by `rules.py`, whose lint fails when the two disagree |
+| `ui-ux-rules` | A — prose | House UI and UX rules a builder reads before it makes or changes a screen. Written from the Rule and Person lines of `ui-ux/lines.jsonl` by `rules.py`, whose lint fails when the two disagree |
 | `verify-model` | C — live models | Vendored `verify.py`. Models stay in `$CHARTS_HOME` or `$HQ_ROOT/charts` |
 
 ## Target trees and environment

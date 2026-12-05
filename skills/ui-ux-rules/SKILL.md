@@ -8,7 +8,7 @@ description: >-
 ---
 # UI and UX rules
 
-Read these before you write or change a screen. Read the part for all apps. Then read the part for your kind of app: a phone app, or a dense desktop tool (a staff tool that packs a lot on one screen). Follow each rule as written. Each rule keeps its number from the UI and UX list, so a review or a ticket can name it.
+Read these before you write or change a screen. Read the part for all apps. Then read the part for your kind of app: a phone app, or a dense desktop tool (a staff tool that packs a lot on one screen). Follow each rule as written. The last part names what only a person can check. Each rule keeps its number from the UI and UX list, so a review or a ticket can name it.
 
 The rules come from `ui-ux/lines.jsonl` at the plugin's root. Change them there and run `python skills/ui-ux-rules/rules.py --write`, never here by hand.
 
@@ -82,5 +82,14 @@ The method copies, each with a "Changed by us" note and its license beside it ([
 ### What a screen is for
 
 - A25: A staff tool may pack more on a screen than a public app.
+
+## A person checks
+
+A script cannot judge these. A person checks them, on the real screen.
+
+- A19: A person sees a quick mock-up before a new screen is built.
+- B10: The page covers the whole screen, and pads its fixed bars clear of the notch and the home bar.
+- H8: A swipe tracks the finger 1 to 1, resists past the edge, and has a tap alternative.
+- H10: A person's thumb on a real phone has the last word.
 
 <!-- rules:end -->

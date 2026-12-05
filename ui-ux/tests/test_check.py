@@ -197,7 +197,8 @@ def test_list_names_each_check_by_its_line():
 def test_every_scan_or_probe_line_names_its_check_by_its_number():
     recs = [json.loads(r) for r in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines() if r]
     held = [r for r in recs if {"Scan", "Probe"} & set(r["kinds"])]
-    assert len(held) == 172
+    # 172 less 7 that ticket 201 moved: T4 and T5 to Report check; E3, L18, M1, M5 and M13 to Eye.
+    assert len(held) == 165
     assert all(r.get("check") == r["id"].lower() for r in held)
     assert not [r for r in recs if "check" in r and r not in held]
 
@@ -628,14 +629,21 @@ def test_a_check_that_calls_exit_does_not_stop_the_run(tmp_path):
     assert "Feel:" in res.stdout
 
 
-def unbuilt_line(kind: str) -> str:
-    """The first line of this one kind (Scan or Probe) that has no check file yet."""
-    for raw in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines():
-        if raw.strip():
-            rec = json.loads(raw)
-            if rec["kinds"] == [kind] and not (CHECKS / f"{rec['id'].lower()}.py").exists():
-                return rec["id"]
-    raise AssertionError(f"every {kind} line has a check: pick another made-up line")
+def made_up_line(kind: str) -> tuple[str, bool]:
+    """(a line of this one kind, Scan or Probe, for a made-up check; whether a real check is replaced).
+    The first line with no check file yet, while there is one. Once every line has a check (ticket 201),
+    the last line of the kind that no test in this file names: its own stand-in cases are left out then."""
+    rows = [json.loads(raw) for raw in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines() if raw.strip()]
+    mine = [r for r in rows if r["kinds"] == [kind]]
+    for rec in mine:
+        if not (CHECKS / f"{rec['check']}.py").exists():
+            return rec["id"], False
+    src = Path(__file__).read_text(encoding="utf-8")
+    for rec in reversed(mine):
+        name = rec["check"]
+        if not re.search(rf"\b{rec['id']}\b|[\"'/]{name}[\"'/]", src):
+            return rec["id"], True
+    raise AssertionError(f"no {kind} line is free for a made-up check")
 
 
 @pytest.mark.browser
@@ -644,8 +652,8 @@ def test_other_checks_change_nothing_in_these_tests(tmp_path):
     made-up scan and a made-up probe that fail on everything, and run this file again."""
     extra = tmp_path / "checks"
     shutil.copytree(CHECKS, extra, ignore=shutil.ignore_patterns("__pycache__"))
-    # The made-up lines are ones no check is built for yet, so a real check is never replaced.
-    scan, probe = unbuilt_line("Scan"), unbuilt_line("Probe")
+    # The made-up lines are ones no check is built for yet, or, once every line has one, lines no test here names.
+    (scan, scan_real), (probe, probe_real) = made_up_line("Scan"), made_up_line("Probe")
     (extra / f"{scan.lower()}.py").write_text(
         "from uiux_core import FAIL, Finding\n"
         "FILES = ('.css', '.html', '.js', '.txt')\n"
@@ -660,7 +668,15 @@ def test_other_checks_change_nothing_in_these_tests(tmp_path):
     env = {**os.environ, EXTRA_CHECKS_ENV: str(extra)}
     # The stand-in rule is left out: the made-up checks have no stand-ins on purpose.
     skip = "not test_other_checks_change_nothing and not test_every_check_file_has_a_bad_and_a_clean_standin"
-    res = subprocess.run(
-        [sys.executable, "-m", "pytest", str(Path(__file__)), "-q", "-p", "no:cacheprovider", "-k", skip],
-        capture_output=True, text=True, timeout=1200, env=env, cwd=str(UIUX.parent))   # the file ran 594 s at ea27965
+    args = [sys.executable, "-m", "pytest", str(Path(__file__)), "-q", "-p", "no:cacheprovider", "-k", skip]
+    # A real check a made-up one replaced: its own stand-ins expect the real check, so their cases are left out.
+    replaced = [lid.lower() for lid, real in ((scan, scan_real), (probe, probe_real)) if real]
+    if replaced:
+        got = subprocess.run(args + ["--collect-only"], capture_output=True, text=True, timeout=300, env=env,
+                             cwd=str(UIUX.parent))
+        ids = [ln.strip() for ln in got.stdout.splitlines() if any(f"[{n}/" in ln for n in replaced)]
+        assert ids, got.stdout[-2000:]
+        args += [a for i in ids for a in ("--deselect", i)]
+    res = subprocess.run(args, capture_output=True, text=True, timeout=1200, env=env,
+                         cwd=str(UIUX.parent))   # the file ran 594 s at ea27965
     assert res.returncode == 0, res.stdout[-3000:] + res.stderr[-2000:]

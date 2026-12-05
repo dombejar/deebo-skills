@@ -4,7 +4,10 @@
 Usage: python ui-ux/lint.py [path]   (default: lines.jsonl beside this file)
 Prints one problem per line and exits 1 on any problem; exits 0 on a clean file.
 With the default list it also lints questions.jsonl, the house question list
-for the design reviewer: every Eye line has one question (ticket 196).
+for the design reviewer: every Eye line has one question (ticket 196). And it
+runs homes.py: every line has a home, each named when it has none, and no
+piece holds a line the list does not have (ticket 201). Last, it prints the
+count of lines by kind.
 Standard library only.
 """
 from __future__ import annotations
@@ -21,15 +24,15 @@ QUESTION_FIELDS = ("line", "question", "report_only")
 PERSON = re.compile(r"\b(?:he|she|him|his|her|hers)\b", re.I)
 
 # The allowed kinds. One place to change. "Report check" is the list's own
-# seventh kind (lines T2 and T6).
+# seventh kind (lines T2, T4, T5 and T6).
 KINDS = ("Ask", "Rule", "Scan", "Probe", "Eye", "Person", "Report check")
 FITS = ("All", "Phone", "Desk")
 SURE = ("R", "C", "F", "E", "H")
 
 REQUIRED_FIELDS = ("id", "group", "group_name", "text", "kinds", "fits", "from", "sure")
-# Fields a line may carry. A later ticket fills "check": the name of the
-# check that holds a Scan or Probe line.
-OPTIONAL_FIELDS = ("check",)
+# Fields a line may carry. "check": the name of the check that holds a Scan or
+# Probe line. "note": why a line's kind changed, as "Was Probe: <reason>" (ticket 201).
+OPTIONAL_FIELDS = ("check", "note")
 
 ID_RX = re.compile(r"([A-Z])([1-9][0-9]*)")
 # The repo is public: these never belong in the list.
@@ -119,6 +122,10 @@ def lint_records(records) -> list[str]:
 
         if "check" in rec and (_blank(rec["check"]) or not isinstance(rec["check"], str)):
             probs.append(f"{name}: check is not a name")
+        elif "check" in rec and isinstance(kinds, list) and not {"Scan", "Probe"} & set(kinds):
+            probs.append(f"{name}: has a check but is not a Scan or Probe line")
+        if "note" in rec and (_blank(rec["note"]) or not isinstance(rec["note"], str)):
+            probs.append(f"{name}: note is not text")
 
         for key in rec:
             if key not in REQUIRED_FIELDS and key not in OPTIONAL_FIELDS:
@@ -236,16 +243,39 @@ def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else DEFAULT
     probs = lint_file(path)
     names = [path.name]
+    notes: list[str] = []
+    homes = None
     if path.resolve() == DEFAULT:
         probs += [f"{QUESTIONS.name}: {p}" for p in lint_questions_file(QUESTIONS, path)]
         names.append(QUESTIONS.name)
+        sys.path.insert(0, str(DEFAULT.parent))
+        import homes  # noqa: E402  (beside this file)
+        found, notes = homes.lint(path)
+        probs += found
+        names.append("the pieces")
     if probs:
         print(f"{len(probs)} problem(s) in {', '.join(names)}:")
         for p in probs:
             print(p)
-        return 1
-    print(f"ui-ux lint ok: {', '.join(names)}")
-    return 0
+        if homes:
+            lost = homes.unhoused(probs)
+            if lost:
+                print(f"Lines with no home for a kind ({len(lost)}): {', '.join(lost)}")
+    else:
+        print(f"ui-ux lint ok: {', '.join(names)}")
+    for n in notes:
+        print(n)
+    if homes:
+        records = homes.load(path)
+        print("")
+        print(homes.table(records))
+        moved = homes.changes(records)
+        if moved:
+            print("")
+            print(f"Kind changes ({len(moved)}):")
+            for line in moved:
+                print("- " + line)
+    return 1 if probs else 0
 
 
 if __name__ == "__main__":

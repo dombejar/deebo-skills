@@ -13,9 +13,27 @@ Each record:
 | `fits` | All, Phone or Desk. |
 | `from` | The source, as the list writes it. |
 | `sure` | One or more marks: R, C, F, E, H. |
-| `check` | On every Scan or Probe line: the line's number in small letters, such as `i2`. It is the file name in `checks/`. The file may not exist yet. |
+| `check` | On every Scan or Probe line, and on no other: the line's number in small letters, such as `i2`. It is the file name in `checks/`. |
+| `note` | On a line whose kind changed: what it was and why, as `Was Probe: <reason>`. Ticket 201 is the one place a kind changes. |
 
 `lint.py` reads the file and fails on a bad line: a number used twice, a missing kind, fit or source, a kind not in its `KINDS` list, an unknown field, or a private mark. Run it with `python ui-ux/lint.py`. It also runs in `python -m pytest` and `python scripts/selfcheck.py`.
+
+### Every line has a home
+
+`lint.py` also runs `homes.py` (ticket 201). Each kind of line has a home, and a line has a home when each of its kinds has one:
+
+| Kind | Home |
+| --- | --- |
+| Ask | A screen question in HQ's `/to-spec` file, `docs/agents/to-spec-extra-questions.md`, as `- A1: <question>?` |
+| Rule | The rule block of `skills/ui-ux-rules/SKILL.md`, written by `rules.py --write` |
+| Scan, Probe | The check the line names: `checks/<check>.py`, with its half for each kind (`scan_file` or `scan_project`, `measure`), and a bad stand-in of each kind |
+| Eye | A reviewer question in `questions.jsonl` |
+| Person | The rule file's last part, "A person checks", also written by `rules.py --write` |
+| Report check | A script in `skills/coordinate/` that names it, as `UI and UX line T6`. This checks the name only, not what the script does |
+
+The lint fails on a line with a kind that has no home, and names the line. It also fails when a piece holds a line the list does not have, or a line of another kind: a check file, a stand-in folder, the rule file, a coordinate script, a method copy's `Explains rules:` list, or an HQ question. Then it prints the count of lines by kind, and each line whose kind changed, with its note.
+
+The Ask lines are read only when an HQ checkout is found: `$HQ_ROOT`, or a walk up from the folder the lint runs in. Without one, the lint says so and does not fail on them. `scripts/selfcheck.py` never reads HQ, so a stale HQ checkout cannot fail it. A `$HQ_ROOT` that is not a folder is a problem. Each Ask line needs exactly one question with words. HQ's own `shared/screen_questions.py` checks the same file.
 
 ## The check command
 

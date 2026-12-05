@@ -46,8 +46,12 @@
 {"line": "L11", "question": "Does what must be noticed have high contrast, while structure has as little as it can?"}
 {"line": "L13", "question": "Does a busy background hold only plain content?"}
 {"line": "L14", "question": "Are there at most two main colors and two second colors?"}
+{"line": "L18", "question": "Does the screen avoid the average look, with no color-fade text and no card inside a card?", "report_only": true}
+{"line": "M1", "question": "Does every screen show depth in one way only?"}
+{"line": "M5", "question": "Does a part that sits higher have a bigger, softer and fainter shadow?"}
 {"line": "M9", "question": "Is each shadow used only to set a part off or to invite a touch?"}
 {"line": "M12", "question": "Is the screen free of two floating buttons side by side?"}
+{"line": "M13", "question": "Is each hard shadow, with no blur and a drop of 4 or more, one the design means?", "report_only": true}
 {"line": "N5", "question": "Does a part with many lines have a measured corner, with no large or full corners on a dense card?"}
 {"line": "O2", "question": "Does each icon's weight match the text beside it?"}
 {"line": "O4", "question": "Is each icon centered by eye?"}

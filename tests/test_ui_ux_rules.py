@@ -35,6 +35,10 @@ def rule_records():
     return [r for r in list_records() if "Rule" in r["kinds"]]
 
 
+def person_records():
+    return [r for r in list_records() if "Person" in r["kinds"]]
+
+
 def frontmatter(text):
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     assert m, "SKILL.md has no frontmatter"
@@ -86,17 +90,40 @@ def test_skill_holds_every_rule_line_with_its_number_and_exact_words():
         assert f"- {r['id']}: {r['text']}\n" in text, r["id"]
 
 
-def test_skill_holds_no_line_that_is_not_a_rule_line():
+def test_skill_holds_no_line_that_is_not_a_rule_or_person_line():
+    mod = rules_mod()
+    got = parts(SKILL.read_text(encoding="utf-8"))
+    person = [i for i, _ in got.pop(mod.PERSON)]
+    rules = [i for lines in got.values() for i, _ in lines]
+    assert sorted(rules) == sorted(r["id"] for r in rule_records())
+    assert person == [r["id"] for r in person_records()]
+
+
+def test_skill_ends_with_each_person_line_in_its_own_part():
+    mod = rules_mod()
+    got = parts(SKILL.read_text(encoding="utf-8"))
+    assert list(got)[-1] == mod.PERSON
+    assert got[mod.PERSON] == [(r["id"], r["text"]) for r in person_records()]
+    assert {"A19", "H10"} <= {r["id"] for r in person_records()}
+
+
+def test_lint_fails_on_a_missing_or_stray_person_line(tmp_path):
+    mod = rules_mod()
     text = SKILL.read_text(encoding="utf-8")
-    rule_ids = {r["id"] for r in rule_records()}
-    found = re.findall(r"^- ([A-Z]\d+): ", text, re.M)
-    assert sorted(found) == sorted(rule_ids)
+    h10 = next(r for r in person_records() if r["id"] == "H10")
+    gone = text.replace(f"- H10: {h10['text']}\n", "")
+    assert any("H10: the skill misses this Person line" in p for p in mod.lint_text(gone, list_records()))
+    a1 = next(r for r in list_records() if r["id"] == "A1")
+    stray = text.replace(f"- H10: {h10['text']}\n", f"- H10: {h10['text']}\n- A1: {a1['text']}\n")
+    assert any("A1: the part 'A person checks' holds a list line that is not a Person line" in p
+               for p in mod.lint_text(stray, list_records()))
 
 
 def test_each_line_sits_only_in_the_part_its_fit_names():
     mod = rules_mod()
     got = parts(SKILL.read_text(encoding="utf-8"))
-    assert set(got) == set(mod.PARTS.values())
+    assert set(got) == set(mod.PARTS.values()) | {mod.PERSON}
+    del got[mod.PERSON]
     for r in rule_records():
         homes = [p for p, lines in got.items() if r["id"] in {i for i, _ in lines}]
         assert homes == [mod.PARTS[r["fits"]]], (r["id"], r["fits"], homes)
@@ -144,7 +171,7 @@ def test_skill_names_no_project_person_or_ticket():
 
 
 def test_skill_stays_short():
-    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 90
+    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 100
 
 
 def test_method_folder_is_kept_for_later_outside_text():
@@ -295,7 +322,7 @@ def test_render_marks_an_empty_part():
     mod = rules_mod()
     block = mod.render([r for r in rule_records() if r["fits"] == "All"])
     assert "## Phone app" in block and "## Dense desktop tool" in block
-    assert block.count(mod.EMPTY) == 2
+    assert block.count(mod.EMPTY) == 3   # Phone, Desk, and no Person line given
 
 
 def test_lint_fails_on_an_edited_start_marker(tmp_path):
