@@ -4,7 +4,8 @@ A page check. Reads the choices a person picks one of: radio buttons (one
 group by name, or role=radio inside a role=radiogroup), the visible role=option
 items of an open listbox, and a segmented control (buttons that share one row
 inside a role=group that carry aria-pressed, aria-checked, aria-selected or
-role=radio, or buttons with aria-pressed that share a parent). A group of more than 4 is named, such as "6 choices in one group".
+role=radio, or buttons with aria-pressed that share a parent; a set with more than
+one pressed is toggles, not one choice, and is left out). A group of more than 4 is named, such as "6 choices in one group".
 The choices in view in the first screen (the window at load, no scrolling)
 are also added up across groups: more than 4 in two or more groups is named
 once, such as "7 choices in view" (one group alone is named by its own finding).
@@ -93,6 +94,7 @@ CHOICES = r"""() => {
   for (const g of document.querySelectorAll('[role=group]')) {
     if (!shown(g) || g.closest('nav, [role=navigation]')) continue;
     const els = rowOf([...g.querySelectorAll(BTN)].filter(e => visible(e) && !e.closest('[role=tab]') && STATE(e) && !numeric(e)));
+    if (els.filter(e => e.getAttribute('aria-pressed') === 'true').length > 1) continue;   // toggles, not a choice set
     if (els.length < 2) continue;
     els.forEach(e => seen.add(e));
     add('segmented control ' + name(g), els);
@@ -104,7 +106,11 @@ CHOICES = r"""() => {
     if (!byParent.has(p)) byParent.set(p, []);
     byParent.get(p).push(el);
   }
-  for (const [p, els] of byParent) add('segmented control ' + name(p), rowOf(els));
+  for (const [p, els] of byParent) {
+    // Toggles a person may turn on together (more than one pressed) are not a choice set.
+    if (els.filter(e => e.getAttribute('aria-pressed') === 'true').length > 1) continue;
+    add('segmented control ' + name(p), rowOf(els));
+  }
   return groups;
 }"""
 

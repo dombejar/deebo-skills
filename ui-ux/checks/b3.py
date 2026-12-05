@@ -9,7 +9,7 @@ hidden or no longer sits at the bottom edge, so a bar that slides away or
 scrolls up with the page is named even if a piece of it still shows. It
 leaves out a page too short to scroll, a page with no bar at load, a bar
 covered by an open dialog or sheet, and a page that scrolls inside a box
-instead of the window.
+instead of the window. A bar the page rebuilds on scroll is found again by its box.
 """
 from __future__ import annotations
 
@@ -30,16 +30,19 @@ BAR = r"""async () => {
   window.scrollTo({top: 0, behavior: 'instant'});
   await wait(100);
   if (room <= 2) return {room, bars: []};
-  const cands = [];
-  for (const el of document.body.querySelectorAll('*')) {
-    if (!vis(el)) continue;
-    const r = el.getBoundingClientRect();
-    if (Math.abs(r.bottom - vh) > 2 || r.width < 0.8 * vw || r.height > 120) continue;
-    if (parts(el).length < 2) continue;
-    cands.push(el);
-  }
-  // The outermost box of a nest is the bar.
-  const bars = cands.filter(el => !cands.some(o => o !== el && o.contains(el)));
+  const findBars = () => {
+    const cands = [];
+    for (const el of document.body.querySelectorAll('*')) {
+      if (!vis(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (Math.abs(r.bottom - vh) > 2 || r.width < 0.8 * vw || r.height > 120) continue;
+      if (parts(el).length < 2) continue;
+      cands.push(el);
+    }
+    // The outermost box of a nest is the bar.
+    return cands.filter(el => !cands.some(o => o !== el && o.contains(el)));
+  };
+  const bars = findBars();
   const out = [];
   for (const el of bars) {
     const r = el.getBoundingClientRect();
@@ -56,9 +59,15 @@ BAR = r"""async () => {
     await wait(250);
     for (const b of out) {
       if (gone.includes(b.key)) continue;
-      const el = document.querySelector('[data-uiux-bar="' + b.key + '"]');
+      let el = document.querySelector('[data-uiux-bar="' + b.key + '"]');
+      if (!el || !el.isConnected) {            // rebuilt by the page: find the bar again by its box
+        el = findBars()[0] || null;
+        if (el) el.setAttribute('data-uiux-bar', String(b.key));
+      }
+      if (!el) { gone.push(b.key); continue; }
       const r = el.getBoundingClientRect();
       if (!vis(el) || Math.abs(r.bottom - vh) > 2) gone.push(b.key);
+      else el.setAttribute('data-uiux-bar', String(b.key));
     }
   }
   window.scrollTo({top: 0, behavior: 'instant'});

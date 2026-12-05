@@ -7,7 +7,8 @@ none or visibility hidden, is not disabled, and is not placed off the page
 (left of it or above it). The page is named when it has none ("no link or
 button on the screen"), or when every one it has is hidden. It leaves out
 parts that only a click handler or tabindex makes act like a button, scrolled
-containers that clip a part, and a way on that sits inside an iframe.
+containers that clip a part, and a way on that sits inside an iframe. Open shadow roots are read, closed ones
+are not.
 """
 from __future__ import annotations
 
@@ -19,7 +20,12 @@ HOUSE = house_result(LINE)
 
 WAYS = r"""() => {
   const q = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=link], [role=button]';
-  const all = [...document.querySelectorAll(q)];
+  const all = [];
+  const walk = (root) => {            // light DOM and open shadow roots, recursively
+    all.push(...root.querySelectorAll(q));
+    for (const h of root.querySelectorAll('*')) if (h.shadowRoot) walk(h.shadowRoot);
+  };
+  walk(document);
   const usable = all.filter(el => {
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
     const cs = getComputedStyle(el);
@@ -27,7 +33,9 @@ WAYS = r"""() => {
     const r = el.getBoundingClientRect();
     if (r.width <= 1 || r.height <= 1) return false;
     if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0) return false;        // off the page
-    if (el.closest('[hidden], [aria-hidden=true], [inert]')) return false;
+    for (let n = el; n; n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
+      if (n.matches && n.matches('[hidden], [aria-hidden=true], [inert]')) return false;
+    }
     return true;
   });
   return {all: all.length, usable: usable.length};
