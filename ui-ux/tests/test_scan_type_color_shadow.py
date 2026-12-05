@@ -277,7 +277,7 @@ def test_m3_a_hard_line_is_left_out_but_a_blurred_upward_shadow_is_named():
 @pytest.mark.parametrize("cls,named", [
     ("text-white", False), ("md:text-slate-50", False), ("text-[#fff]", False), ("!text-black", False),
     ("text-red-500/80", False), ("hover:text-white", True), ("text-sm", True), ("text-center", True),
-    ("text-[14px]", True),
+    ("text-[14px]", True), ("text-opacity-50", True),
 ])
 def test_l16_a_tailwind_text_color_class_is_the_text_color(cls, named):
     files = [("a.css", ".badge{background:#1d4ed8}"), ("i.html", f'<span class="badge {cls}">New</span>')]
@@ -295,5 +295,10 @@ def test_k10_sf_pro_is_a_system_face():
 
 
 def test_j3_a_full_bleed_break_out_is_left_out_but_a_plain_margin_is_named():
-    css = ".bleed{margin-inline:calc(50% - 50vw)}.card{margin-bottom:16px}"
+    css = ".bleed{margin-inline:calc(50% - 50vw)}.b2{margin-left:calc(-50vw + 50%)}.card{margin-bottom:16px}"
     assert _values("J3", [("a.css", css)]) == [".card sets its own margin-bottom: 16px"]
+
+
+def test_j3_a_fluid_calc_with_vw_is_still_named():
+    assert _values("J3", [("a.css", ".x{margin-bottom:calc(1rem + 2vw)}")]) == [
+        ".x sets its own margin-bottom: calc(1rem + 2vw)"]

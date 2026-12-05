@@ -59,9 +59,9 @@ def fill(value: str):
 
 _SIMPLE = re.compile(r"[.#][\w-]+")
 # A Tailwind class for the text color (text-white, md:text-slate-50, text-[#fff]), not a size or alignment. A state
-# variant (hover:text-white) is the color in that state only, so it does not count.
+# variant (hover:text-white) is the color in that state only, so it does not count. text-opacity-50 sets no color.
 _TW_TEXT = re.compile(r"\.(?:(?:sm|md|lg|xl|2xl|dark|print):)*!?text-(?:white|black|current|inherit|transparent"
-                      r"|[a-z]+-\d{2,3}(?:/\d+)?|\[(?:#|rgba?\(|hsla?\(|color:|var\()[^\]]*\])")
+                      r"|(?!opacity-)[a-z]+-\d{2,3}(?:/\d+)?|\[(?:#|rgba?\(|hsla?\(|color:|var\()[^\]]*\])")
 
 
 def _parts(files):
