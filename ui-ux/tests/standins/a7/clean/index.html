@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A7 stand-in: one sheet at a time</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; height: 50vh; background: #fff; border-top: 1px solid #999; padding: 16px; display: none; }
+.sheet.open { display: block; }
+#sort { height: 40vh; background: #eef; }
+button { font: inherit; min-height: 44px; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page of socks.</p>
+  <button id="filters-open" type="button">Filters</button>
+</main>
+<div class="sheet" id="filters" role="dialog" aria-label="Filters">
+  <p>Filter the socks by colour.</p>
+  <button id="sort-open" type="button">Sort</button>
+</div>
+<div class="sheet" id="sort" role="dialog" aria-label="Sort">
+  <p>Sort the socks by price.</p>
+</div>
+<script>
+document.getElementById('filters-open').onclick = () => document.getElementById('filters').classList.add('open');
+document.getElementById('sort-open').onclick = () => { document.getElementById('filters').classList.remove('open'); document.getElementById('sort').classList.add('open'); };
+</script>
+</body>
+</html>
