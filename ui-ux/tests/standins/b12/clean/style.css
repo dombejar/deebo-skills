@@ -1,0 +1,9 @@
+html,
+body {
+  margin: 0;
+  overscroll-behavior: none;
+}
+.sheet {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

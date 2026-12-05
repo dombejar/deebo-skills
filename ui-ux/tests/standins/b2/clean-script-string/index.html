@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>B2 stand-in: tags in a script string</title>
+</head>
+<body>
+<main>
+<h1>Sample notes</h1>
+<p>A made-up page for line B2.</p>
+<nav class="tab-bar" aria-label="Sections">
+  <a href="#home">Home</a>
+  <a href="#search">Search</a>
+  <a href="#me">Profile</a>
+</nav>
+</main>
+<script>
+const extra = '<div class="tab-bar"><button>Home</button><button>More tab</button></div>';
+const help = "<nav class=\"tab-bar\"><a href=\"#a\">A</a></nav>";
+</script>
+</body>
+</html>
