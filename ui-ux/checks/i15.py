@@ -77,6 +77,8 @@ def scan_file(path: str, text: str):
     for m in GSAP.finditer(text):
         end = matching(text, m.end() - 1)
         objs = [top_keys(o) for o in _objects(text, m.end(), end)]
+        if any("..." in o for o in _objects(text, m.end(), end)):
+            continue   # a spread may hold movement: cannot tell
         if objs and all(set(k) <= GSAP_OK and ({"opacity", "autoAlpha"} & set(k)) for k in objs):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, m.start())},
                           f"gsap.{m.group(1)} only fades", LIMIT)

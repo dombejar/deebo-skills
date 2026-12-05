@@ -5,7 +5,7 @@ is not inside @media (hover: hover), (any-hover: hover) or (pointer: fine).
 Flags a hover rule that moves the hovered part itself (transform with
 translate/scale/rotate, the translate/scale/rotate properties, top, left,
 margin-top, margin-left), also inside the @media. A hover that moves a child
-(`.card:hover .icon`) is fine.
+(`.card:hover .icon`) is fine, and so is one that moves its ::before or ::after.
 Leaves out: Tailwind hover: classes (Tailwind 4 already wraps them in a hover
 media query), and :hover set in scripts.
 """
@@ -31,7 +31,7 @@ MOVE_PROPS = ("translate", "scale", "rotate", "top", "left", "margin-top", "marg
 def _self_hover(selector: str) -> bool:
     for part in split_list(selector):
         last = re.split(r"[\s>+~]+", part.strip())[-1]
-        if ":hover" in last:
+        if ":hover" in last and "::" not in last and ":after" not in last and ":before" not in last:
             return True
     return False
 

@@ -6,7 +6,8 @@ object of a JSX motion tag. A start scale below 0.9, or above 0.97 and under
 1, is a fault (near when within 0.02 of the range); a start that scales in
 range with no opacity below 1 is a fault. Also flags `transform: scale(0)` or
 `scale: 0` in any rule, and the Tailwind class `scale-0` on a markup tag.
-Leaves out scale in end frames, scale(1) and none, hover scales, rules with
+Leaves out scaleX and scaleY (an underline or a progress bar that grows
+along one side), scale in end frames, scale(1) and none, hover scales, rules with
 :hover, Tailwind `scale-0` behind a hover, focus, active, data-, aria-,
 group or peer variant, and any text in comments.
 """
@@ -46,7 +47,7 @@ def _factors(prop: str, value: str):
             if kind == "3d":
                 args = args[:2]
             elif kind in ("x", "y"):
-                args = args[:1]
+                continue   # one axis: an underline or a progress bar reveal, not a size
             if args and None not in args:
                 out.append((m.group(0), args))
     elif prop == "scale":
@@ -122,7 +123,7 @@ def scan_file(path: str, text: str):
             scaled = None
             v = _num(keys.get("opacity", ""))
             opacity_ok = v is not None and v < 1
-            for key in ("scale", "scaleX", "scaleY"):
+            for key in ("scale",):
                 f = _num(keys.get(key, ""))
                 if f is None or f >= 1:
                     continue

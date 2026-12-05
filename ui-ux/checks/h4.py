@@ -6,8 +6,11 @@ Reads CSS rules whose selector holds :active and that scale the part
 :active, or on the pressed rule) must run 100 to 160 ms (NEAR within 10 ms).
 Reads Tailwind active:scale-N classes in markup. Reads each <button> and
 role="button" tag in markup and asks for a pressed look.
-Leaves out: links, inputs, disabled buttons, scaleX/scaleY, JS-driven press
-effects, and Tailwind duration classes (the time is checked in CSS only).
+A CSS module class (className={styles.btn}) counts as `btn`. A :active inside
+:not(...) is not a pressed rule.
+Leaves out: links, inputs, disabled buttons, a <Button> component (it sets its
+own look), scaleX/scaleY, JS-driven press effects, a time held in var(), and
+Tailwind duration classes (the time is checked in CSS only).
 """
 from __future__ import annotations
 
@@ -45,6 +48,14 @@ def _scale_of(rule):
     return None
 
 
+NOT = re.compile(r":not\([^)]*\)")
+
+
+def _pressed(sel: str) -> bool:
+    """:active, but not inside :not(...)."""
+    return ":active" in NOT.sub("", sel)
+
+
 def _norm(sel: str) -> str:
     return " ".join(sel.replace(":active", "").split())
 
@@ -66,7 +77,14 @@ def scan_project(files):
             if not r.is_at and not any("keyframes" in a.lower() for a in r.at_rules):
                 rules.append((path, text, r))
 
-    pressed = [(p, t, r) for p, t, r in rules if ":active" in r.selector and _scale_of(r) is not None]
+    pressed = [(p, t, r) for p, t, r in rules if _pressed(r.selector) and _scale_of(r) is not None]
+    # Each plain rule by each part of its selector list, so a shared rule
+    # (.btn, .chip { transition: ... }) is found once per part.
+    by_part: dict[str, list] = {}
+    for _, _, b in rules:
+        if not _pressed(b.selector):
+            for s in b.selector.split(","):
+                by_part.setdefault(_norm(s), []).append(b)
 
     seen = set()
     for path, text, r in pressed:
@@ -77,9 +95,7 @@ def scan_project(files):
             seen.add((sel, "scale"))
             yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale({_num(scale)})", LIMIT)
         base = _norm(r.selector)
-        parts = {_norm(s) for s in base.split(",")}
-        group = [r] + [b for _, _, b in rules if ":active" not in b.selector
-                       and parts & {_norm(s) for s in b.selector.split(",")}]
+        group = [r] + [b for s in base.split(",") for b in by_part.get(_norm(s), [])]
         named = [d for g in group for name, d, _, _ in transitions(g)
                  if name in ("transform", "all", "scale")]
         times = [d for d in named if d is not None]
@@ -109,11 +125,13 @@ def scan_project(files):
     selectors = [r.selector for _, _, r in pressed]
     for path, text in markup:
         for tag in tags(text, sorted(set(re.findall(r"<([A-Za-z][\w-]*)", text)))):
-            is_button = tag.name.lower() == "button"
+            is_button = tag.name == "button"   # a <Button> component sets its own look
             role = (tag.attr("role") or "").strip("'\" ").lower() == "button"
             if not (is_button or role) or tag.attr("disabled") is not None:
                 continue
-            classes = tag.classes()
+            # A CSS module class (styles.btn) is the class after the last dot.
+            classes = [c.rpartition(".")[2] if re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[\w-]+)+", c) else c
+                       for c in tag.classes()]
             covered = any(c.startswith("active:scale-") for c in classes)
             for sel in selectors:
                 if is_button and BARE_BUTTON.search(sel):

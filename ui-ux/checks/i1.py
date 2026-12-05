@@ -54,11 +54,12 @@ def scan_file(path: str, text: str):
             if _is_layout(name):
                 shown = f"transition: {name}" + (f" {dur:g}ms" if dur is not None else "")
                 yield _find(path, line_of(text, pos), shown)
-        for prop, value, pos in r.decls():
-            if prop == "transition-property":
-                for name in value.split(","):
-                    if _is_layout(name):
-                        yield _find(path, line_of(text, pos), f"transition-property: {name.strip()}")
+        if r.get("transition-duration") is None:   # with a duration, transitions() read it above
+            for prop, value, pos in r.decls():
+                if prop == "transition-property":
+                    for name in value.split(","):
+                        if _is_layout(name):
+                            yield _find(path, line_of(text, pos), f"transition-property: {name.strip()}")
     for kf_name, frames in keyframes(rules).items():
         hit = next(((p, pos) for _sel, fr in frames for p, _v, pos in fr.decls() if _is_layout(p)), None)
         if hit:

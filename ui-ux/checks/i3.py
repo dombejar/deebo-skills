@@ -4,7 +4,10 @@ Reads each duration of each transition part and each animation in CSS (style
 sheets and <style> blocks), and Tailwind `duration-500` / `duration-[600ms]`
 classes on markup tags. The role comes from the selector (or the tag's name,
 id and classes), first match wins: press, toast, dialog or sheet, dropdown,
-all else. A side menu (sidebar, side nav, offcanvas) counts as a sheet. Out
+all else. A role word counts only as a whole piece of a name, and a name
+ending in a small part (.menu-icon, .menu-item) is all else. Tailwind
+classes that only look like a role word (backdrop-blur, select-none) do not
+count. A side menu (sidebar, side nav, offcanvas) counts as a sheet. Out
 by at most 10 ms is near; more is a fail. So exactly 300 ms, a common `.3s`,
 is near for all else: "under 300" leaves 300 out, by 0 ms.
 Leaves out: a 0 or missing duration, infinite animations (spinners),
@@ -37,9 +40,37 @@ ELSE = ("else", None, "all else", (None, None))
 TW_DURATION = re.compile(r"(?:[\w\[\]=&>*-]+:)*duration-(?:(\d+)|\[(\d*\.?\d+)(ms|s)\])$")
 
 
+# A role word counts only as a whole piece of a name (split on - _ and
+# camelCase). A name that ends in one of these is a small part of the thing,
+# such as .menu-icon, so it is all else.
+WORDS = {
+    "toast": {"toast", "toaster", "snackbar", "notification", "notice"},
+    "dialog": {"dialog", "modal", "sheet", "drawer", "overlay", "backdrop", "lightbox", "sidebar",
+               "sidenav", "offcanvas"},
+    "dropdown": {"dropdown", "menu", "popover", "popup", "select", "listbox", "combobox", "autocomplete"},
+}
+PART_WORDS = {"icon", "item", "label", "link", "text", "title", "arrow", "caret", "chevron", "badge"}
+NOT_PRESS = re.compile(r":not\([^)]*\)")
+# Tailwind classes that only look like a role word: backdrop-blur, select-none.
+UTILITY = re.compile(r"^(?:backdrop|select|overflow|overscroll|pointer|touch|scroll|transition|duration|ease|delay)(?:-|$)")
+
+
+def _pieces(name: str) -> list[str]:
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name)
+    return [p for p in re.split(r"[^a-z0-9]+", name.lower()) if p]
+
+
 def _role(subject: str):
-    for role in ROLES:
-        if role[1].search(subject):
+    if ":active" in NOT_PRESS.sub("", subject):
+        return ROLES[0]
+    words = [w for w in re.split(r"[\s,>+~]+", subject) if w and not UTILITY.match(w.rpartition(":")[2])]
+    # Drop pseudo-classes (.modal:hover) and Tailwind variants (md:...) before reading the pieces.
+    names = [re.sub(r"::?[\w-]+(?:\([^)]*\))?", " ", w) for w in words]
+    pieces = [p for w in names for p in _pieces(w)]
+    if not pieces or pieces[-1] in PART_WORDS:
+        return ELSE
+    for role in ROLES[1:]:
+        if WORDS[role[0]] & set(pieces):
             return role
     return ELSE
 

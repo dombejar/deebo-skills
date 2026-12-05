@@ -18,7 +18,7 @@ HOUSE = house_result(LINE)
 LIMIT = "use tabular-nums on counts, prices and timers"
 
 WORDS = {"price", "prices", "count", "counter", "countdown", "timer", "clock", "amount", "total",
-         "balance", "score", "qty", "quantity", "stat", "stats"}
+         "balance", "score", "qty", "quantity"}
 TAG_RX = re.compile(r"<([a-zA-Z][\w.-]*)")
 ROOTS = {"html", "body", ":root", "*"}
 

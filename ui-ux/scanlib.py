@@ -140,10 +140,14 @@ def css_rules(path: str, text: str):
         yield from _rules(css, offset)
 
 
+MAX_DEPTH = 32
+
+
 def _rules(css: str, offset: int):
     stack = []    # (prelude, prelude start, open brace, selector, at_rules, children)
     blocks = []
     last = 0
+    deep = 0      # braces past MAX_DEPTH: not real CSS, so they make no block
     i, n = 0, len(css)
     while i < n:
         ch = css[i]
@@ -151,7 +155,11 @@ def _rules(css: str, offset: int):
             end = css.find(ch, i + 1)
             i = n if end < 0 else end + 1
             continue
-        if ch == "{":
+        if ch == "{" and len(stack) >= MAX_DEPTH:
+            deep += 1
+        elif ch == "}" and deep:
+            deep -= 1
+        elif ch == "{":
             raw = css[last:i]
             lead = len(raw) - len(raw.lstrip())
             prelude = " ".join(raw.split())
@@ -222,6 +230,13 @@ def split_list(value: str) -> list[str]:
     return out
 
 
+def _words(seg: str) -> list[str]:
+    """The words of one part of a list. A function such as cubic-bezier(0.4, 0, 0.2, 1)
+    stays one word."""
+    glued = re.sub(r"\([^()]*\)", lambda m: re.sub(r"\s+", "", m.group(0)), seg)
+    return _TIME.sub(" ", glued).split()
+
+
 def transitions(rule: Rule):
     """(property, duration ms or None, timing words, offset) for each part of
     a rule's transition. Reads `transition` and the long forms."""
@@ -229,7 +244,7 @@ def transitions(rule: Rule):
         if prop in ("transition", "-webkit-transition"):
             for seg in split_list(value):
                 ts = times_ms(seg)
-                words = _TIME.sub(" ", seg).split()
+                words = _words(seg)
                 name = next((w for w in words if not _is_timing(w)), "all")
                 yield name.lower(), (ts[0] if ts else None), " ".join(w for w in words if _is_timing(w)), pos
     props = rule.get("transition-property")
@@ -247,7 +262,7 @@ def animations(rule: Rule):
         if prop in ("animation", "-webkit-animation"):
             for seg in split_list(value):
                 ts = times_ms(seg)
-                words = _TIME.sub(" ", seg).split()
+                words = _words(seg)
                 timing = [w for w in words if _is_timing(w)]
                 rest = [w for w in words if not _is_timing(w) and w.lower() not in _ANIM_WORDS
                         and not re.fullmatch(r"[\d.]+", w)]
@@ -281,13 +296,48 @@ class Tag:
 
     def attr(self, name: str):
         """An attribute's value: the text inside its quotes or braces, "" when
-        it stands alone (`fill`), None when it is not there."""
-        m = re.search(r"(?<![\w:.-])" + re.escape(name) + r"(?![\w:.-])(\s*=\s*)?", self.attrs)
-        if not m:
-            return None
-        if not m.group(1):
-            return ""
-        return _value_at(self.attrs, m.end())
+        it stands alone (`fill`), None when it is not there. A Vue binding
+        (`:width`, `v-bind:width`) counts as the attribute."""
+        return self.attr_map().get(name)
+
+    def attr_map(self) -> dict[str, str]:
+        """Each attribute name and its value. Words inside a value are never names."""
+        out: dict[str, str] = {}
+        s, i, n = self.attrs, 0, len(self.attrs)
+        while i < n:
+            if s[i].isspace() or s[i] == "/":
+                i += 1
+                continue
+            if s[i] == "{":                       # a JSX spread {...props}
+                end = matching(s, i)
+                out.setdefault("{...}", s[i + 1:end])
+                i = end + 1
+                continue
+            m = re.match(r"[^\s=>/{\"']+", s[i:])
+            if not m:
+                i += 1
+                continue
+            name = re.sub(r"^(?::|v-bind:)", "", m.group(0))
+            i += m.end()
+            j = i
+            while j < n and s[j].isspace():
+                j += 1
+            if j < n and s[j] == "=":
+                j += 1
+                while j < n and s[j].isspace():
+                    j += 1
+                value = _value_at(s, j)
+                if j < n and s[j] in "\"'`":
+                    end = s.find(s[j], j + 1)
+                    i = n if end < 0 else end + 1
+                elif j < n and s[j] == "{":
+                    i = matching(s, j) + 1
+                else:
+                    i = j + len(value)
+                out.setdefault(name, value)
+            else:
+                out.setdefault(name, "")
+        return out
 
     def classes(self) -> list[str]:
         v = self.attr("class")
