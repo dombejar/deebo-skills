@@ -6,8 +6,10 @@ Reads two things on each page:
 - the padding of each box that shows an edge (a border, a background, a
   shadow, or a part the browser draws, such as a button): each side's
   padding as set, when it is more than 0;
-- the gap between each two parts that sit next to each other in one box,
-  measured from one visible edge to the next (line J12; see layoutlib).
+- the gap between each two parts that sit next to each other in one box:
+  between stacked parts, from one visible edge to the next (line J12; see
+  layoutlib); between parts side by side, as grid columns, from one part's
+  box to the next, so uneven text in the columns does not move the gap.
 A value counts as on the scale when it is within 0.5 px of a step. A gap
 or padding larger than the scale's largest step, and a 0, are left out.
 The line's "the smallest step is 4, and most gaps are on 8" is the design
@@ -59,10 +61,14 @@ READ = r"""() => {
       let spaced = false;
       for (let n = a.nextSibling; n && n !== b; n = n.nextSibling) if (n.nodeType === 3) spaced = true;
       if (spaced && inlineLevel(a) && inlineLevel(b)) continue;
-      const down = bb.t - ab.b, across = bb.l - ab.r;
+      // Side by side, as columns: the gap runs from one column's box to the
+      // next, not from the end of its longest text line (uneven text would
+      // give an uneven gap). Stacked: from one visible edge to the next.
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const down = bb.t - ab.b;
       let g = null;
-      if (down >= -0.5 && bb.t >= ab.t) g = down;
-      else if (across >= -0.5) g = across;
+      if (rb.left >= ra.right - 0.5 && rb.top < ra.bottom - 0.5) g = rb.left - ra.right;
+      else if (down >= -0.5 && bb.t >= ab.t) g = down;
       if (g !== null) out.gaps.push({a: L.name(a), b: L.name(b), gap: Math.max(0, g)});
     }
   }

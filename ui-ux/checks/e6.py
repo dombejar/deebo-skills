@@ -11,7 +11,8 @@ padding box of itself or of an ancestor that clips (overflow hidden or
 clip), which covers an ellipsis and a line clamp. Leaves out scroll boxes
 (overflow auto or scroll, and what is inside them), the page's own body
 and html, text that is not shown, and text already cut before growing
-(that is another line's). Up to 30 findings a page.
+(that is another line's), and text in an svg or a canvas, which is part of a
+picture. Up to 30 findings a page.
 """
 from __future__ import annotations
 
@@ -27,7 +28,9 @@ MAX_FINDINGS = 30
 READ = r"""() => {
   const L = window.__lay;
   const SKIP = ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG'];
-  const all = [...document.querySelectorAll('body, body *')].filter(e => !SKIP.includes(e.tagName.toUpperCase()));
+  // Text drawn in an svg or a canvas is part of a picture (a chart label, a logo): it is not grown.
+  const all = [...document.querySelectorAll('body, body *')]
+    .filter(e => !SKIP.includes(e.tagName.toUpperCase()) && !e.closest('svg, canvas'));
   const holders = all.filter(el => {
     if (!L.shown(el)) return false;
     return !!L.ownText(el);

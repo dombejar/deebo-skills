@@ -138,6 +138,17 @@ def test_a_gap_off_the_scale_is_named_with_its_two_parts(tmp_path):
 
 
 @pytest.mark.browser
+def test_a_column_gap_is_read_from_box_to_box_not_from_uneven_text(tmp_path):
+    f = page(tmp_path, '<div class="cols"><p id="short">Wool.</p>'
+                       '<p id="long">Cotton socks that keep your feet cool on a long walk.</p></div>',
+             ".cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; } .cols p { margin: 0; }")
+    pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32]})
+    res = run("--app", "desk", "--line", "J1", "--page", f, "--project-file", pf)
+    fails = lines_of(res.stdout, "J1 fail")
+    assert len(fails) == 1 and "p#short" in fails[0] and "20 px apart" in fails[0], res.stdout + res.stderr
+
+
+@pytest.mark.browser
 def test_with_no_design_file_the_scale_line_is_not_measured(tmp_path):
     f = page(tmp_path, '<p>Free returns.</p>')
     res = run("--app", "phone", "--line", "J1", "--page", f)
