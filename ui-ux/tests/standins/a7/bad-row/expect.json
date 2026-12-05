@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#size over div#basket", "value": "by tapping div#pick-size", "result": "warn"}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B3 stand-in</title>
+<style>body { margin: 0; } main { padding: 16px; } .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; justify-content: space-around; align-items: center; background: #eee; } .bar a { padding: 12px; }</style>
+</head>
+<body>
+<main><h1>Sample shop</h1><p>A made-up page. It keeps line B3: the fixed bottom bar is rebuilt on every scroll and stays in view.</p><div style="height:2000px"></div><p>End of the sample page.</p></main>
+<div id="host"><nav class="bar"><a href="#a">Shop</a><a href="#b">Cart</a><a href="#c">Me</a></nav></div>
+<script>
+addEventListener('scroll', () => {
+  document.getElementById('host').innerHTML = '<nav class="bar"><a href="#a">Shop</a><a href="#b">Cart</a><a href="#c">Me</a></nav>';
+});
+</script>
+</body>
+</html>

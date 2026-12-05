@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C17 stand-in: a counter and a search status</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+label { display: block; margin: 12px 0 4px; }
+input, textarea { display: block; font: inherit; padding: 8px; width: 280px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <form id="review" novalidate>
+    <label for="q">Search the socks</label>
+    <input id="q" type="search" aria-describedby="q-status">
+    <div id="q-status" aria-live="polite"></div>
+    <label for="note">Your review</label>
+    <textarea id="note" maxlength="200" aria-describedby="note-count"></textarea>
+    <div id="note-count" aria-live="polite">0 / 200</div>
+  </form>
+</main>
+<script>
+const q = document.getElementById('q'), note = document.getElementById('note');
+q.addEventListener('input', () => { document.getElementById('q-status').textContent = '3 results available'; });
+note.addEventListener('input', () => { document.getElementById('note-count').textContent = note.value.length + ' / 200'; });
+</script>
+</body>
+</html>

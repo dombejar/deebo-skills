@@ -407,6 +407,57 @@ def motions(found: dict, press: bool = False):
             yield e, f"after tapping {step['part']['name']}"
 
 
+# --- For the checks that act on a page (ticket 194) --------------------------------
+# A check that taps, types or submits asks the guard first. The guard is one
+# list, ticket 189's (probe_kit.RISKY_JS), with the project's safe_to_tap.
+
+WRITES_OK = ("GET", "HEAD", "OPTIONS")
+
+
+def block_writes(page) -> None:
+    """Stops every request that could change something on the app's side (any
+    method but GET, HEAD or OPTIONS), for the rest of the check. A check that
+    taps or submits calls it first, as a second fence behind the guard. It
+    covers the page's whole context, so a popup or a new tab is fenced too."""
+    def handle(route):
+        if route.request.method in WRITES_OK:
+            route.continue_()
+        else:
+            route.abort()
+    page.context.route("**/*", handle)
+
+
+def guard(loc) -> tuple[str, str]:
+    """(the part's name, why it must not be tapped) for one Playwright locator
+    or element. Why is "" when the tap is safe, or the project file lists
+    the part in safe_to_tap. Uses ticket 189's guard: no second word list."""
+    from probe_kit import NAME_JS, RISKY_JS
+    from uiux_core import safe_to_tap
+    got = loc.evaluate("(el) => { " + NAME_JS + RISKY_JS
+                       + " return {name: uiuxName(el), risky: uiuxRisky(el)}; }")
+    if got["risky"] and any(got["name"] == s or got["name"].startswith(s + " ") for s in safe_to_tap()):
+        got["risky"] = ""
+    return got["name"], got["risky"]
+
+
+def touch(loc, run) -> bool:
+    """Taps a part like a person: a touch tap on a phone, a click elsewhere.
+    False when it could not be tapped (gone, or covered)."""
+    try:
+        if run.app == "phone":
+            loc.tap(timeout=2000)
+        else:
+            loc.click(timeout=2000)
+    except Exception:
+        return False
+    settle(page_of(loc))
+    return True
+
+
+def page_of(loc):
+    return loc.page if hasattr(loc, "page") else loc.owner_frame().page
+
+
 # --- color, depth and shape (ticket 192) --------------------------------------
 #
 # LOOKS puts window.__looks in the page: colors read from computed styles, the

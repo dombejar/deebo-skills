@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A7 stand-in: a row opens a sheet over a sheet</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; height: 50vh; background: #fff; border-top: 1px solid #999; padding: 16px; display: none; }
+.sheet.open { display: block; }
+#size { height: 40vh; background: #eef; }
+.row { padding: 12px 0; border-bottom: 1px solid #ddd; cursor: pointer; }
+button { font: inherit; min-height: 44px; padding: 8px 16px; margin: 0 4px 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page of socks.</p>
+  <button type="button">Sock 1</button>
+  <button type="button">Sock 2</button>
+  <button type="button">Sock 3</button>
+  <button type="button">Sock 4</button>
+  <button type="button">Sock 5</button>
+  <button type="button">Sock 6</button>
+  <button type="button">Sock 7</button>
+  <button type="button">Sock 8</button>
+  <button type="button">Sock 9</button>
+  <button type="button">Sock 10</button>
+  <button type="button">Sock 11</button>
+  <button type="button">Sock 12</button>
+  <button type="button">Sock 13</button>
+  <button type="button">Sock 14</button>
+  <button id="basket-open" type="button" aria-haspopup="dialog" aria-controls="basket">Basket</button>
+</main>
+<div class="sheet" id="basket" role="dialog" aria-label="Basket">
+  <p>Your basket.</p>
+  <div class="row" id="pick-size" onclick="document.getElementById('size').classList.add('open')">Wool socks: pick a size</div>
+</div>
+<div class="sheet" id="size" role="dialog" aria-label="Size">
+  <p>Pick a size for the wool socks.</p>
+</div>
+<script>
+document.getElementById('basket-open').onclick = () => document.getElementById('basket').classList.add('open');
+</script>
+</body>
+</html>
