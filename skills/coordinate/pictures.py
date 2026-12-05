@@ -1,4 +1,5 @@
 """Pictures of every screen before and after a ticket, and the screens that changed (ticket 200).
+It holds UI and UX line T4.
 
     python -I pictures.py --project <app folder> --before <folder or URL> --after <folder or URL> --out <dir>
                           [--diff <changed files>] [--repo <repo root>] [--app phone|desk] [--mask X Y W H]

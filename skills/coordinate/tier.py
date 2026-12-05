@@ -1,4 +1,5 @@
 """Test tiers (ticket 200): read a ticket's changed files and name its test tier. The builder does not choose.
+It holds UI and UX line T5.
 
     python -I tier.py --project <app folder> --diff <changed files> [--repo <repo root>] [--map <FEATURE-MAP.md>] [--json]
 

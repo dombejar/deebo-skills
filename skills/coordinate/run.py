@@ -296,7 +296,7 @@ def _counted(m):
 
 
 def feel_problems(value):
-    """What is wrong with a Feel line (ticket 183). It must be the last line of ui-ux/check.py, as it printed: one line,
+    """What is wrong with a Feel line (ticket 183), which holds UI and UX line T6. It must be the last line of ui-ux/check.py, as it printed: one line,
     split on " | ", each known part once, other parts (such as the project part) free. Its first word is the worst result
     its counts show. A fail is refused unless each failed line is marked " | older (<lines>)"."""
     line = value.strip()
@@ -448,7 +448,9 @@ def design_problems(design, dom, verdict=None):
     """The Design and Dom check lines of a screen change (ticket 196). Design names the picture size, whether the
     screen follows the design file, and the yes count. With the reviewer's verdict, the lines must carry its size,
     its design file answer, its counts, and each new "no" as new: only the reviewer or the coordinator moves a mark.
-    With no verdict, a mark other than new is refused: only the reviewer gives it."""
+    With no verdict, a mark other than new is refused: only the reviewer gives it.
+    This holds UI and UX line T2: a second agent judges, and the builder cannot overrule it (older.py files the
+    one ticket an older "no" gets)."""
     problems = []
     first = (design or "").strip()
     dom = (dom or "").strip()

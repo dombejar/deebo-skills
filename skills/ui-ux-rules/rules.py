@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Write and lint the rule block of the ui-ux-rules skill.
 
-The block in SKILL.md comes from the Rule lines of ui-ux/lines.jsonl. One place
-changes a line: the list. This script writes the block from it, and the lint
-fails when the two disagree.
+The block in SKILL.md comes from the Rule lines of ui-ux/lines.jsonl, and ends
+with the Person lines: what only a person can check. One place changes a line:
+the list. This script writes the block from it, and the lint fails when the
+two disagree.
 
     python skills/ui-ux-rules/rules.py           # lint; exit 1 on any problem
     python skills/ui-ux-rules/rules.py --write   # rewrite the block from the list
@@ -29,6 +30,9 @@ LINE_RX = re.compile(r"^\s*[-*]\s+\**([A-Z]\d+)\**\s*:\s?(.*)$")
 
 PARTS = {"All": "All apps", "Phone": "Phone app", "Desk": "Dense desktop tool"}
 EMPTY = "No rule lines here yet."
+# The Person lines' part, after the three parts of the Rule lines (ticket 201).
+PERSON = "A person checks"
+PERSON_NOTE = "A script cannot judge these. A person checks them, on the real screen."
 
 
 def load_rules(data: Path = DATA) -> list[dict]:
@@ -61,6 +65,9 @@ def render(records: list[dict]) -> str:
                 out += [f"### {group}", ""]
             out.append(f"- {r['id']}: {r['text']}")
         out.append("")
+    out += [f"## {PERSON}", "", PERSON_NOTE, ""]
+    out += [f"- {r['id']}: {r['text']}" for r in records if "Person" in r.get("kinds", [])] or [EMPTY]
+    out.append("")
     return "\n".join(out).rstrip("\n")
 
 
@@ -82,6 +89,7 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
     probs = []
     by_id = {r["id"]: r for r in records}
     rules = [r for r in records if "Rule" in r.get("kinds", [])]
+    people = [r for r in records if "Person" in r.get("kinds", [])]
     split = _split(text)
     if split is None:
         probs.append("the rules:start and rules:end markers must each appear once, in that order")
@@ -106,10 +114,17 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
         if not m:
             continue
         lid, words = m.group(1), m.group(2)
-        seen[lid] += 1
+        person = inside and part == PERSON
+        seen[(lid, person)] += 1
         rec = by_id.get(lid)
         if rec is None:
             probs.append(f"{lid}: the skill holds a line the list does not have")
+            continue
+        if person:
+            if "Person" not in rec.get("kinds", []):
+                probs.append(f"{lid}: the part {PERSON!r} holds a list line that is not a Person line")
+            elif words != rec["text"]:
+                probs.append(f"{lid}: its words differ from the list")
             continue
         if "Rule" not in rec.get("kinds", []):
             probs.append(f"{lid}: the skill holds a list line that is not a Rule line")
@@ -123,14 +138,17 @@ def lint_text(text: str, records: list[dict]) -> list[str]:
         elif part != PARTS.get(rec.get("fits")):
             probs.append(f"{lid}: fits {rec.get('fits')} but sits in the part {part!r}")
 
-    for lid, n in seen.items():
+    for (lid, person), n in seen.items():
         if n > 1:
-            probs.append(f"{lid}: appears {n} times")
+            probs.append(f"{lid}: appears {n} times" + (f" in the part {PERSON!r}" if person else ""))
     for r in rules:
-        if r.get("fits") not in PARTS and r["id"] not in seen:
+        if r.get("fits") not in PARTS and (r["id"], False) not in seen:
             probs.append(f"{r['id']}: its fits value {r.get('fits')!r} is not All, Phone or Desk")
-        elif r["id"] not in seen:
+        elif (r["id"], False) not in seen:
             probs.append(f"{r['id']}: the skill misses this Rule line")
+    for r in people:
+        if (r["id"], True) not in seen:
+            probs.append(f"{r['id']}: the skill misses this Person line, in the part {PERSON!r}")
 
     if not probs and split is not None and split[1] != _block(records):
         probs.append("the rule block is not what rules.py --write would write from the list")
