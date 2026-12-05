@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C15 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+form { max-width: 340px; } label { font-size: 14px; line-height: 20px; } input { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 8px; width: 100%; } .g { margin-bottom: 20px; } .g label { display: block; margin-bottom: 4px; } .side { display: flex; align-items: center; gap: 8px; } .side label { width: 90px; } .side input { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It breaks line C15 on purpose: the label for the email field sits beside it.</p>
+  <form id="login">
+    <div class="g side"><label for="email">Email</label><input id="email" type="email"></div>
+    <div class="g"><label for="pass">Password</label><input id="pass" type="password"></div>
+  </form>
+</main>
+</body>
+</html>

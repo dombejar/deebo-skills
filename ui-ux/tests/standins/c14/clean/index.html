@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C14 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+form { max-width: 340px; } label { display: block; font-size: 14px; margin-bottom: 4px; } input, select, textarea { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 8px; } .row { display: flex; gap: 8px; margin-bottom: 12px; } .row > div { flex: 1; min-width: 0; } .row input { width: 100%; } .one { margin-bottom: 12px; } .one input, .one textarea { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It keeps line C14: one column, and only short fields that belong together share a row.</p>
+  <form id="order">
+    <div class="one"><label for="email">Email</label><input id="email" type="email"></div>
+    <div class="one"><label for="street">Street address</label><input id="street"></div>
+    <div class="row"><div><label for="first">First name</label><input id="first"></div><div><label for="last">Last name</label><input id="last"></div></div>
+    <div class="row"><div style="flex:2"><label for="city">City</label><input id="city"></div><div><label for="zip">Zip</label><input id="zip"></div></div>
+    <div class="one"><label for="note">Message</label><textarea id="note" style="height:80px"></textarea></div>
+  </form>
+</main>
+</body>
+</html>

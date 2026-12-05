@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C14 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+form { max-width: 340px; } label { display: block; font-size: 14px; margin-bottom: 4px; } input, select, textarea { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 8px; } .row { display: flex; gap: 8px; margin-bottom: 12px; } .row > div { flex: 1; min-width: 0; } .row input { width: 100%; } .one { margin-bottom: 12px; } .one input, .one textarea { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It breaks line C14 on purpose: the email and phone fields share one row.</p>
+  <form id="order">
+    <div class="row"><div><label for="email">Email</label><input id="email" type="email"></div><div><label for="phone">Phone</label><input id="phone" type="tel"></div></div>
+    <div class="one"><label for="name">Name</label><input id="name" type="text"></div>
+  </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C14 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+form { max-width: 340px; } label { display: block; font-size: 14px; margin-bottom: 4px; } input, select, textarea { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 8px; } .row { display: flex; gap: 8px; margin-bottom: 12px; } .row > div { flex: 1; min-width: 0; } .row input { width: 100%; } .one { margin-bottom: 12px; } .one input, .one textarea { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It breaks line C14 on purpose: three rows of two short fields make two columns.</p>
+  <form id="signup">
+    <div class="row"><div><label for="a1">Nickname</label><input id="a1"></div><div><label for="a2">Pet name</label><input id="a2"></div></div>
+    <div class="row"><div><label for="b1">Shop code</label><input id="b1"></div><div><label for="b2">Aisle</label><input id="b2"></div></div>
+    <div class="row"><div><label for="c1">Lane</label><input id="c1"></div><div><label for="c2">Shelf</label><input id="c2"></div></div>
+  </form>
+</main>
+</body>
+</html>
