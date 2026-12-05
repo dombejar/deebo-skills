@@ -283,3 +283,23 @@ def test_a_check_that_does_not_load_stays_not_measured_in_the_result_file(tmp_pa
         res = run("--checks-dir", checks, "--result", out, "--line", "G6", *extra)
         assert "lines: G6 not measured" in res.stdout, res.stdout + res.stderr
         assert sum(ln.startswith("G6 not measured") for ln in res.stdout.splitlines()) == 1, res.stdout
+
+
+def test_the_house_rule_of_a_probe_check_applies_when_the_file_is_read(tmp_path):
+    """A probe line whose check sets HOUSE = WARN turns its saved fail to warn, as a direct run does."""
+    checks = tmp_path / "checks"
+    shutil.copytree(UIUX / "checks", checks, ignore=shutil.ignore_patterns("__pycache__"))
+    (checks / "h1.py").write_text((checks / "h1.py").read_text(encoding="utf-8") + "\nHOUSE = 'warn'\n",
+                                  encoding="utf-8")
+    f = _file(tmp_path, probe={"format": probe.RESULT_FORMAT, "version": probe.probe_version(checks)})
+    res = run("--checks-dir", checks, "--result", f)
+    assert res.returncode == 0 and "H1 warn:" in res.stdout and "lines: H1 warn" in res.stdout, \
+        res.stdout + res.stderr
+
+
+@pytest.mark.parametrize("change", [{"pages": [1]}, {"failed_loads": None}, {"lines": [7]},
+                                    {"findings": [{"line": "H1", "result": "fail", "part": "x", "value": "",
+                                                   "limit": "", "note": ""}]}])
+def test_a_result_file_with_a_part_of_the_wrong_kind_is_refused(tmp_path, change):
+    res = run("--result", _file(tmp_path, **change))
+    assert res.returncode == 2 and "not a result file" in res.stderr and "Traceback" not in res.stderr, res.stderr

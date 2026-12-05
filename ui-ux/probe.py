@@ -228,15 +228,21 @@ def read_result(path, checks_dir=None) -> dict:
         raise ResultError(f"{p.name} comes from an older probe, or another copy of it: it was made by probe "
                           f"{made_by.get('version')}, and this is probe {version}. "
                           f"Its checks differ, so its verdict could too. {again}")
-    shapes = {"app": str, "pages": list, "lines": list, "project": dict, "unready": list, "findings": list}
+    shapes = {"app": str, "pages": list, "lines": list, "project": dict, "unready": list, "findings": list,
+              "failed_loads": list}
     for key, kind in shapes.items():
         if not isinstance(data.get(key), kind):
             raise ResultError(f"{p.name} is not a result file: its {key} is missing or not a {kind.__name__}")
+    for key in ("pages", "lines", "failed_loads"):
+        if not all(isinstance(x, str) for x in data[key]):
+            raise ResultError(f"{p.name} is not a result file: its {key} hold something that is not words")
     try:
         data["unready"] = [Finding(**f) for f in data["unready"]]
         data["findings"] = [Finding(**f) for f in data["findings"]]
     except TypeError as exc:
         raise ResultError(f"{p.name} is not a result file: a finding is not whole ({exc})") from None
+    if not all(isinstance(f.part, dict) for f in data["unready"] + data["findings"]):
+        raise ResultError(f"{p.name} is not a result file: a finding's part is not a page and an element")
     return data
 
 

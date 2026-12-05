@@ -175,7 +175,8 @@ def main(argv=None) -> int:
             if c.line not in asked:
                 asked.append(c.line)
             if part == "probe" and saved is not None:
-                continue   # the result file holds what the probe found, and what it could not run
+                c.load()   # for its HOUSE only: the result file holds what the probe found
+                continue
             missing = None
             if not c.load():
                 missing = Finding(c.line, NOT_MEASURED, {}, note=c.error)
