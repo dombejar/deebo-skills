@@ -1,0 +1,8 @@
+/* A sample shop. Two parts share one transition rule. */
+.btn, .chip { transition: transform 120ms ease-out; }
+.btn:active { transform: scale(0.97); }
+.chip:active { transform: scale(0.96); }
+
+/* A time held in a custom property: the check cannot tell, so it stays quiet. */
+.tab { transition: transform var(--press-time) ease-out; }
+.tab:active { transform: scale(0.97); }

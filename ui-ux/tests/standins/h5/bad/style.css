@@ -1,0 +1,6 @@
+.card {
+  background: white;
+}
+.card:hover {
+  background: #f4f4f4;
+}

@@ -1,0 +1,3 @@
+.btn { transition: 0.12s cubic-bezier(0.4, 0, 0.2, 1); }
+.btn:active { transform: scale(0.97); }
+.tile:hover:not(:active) { transform: translateY(-1px); }

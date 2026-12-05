@@ -1,0 +1,5 @@
+/* A sample notes app. The long form names the property and the time apart. */
+.note {
+  transition-property: height;
+  transition-duration: 300ms;
+}
