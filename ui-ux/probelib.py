@@ -659,6 +659,17 @@ def ratio_text(r: float) -> str:
     return f"{math.floor(r * 100) / 100:g} to 1"
 
 
+
+def low_texts(page) -> list[tuple[dict, float]]:
+    """Each text part under its contrast limit, with that limit: 4.5, or 3
+    for large text. Greyed-out text is left out."""
+    out = []
+    for t in text_contrast(page):
+        need = 3.0 if large_text(t["size"], t["weight"]) else 4.5
+        if not t["disabled"] and t["ratio"] < need:
+            out.append((t, need))
+    return out
+
 # The saturated colors on the page (fills, text, borders): {hex, h, light, where}.
 PALETTE = r"""() => {
   const L = __looks, seen = new Map();

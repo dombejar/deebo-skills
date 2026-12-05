@@ -27,7 +27,10 @@ from uiux_core import load_lines  # noqa: E402
 
 LINES = load_lines()
 BUILT = ["L2", "L3", "L4", "L5", "L8", "L9", "L10", "L11", "L12", "L14", "L17",
-         "N1", "N3", "N4", "N5", "N6", "N7", "N8"]
+         "M6", "M8", "M10", "M11",
+         "N1", "N3", "N4", "N5", "N6", "N7", "N8",
+         "O3", "O7",
+         "R2", "R3", "R5"]
 
 
 def run(*args):
@@ -175,3 +178,71 @@ def test_just_past_a_limit_is_near(folder, want):
     hit = rows(res.stdout, f"{line} near:")
     assert any(want in r for r in hit), res.stdout
     assert any(("7.8% brighter" in r and "at most 7%" in r) or ("shown at 41%" in r and "38%" in r) for r in hit), hit
+
+
+# --- O1: a scan of the icons' stroke weights ---------------------------------
+
+def test_o1_is_a_scan_that_fails_by_the_house_rule():
+    mod = module("o1")
+    assert mod.LINE == "O1" and hasattr(mod, "scan_file") and not hasattr(mod, "measure")
+    assert LINES["O1"]["kinds"] == ["Scan"] and mod.HOUSE == house_result("O1") == "fail"
+
+
+@pytest.mark.parametrize("folder,part,weights", [
+    ("bad", "index.html:5", "2 and 1.5"),
+    ("bad-jsx", "Toolbar.jsx:7", "2 and 1.25"),
+    ("bad-css", "icons.css:2", "2 and 1"),
+])
+def test_two_icon_stroke_weights_on_one_screen_are_named(folder, part, weights):
+    res = run("--app", "phone", "--line", "O1", "--project", STANDINS / "o1" / folder)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert any(part in r and f"stroke weights {weights} on one screen" in r for r in rows(res.stdout, "O1 fail:")), res.stdout
+
+
+def test_o1_reads_three_weights_and_leaves_out_charts_and_variables():
+    o1 = module("o1")
+    page = ('<svg width="24" height="24" stroke-width="2"></svg>\n<svg viewBox="0 0 24 24"><path stroke-width="1.5"/></svg>\n'
+            '<Icon strokeWidth={1} />\n<Icon strokeWidth={weight} />\n'
+            '<svg width="600" height="300"><path stroke-width="3"/></svg>\n')
+    got = list(o1.scan_file("page.html", page))
+    assert len(got) == 1 and got[0].value == "stroke weights 2, 1.5 and 1 on one screen", got
+    assert got[0].part["line"] == 2
+    assert not list(o1.scan_file("one.html", '<svg width="24" stroke-width="2"></svg><svg width="24" stroke-width="2px"></svg>'))
+
+
+# --- Depth and dark ----------------------------------------------------------
+
+@pytest.mark.parametrize("line", ["M8", "M10"])
+def test_the_hover_and_flat_card_lines_fit_the_desk_only(line):
+    assert LINES[line]["fits"] == "Desk"
+    assert json.loads((STANDINS / line.lower() / "bad" / "expect.json").read_text(encoding="utf-8"))["app"] == "desk"
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("line", ["R2", "R3"])
+def test_a_page_with_no_dark_form_is_not_measured_for_a_dark_line(line):
+    res = check(line, "l3/clean")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert any("the page has no dark form" in r for r in rows(res.stdout, f"{line} not measured:")), res.stdout
+
+
+@pytest.mark.browser
+def test_contrast_is_read_in_light_and_again_in_dark():
+    dark = rows(check("R5", "r5/bad").stdout, "R5 fail:")
+    assert any("in dark, 2.51 to 1" in r for r in dark) and not any("in light" in r for r in dark), dark
+    light = rows(check("R5", "r5/bad-light").stdout, "R5 fail:")
+    assert any("in light, 2.84 to 1" in r for r in light), light
+
+
+@pytest.mark.browser
+def test_a_raised_part_darker_than_its_page_is_named_in_dark_too():
+    hit = rows(check("M6", "m6/bad-dark").stdout, "M6 warn:")
+    assert any("div#card" in r and r.split(": ", 2)[-1].startswith("in dark") for r in hit), hit
+
+
+def test_white_over_a_dark_background():
+    r3 = module("r3")
+    assert r3.white_over("#e0e0e0", "#121212") == pytest.approx(0.869, abs=0.002)
+    assert r3.white_over("#a0a0a0", "#121212") == pytest.approx(0.599, abs=0.002)
+    assert r3.white_over("#1d4ed8", "#121212") is None     # a color of its own
+    assert r3.white_over("#000000", "#121212") is None     # darker than what is under it

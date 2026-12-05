@@ -7,7 +7,7 @@ cut, never rounded: 4.49 is under 4.5. Greyed-out text is left out.
 """
 from __future__ import annotations
 
-from probelib import large_text, ratio_text, text_contrast
+from probelib import low_texts, ratio_text
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -16,21 +16,7 @@ HOUSE = house_result(LINE)
 MOST = 12
 
 
-def low_contrast(page, run, line):
-    """Each text part under its limit, as findings for `line` (L3, and R5 in dark)."""
-    found = 0
-    for t in text_contrast(page):
-        if t["disabled"]:
-            continue
-        need = 3.0 if large_text(t["size"], t["weight"]) else 4.5
-        if t["ratio"] >= need:
-            continue
-        found += 1
-        if found > MOST:
-            break
-        yield Finding(line, FAIL, {"page": run.label, "element": t["name"]},
-                      f"{ratio_text(t['ratio'])}, {t['fg']} on {t['bg']}", f"{need:g} to 1, never rounded up")
-
-
 def measure(page, run):
-    yield from low_contrast(page, run, LINE)
+    for t, need in low_texts(page)[:MOST]:
+        yield Finding(LINE, FAIL, {"page": run.label, "element": t["name"]},
+                      f"{ratio_text(t['ratio'])}, {t['fg']} on {t['bg']}", f"{need:g} to 1, never rounded up")

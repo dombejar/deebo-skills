@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Dialog under the dim layer</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+#dim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 50; }
+#box { position: fixed; top: 80px; left: 24px; right: 24px; background: #fff; padding: 16px; z-index: 40; }
+</style></head>
+<body><main>
+<p>Order 1024</p>
+<div id="dim"></div>
+<div id="box" role="dialog" aria-label="Cancel the order">Cancel the order?</div>
+</main></body></html>
