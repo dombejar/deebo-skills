@@ -19,6 +19,7 @@ a line the list does not have, or holds a line of the wrong kind. Standard libra
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import re
@@ -49,28 +50,55 @@ HOME = {
     "Report check": "a coordinate script that names it as \"UI and UX line <id>\"",
 }
 
-LINE_SET = re.compile(r'^LINE\s*=\s*["\']([A-Z]\d+)["\']', re.M)
-SCAN_HALF = re.compile(r"^def (?:scan_file|scan_project)\b", re.M)
-PROBE_HALF = re.compile(r"^def measure\b", re.M)
-REPORT_MARK = re.compile(r"\bUI and UX line ([A-Z]\d+)\b")
+HALVES = {"Scan": ("scan_file", "scan_project"), "Probe": ("measure",)}
+CHECK_NAME = re.compile(r"^[a-z0-9_]+$")
+# A naming check only: the script says it holds the line. A docstring may wrap between the words.
+REPORT_MARK = re.compile(r"\bUI\s+and\s+UX\s+line\s+([A-Z]\d+)\b")
 EXPLAINS = re.compile(r"Explains rules:\s*(.+)")
 LINE_ID = re.compile(r"\b[A-Z]\d+\b")
-QUESTION = re.compile(r"^\s*-\s+([A-Z]\d+):\s+(.*)$")
+QUESTION = re.compile(r"^\s*-\s+([A-Z]\d+):\s+(\S.*)$")
 FENCE = re.compile(r"^\s*(```|~~~)[^`~]*$")
 
 
+def _text(path: Path) -> str:
+    """A file's text. A bad byte is read as a stand-in mark, so it cannot stop the lint."""
+    return path.read_bytes().decode("utf-8", "replace")
+
+
 def load(path: Path = LINES) -> list[dict]:
-    """The list's records in its own order. The format lint (lint.py) runs first; a bad row is skipped here."""
+    """The list's records in its own order. The format lint (lint.py) runs first and names a bad row;
+    here a row with no id, or kinds that are not a list of words, is skipped."""
     out = []
-    for raw in path.read_bytes().decode("utf-8").split("\n"):
+    for raw in _text(path).split("\n"):
         if raw.strip():
             try:
                 rec = json.loads(raw)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
-            if isinstance(rec, dict) and isinstance(rec.get("id"), str) and isinstance(rec.get("kinds"), list):
+            kinds = rec.get("kinds") if isinstance(rec, dict) else None
+            if (isinstance(rec, dict) and isinstance(rec.get("id"), str) and isinstance(kinds, list)
+                    and all(isinstance(k, str) for k in kinds)):
                 out.append(rec)
     return out
+
+
+def _parts(src: str):
+    """(the LINE it sets, the names of its top-level functions), read as Python; None when it does not parse."""
+    try:
+        tree = ast.parse(src)
+    except (SyntaxError, ValueError):
+        return None
+    line, names = None, set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    names.add(t.id)
+                    if t.id == "LINE" and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                        line = node.value.value
+    return line, names
 
 
 def _module(path: Path, name: str):
@@ -84,9 +112,11 @@ def _expect_kinds(folder: Path) -> set[str]:
     kinds = set()
     for e in folder.glob("bad*/expect.json"):
         try:
-            kinds.add(json.loads(e.read_text(encoding="utf-8")).get("kind"))
-        except (OSError, ValueError, AttributeError):
+            kind = json.loads(_text(e)).get("kind")
+        except (OSError, ValueError, AttributeError, RecursionError):
             continue
+        if isinstance(kind, str):
+            kinds.add(kind.strip().lower())
     return kinds
 
 
@@ -103,22 +133,26 @@ def check_homes(records: list[dict], checks: Path = CHECKS, standins: Path = STA
         if not isinstance(name, str) or not name:
             probs.append(f"{r['id']}: a {' and '.join(halves)} line that names no check")
             continue
+        if not CHECK_NAME.match(name):
+            probs.append(f"{r['id']}: its check {name!r} is not a plain file name, such as \"{r['id'].lower()}\"")
+            continue
         named[name] = r["id"]
         path = checks / f"{name}.py"
         if not path.is_file():
             probs.append(f"{r['id']}: a {' and '.join(halves)} line with no check file, checks/{name}.py")
             continue
-        src = path.read_text(encoding="utf-8")
-        m = LINE_SET.search(src)
-        if not m:
+        parts = _parts(_text(path))
+        if parts is None:
+            probs.append(f"{r['id']}: checks/{name}.py is not Python that parses")
+            continue
+        line, defs = parts
+        if line is None:
             probs.append(f"{r['id']}: checks/{name}.py sets no LINE = \"{r['id']}\"")
-        elif m.group(1) != r["id"]:
-            probs.append(f"{r['id']}: checks/{name}.py holds line {m.group(1)}")
+        elif line != r["id"]:
+            probs.append(f"{r['id']}: checks/{name}.py holds line {line}")
         have = _expect_kinds(standins / name)
-        for kind, rx in (("Scan", SCAN_HALF), ("Probe", PROBE_HALF)):
-            if kind not in halves:
-                continue
-            if not rx.search(src):
+        for kind in halves:
+            if not defs & set(HALVES[kind]):
                 probs.append(f"{r['id']}: a {kind} line, but checks/{name}.py has no {kind.lower()} half")
             elif kind.lower() not in have:
                 probs.append(f"{r['id']}: a {kind} line with no bad {kind.lower()} stand-in "
@@ -126,9 +160,10 @@ def check_homes(records: list[dict], checks: Path = CHECKS, standins: Path = STA
     for path in sorted(checks.glob("*.py")):
         if path.name.startswith("_"):
             continue
-        m = LINE_SET.search(path.read_text(encoding="utf-8"))
-        if m and m.group(1) not in by_id:
-            probs.append(f"checks/{path.name}: holds line {m.group(1)}, which the list does not have")
+        parts = _parts(_text(path))
+        line = parts[0] if parts else None
+        if line is not None and line not in by_id:
+            probs.append(f"checks/{path.name}: holds line {line}, which the list does not have")
         elif path.stem not in named:
             probs.append(f"checks/{path.name}: no Scan or Probe line names it in its check field")
     if standins.is_dir():
@@ -149,7 +184,7 @@ def report_homes(records: list[dict], folder: Path = COORDINATE) -> list[str]:
     probs, found = [], {}
     by_id = {r["id"]: r for r in records}
     for path in sorted(folder.glob("*.py")):
-        for lid in REPORT_MARK.findall(path.read_text(encoding="utf-8")):
+        for lid in REPORT_MARK.findall(_text(path)):
             found.setdefault(lid, path.name)
             rec = by_id.get(lid)
             if rec is None:
@@ -168,7 +203,7 @@ def method_lines(records: list[dict], folder: Path = METHOD) -> list[str]:
     ids = {r["id"] for r in records}
     probs = []
     for path in sorted(folder.rglob("*.md")):
-        m = EXPLAINS.search(path.read_text(encoding="utf-8"))
+        m = EXPLAINS.search(_text(path))
         for lid in LINE_ID.findall(m.group(1)) if m else []:
             if lid not in ids:
                 probs.append(f"method/{path.relative_to(folder).as_posix()}: explains line {lid}, "
@@ -177,30 +212,36 @@ def method_lines(records: list[dict], folder: Path = METHOD) -> list[str]:
 
 
 def hq_root():
-    """An HQ checkout, or None: $HQ_ROOT, or a walk up from the working folder."""
+    """(an HQ checkout or None, why it could not be used): $HQ_ROOT, or a walk up from the working folder.
+    A $HQ_ROOT that is not a folder is an error, not a missing checkout."""
+    mod = _module(HQ_PATHS, "hq_paths_for_homes")
     try:
-        return _module(HQ_PATHS, "hq_paths_for_homes").hq_root(required=False)
-    except Exception:   # a bad $HQ_ROOT: the Ask lines are said to be not read
-        return None
+        return mod.hq_root(required=False), ""
+    except mod.HQPathError as e:
+        return None, str(e)
 
 
 def questions(text: str) -> dict[str, int]:
-    """How many questions each tagged line has in a question file. A line inside a code block does not count."""
+    """How many questions each tagged line has in a question file. A line inside a code block does not
+    count; a block closes only on the fence that opened it. A tag with no words after it is no question."""
     out: Counter = Counter()
-    fenced = False
+    fence = None
     for line in text.replace("\r\n", "\n").split("\n"):
-        if FENCE.match(line):
-            fenced = not fenced
+        f = FENCE.match(line)
+        if f and (fence is None or f.group(1) == fence):
+            fence = None if fence else f.group(1)
             continue
-        m = None if fenced else QUESTION.match(line)
+        m = None if fence else QUESTION.match(line)
         if m:
             out[m.group(1)] += 1
     return dict(out)
 
 
-def ask_homes(records: list[dict], hq) -> tuple[list[str], str]:
-    """Ask lines: a question in HQ's /to-spec file. (problems, a note when HQ was not read)."""
+def ask_homes(records: list[dict], hq, error: str = "") -> tuple[list[str], str]:
+    """Ask lines: one question each in HQ's /to-spec file. (problems, a note when HQ was not read)."""
     asks = [r["id"] for r in records if "Ask" in r["kinds"]]
+    if error:
+        return [f"HQ: {error}"], ""
     if hq is None:
         return [], (f"Ask: {len(asks)} lines; their questions are in HQ, which was not read here "
                     "(set HQ_ROOT to an HQ checkout)")
@@ -211,10 +252,12 @@ def ask_homes(records: list[dict], hq) -> tuple[list[str], str]:
         if not path.is_file():
             probs.append(f"HQ {rel.as_posix()}: no such file")
             continue
-        got = questions(path.read_text(encoding="utf-8"))
+        got = questions(_text(path))
         if rel == HQ_QUESTIONS[0]:
             spec = got
-        for lid in got:
+        for lid, n in got.items():
+            if n > 1:
+                probs.append(f"HQ {rel.name}: asks about line {lid} {n} times")
             if lid not in by_id:
                 probs.append(f"HQ {rel.name}: asks about line {lid}, which the list does not have")
             elif "Ask" not in by_id[lid]["kinds"]:
@@ -248,9 +291,10 @@ def lint(path: Path = LINES, hq="find", rules: bool = True) -> tuple[list[str], 
     """(problems, notes) for the list at path and the plugin's pieces. rules=False leaves out the
     rule file, for a caller that runs rules.py's own lint."""
     records = load(path)
+    error = ""
     if hq == "find":
-        hq = hq_root()
-    ask, note = ask_homes(records, hq)
+        hq, error = hq_root()
+    ask, note = ask_homes(records, hq, error)
     probs = (check_homes(records) + (rule_homes(records) if rules else []) + report_homes(records)
              + method_lines(records) + ask)
     return probs, [note] if note else []

@@ -134,6 +134,40 @@ def test_only_a_kind_with_no_home_counts_a_line_as_unhoused():
     assert homes.unhoused(probs) == ["D6", "K9", "C2", "H10", "A3", "A4", "T2", "B4"]
 
 
+def test_a_half_or_line_inside_a_string_does_not_count_and_an_assigned_half_does(tmp_path):
+    checks, standins = tree(tmp_path)
+    (checks / "a1.py").write_text('"""\nLINE = "A1"\ndef scan_file(path, text):\n"""\n', encoding="utf-8")
+    (checks / "a2.py").write_text('LINE = "A2"\ndef _impl(path, text):\n    return []\nscan_file = _impl\n',
+                                  encoding="utf-8")
+    standin(standins, "a1", "bad", "scan")
+    standin(standins, "a2", "bad", "Scan")   # a kind in capitals still counts
+    probs = homes.check_homes([rec("A1", ["Scan"], check="a1"), rec("A2", ["Scan"], check="a2")], checks, standins)
+    assert probs == ['A1: checks/a1.py sets no LINE = "A1"', "A1: a Scan line, but checks/a1.py has no scan half"]
+
+
+def test_odd_files_are_named_or_skipped_and_never_crash(tmp_path):
+    checks, standins = tree(tmp_path)
+    (checks / "a1.py").write_bytes(b'LINE = "A1"\n# \xff\ndef scan_file(path, text):\n    return []\n')
+    (checks / "a2.py").write_text("def (:\n", encoding="utf-8")
+    standin(standins, "a1", "bad", "scan")
+    for case, body in (("bad-list", '{"kind": ["scan"]}'), ("bad-json", "{nope"), ("bad-array", "[1]")):
+        (standins / "a2" / case).mkdir(parents=True)
+        (standins / "a2" / case / "expect.json").write_text(body, encoding="utf-8")
+    records = [rec("A1", ["Scan"], check="a1"), rec("A2", ["Scan"], check="a2"), rec("A3", ["Scan"], check="../a1")]
+    probs = homes.check_homes(records, checks, standins)
+    assert probs == ["A2: checks/a2.py is not Python that parses",
+                     "A3: its check '../a1' is not a plain file name, such as \"a3\""]
+
+
+def test_a_list_with_a_bad_byte_or_a_kind_that_is_not_text_still_counts(tmp_path):
+    good = rec("A1", ["Ask", "Eye"])
+    path = tmp_path / "lines.jsonl"
+    path.write_bytes((json.dumps(good) + "\n" + json.dumps(rec("A2", [["x"], "Eye"])) + "\n").encode() + b"\xff\n")
+    records = homes.load(path)
+    assert [r["id"] for r in records] == ["A1"]
+    assert dict(homes.counts(records))["Lines"] == 1
+
+
 def test_a_check_no_line_names_is_named(tmp_path):
     checks, standins = tree(tmp_path)
     check_file(checks, "a1", "A1")
@@ -145,7 +179,7 @@ def test_a_check_no_line_names_is_named(tmp_path):
 
 
 def test_a_report_check_line_needs_a_script_that_names_it(tmp_path):
-    (tmp_path / "run.py").write_text('"""Holds UI and UX line T6."""\n', encoding="utf-8")
+    (tmp_path / "run.py").write_text('"""Holds UI and UX\n    line T6, wrapped."""\n', encoding="utf-8")
     records = [rec("T2", ["Report check"]), rec("T6", ["Report check"])]
     probs = homes.report_homes(records, tmp_path)
     assert len(probs) == 1 and probs[0].startswith("T2: a Report check line that no script")
@@ -196,7 +230,27 @@ def test_with_no_hq_the_ask_lines_are_said_not_read_and_do_not_fail():
 def test_hq_root_comes_from_the_environment(tmp_path, monkeypatch):
     root = hq(tmp_path, "- A1: One job?\n")
     monkeypatch.setenv("HQ_ROOT", str(root))
-    assert Path(homes.hq_root()) == root.resolve()
+    got, error = homes.hq_root()
+    assert Path(got) == root.resolve() and error == ""
+
+
+def test_a_bad_hq_root_is_a_problem_not_a_missing_checkout(tmp_path, monkeypatch):
+    monkeypatch.setenv("HQ_ROOT", str(tmp_path / "nowhere"))
+    probs, notes = homes.lint(DATA, rules=False)
+    assert any(p.startswith("HQ: HQ_ROOT=") and "is not a folder" in p for p in probs)
+    assert notes == []
+
+
+def test_an_empty_or_repeated_ask_question_is_named(tmp_path):
+    root = hq(tmp_path, "- A1: \n- A4: One thing?\n- A4: Again?\n")
+    probs, _ = homes.ask_homes([rec("A1", ["Ask"]), rec("A4", ["Ask"])], root)
+    assert "A1: an Ask line with no question in HQ to-spec-extra-questions.md" in probs
+    assert "HQ to-spec-extra-questions.md: asks about line A4 2 times" in probs
+
+
+def test_a_code_block_closes_only_on_its_own_fence():
+    text = "~~~\n- A3: In the block?\n```\n- A4: Still in the block?\n~~~\n- A5: Out?\n"
+    assert homes.questions(text) == {"A5": 1}
 
 
 # --- the method copies ------------------------------------------------------------------------
@@ -278,5 +332,7 @@ def test_selfcheck_runs_the_homes_lint():
     sc = load(REPO / "scripts" / "selfcheck.py", "selfcheck_for_homes")
     got = sc.ui_ux_lint()
     assert all(not p.startswith("homes: rule file") for p in got)
+    rules = set(sc.ui_ux_rules_lint())
+    assert not rules & {p[len("homes: "):] for p in got}   # no problem said twice
     assert [p for p in got if p.startswith("homes: ")] == [
         "homes: " + p for p in homes.lint(DATA, rules=False)[0]]
