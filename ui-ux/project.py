@@ -9,6 +9,7 @@ the checks what the project is. Standard library only.
       "questions": "review/questions.md",    # the project's own question list
       "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}},
       "safe_to_tap": ["button#send-test"],  # risky-looking controls a probe may tap
+      "jobs": [{"name": "Buy socks", "steps": "walk/buy.json", "taps": 4}],
       "screens": {"note": {"url": "note.html", "files": ["site/note.js"]}},  # each screen's own files
       "look": ["site/*.css"],                # style files: a change to these alone is test tier 1
       "shared": ["site/frame.js", "server.py"]  # frame and server files: test tier 3
@@ -17,6 +18,12 @@ the checks what the project is. Standard library only.
 Every field is optional. Paths are relative to the project file.
 `screens`, `look` and `shared` tell skills/coordinate/tier.py which file is which.
 A file in none of them is unknown, and an unknown file is test tier 3.
+
+A job is one of the app's main jobs, for line A14. Its steps file is in the
+walkthrough's form, {"steps": [{"do": "click", "role": "button", "name": "Add"}, ...]},
+and the probe replays it from the page (hold and release are left to the
+walkthrough). "taps" is the spec's count of taps for
+the job; it may sit in the steps file instead, at its top level.
 """
 from __future__ import annotations
 
@@ -28,15 +35,28 @@ from pathlib import Path
 
 NAME = "ui-ux.json"
 FIELDS = ("app", "design_file", "icon_family", "pictures", "questions", "lines", "safe_to_tap",
-          "screens", "look", "shared")
+          "screens", "look", "shared", "jobs")
 SCREEN_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 SCREEN_FIELDS = ("url", "files")
+# What a job's steps may do, as in the walkthrough. A click or a tap counts as a tap.
+STEP_DOS = ("goto", "click", "tap", "fill", "press", "expect", "wait", "gone")
+TAP_DOS = ("click", "tap")
 # What a project may move a line to. The house result of a broken line is fail.
 MOVES = ("warn", "fail")
 
 
 class ProjectError(Exception):
     """The project file cannot be used. The command refuses, with this text."""
+
+
+@dataclass
+class Job:
+    """One main job: its name, its steps (walkthrough form) and the spec's tap count, if given."""
+
+    name: str
+    steps_file: Path
+    steps: list[dict]
+    taps: int | None = None
 
 
 @dataclass
@@ -54,6 +74,7 @@ class Project:
     look: list[str] = field(default_factory=list)  # style file paths or patterns
     shared: list[str] = field(default_factory=list)  # frame and server file paths or patterns
     has_files: bool = False  # the project file names screens, look or shared
+    jobs: list[Job] = field(default_factory=list)
 
     def changed_text(self) -> str:
         """For the Feel line: "changed J2 to warn, K4 to fail", or "changed none"."""
@@ -70,6 +91,7 @@ class Project:
             "questions": str(self.questions) if self.questions else None,
             "changed": self.changed, "safe_to_tap": self.safe_to_tap,
             "screens": self.screens, "look": self.look, "shared": self.shared,
+            "jobs": [{"name": j.name, "steps": str(j.steps_file), "taps": j.taps} for j in self.jobs],
         }
 
 
@@ -119,6 +141,44 @@ def _scales(design: Path) -> dict[str, list[float]]:
                            for s in steps)):
             raise ProjectError(f"design file {design}: scale {name!r} must be a list of finite numbers")
         out[name] = steps
+    return out
+
+
+def _count(v, where: str, path: Path) -> int | None:
+    if v is None:
+        return None
+    if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+        raise ProjectError(f"{path.name}: {where} taps must be a whole number of 1 or more")
+    return v
+
+
+def _jobs(base: Path, jobs, path: Path) -> list[Job]:
+    if not isinstance(jobs, list):
+        raise ProjectError(f"{path.name}: jobs must be a list, as "
+                           '[{"name": "Buy socks", "steps": "walk/buy.json", "taps": 4}]')
+    out = []
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise ProjectError(f"{path.name}: each job must be an object with a name and a steps file")
+        name = job.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ProjectError(f"{path.name}: a job has no name")
+        name = name.strip()
+        extra = sorted(set(job) - {"name", "steps", "taps"})
+        if extra:
+            raise ProjectError(f"{path.name}: job {name}: unknown field {', '.join(extra)}")
+        steps_file = _file(base, job.get("steps"), f"job {name} steps", path)
+        data = _json(steps_file, "steps file")
+        steps = data.get("steps") if isinstance(data, dict) else data   # or a bare list, as the walkthrough takes
+        if not isinstance(steps, list) or not steps:
+            raise ProjectError(f"steps file {steps_file} has no steps list")
+        for i, step in enumerate(steps, 1):
+            if not isinstance(step, dict) or step.get("do") not in STEP_DOS:
+                raise ProjectError(f"steps file {steps_file}: step {i} must do one of {', '.join(STEP_DOS)}")
+        taps = _count(job.get("taps"), f"job {name}", path)
+        if taps is None and isinstance(data, dict):
+            taps = _count(data.get("taps"), f"steps file {steps_file.name}:", path)
+        out.append(Job(name, steps_file, steps, taps))
     return out
 
 
@@ -191,6 +251,7 @@ def read(path: Path, line_ids) -> Project:
     p.shared = _patterns(data, "shared", path)
     p.screens = _screens(data.get("screens", {}), path)
     p.has_files = any(k in data for k in ("screens", "look", "shared"))
+    p.jobs = _jobs(base, data.get("jobs", []), path)
 
     lines = data.get("lines", {})
     if not isinstance(lines, dict):

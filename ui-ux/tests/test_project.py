@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 UIUX = HERE.parent
 CHECK = UIUX / "check.py"
@@ -269,3 +271,49 @@ def test_a_scale_step_that_is_not_a_finite_number_is_refused(tmp_path):
         (folder / "d.json").write_text(raw, encoding="utf-8")
         res = run("--line", "I2", "--project", folder)
         assert res.returncode == 2 and "space" in res.stderr, res.stdout + res.stderr
+
+
+# --- Jobs, for line A14 ------------------------------------------------------------
+
+def test_a_project_file_from_before_jobs_still_loads(tmp_path):
+    folder = project(tmp_path, {"app": "phone", "icon_family": "Made-up Icons",
+                                "lines": {"I2": {"to": "warn", "reason": "made up"}}})
+    res = run("--line", "I2", "--project", folder, "--json")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(res.stdout)["project_file"]["jobs"] == []
+
+
+def test_jobs_are_read_with_their_steps_and_the_spec_count(tmp_path):
+    folder = project(tmp_path, {"app": "phone", "jobs": [
+        {"name": "Buy socks", "steps": "walk/buy.json", "taps": 4},
+        {"name": "Find a shop", "steps": "walk/find.json"},
+        {"name": "Say hello", "steps": "walk/hello.json"},
+    ]})
+    (folder / "walk").mkdir()
+    (folder / "walk" / "buy.json").write_text(json.dumps(
+        {"steps": [{"do": "click", "role": "button", "name": "Add"}]}), encoding="utf-8")
+    (folder / "walk" / "find.json").write_text(json.dumps(
+        {"taps": 2, "steps": [{"do": "tap", "role": "link", "name": "Shops"}]}), encoding="utf-8")
+    (folder / "walk" / "hello.json").write_text(json.dumps(
+        [{"do": "fill", "role": "textbox", "name": "Note", "value": "hi"}]), encoding="utf-8")
+    res = run("--line", "I2", "--project", folder, "--json")
+    assert res.returncode == 0, res.stdout + res.stderr
+    jobs = json.loads(res.stdout)["project_file"]["jobs"]
+    assert [(j["name"], j["taps"]) for j in jobs] == [("Buy socks", 4), ("Find a shop", 2), ("Say hello", None)]
+    assert jobs[0]["steps"].endswith("buy.json")
+
+
+@pytest.mark.parametrize("job, steps, said", [
+    ({"name": "Buy", "steps": "walk/none.json"}, None, "does not exist"),
+    ({"name": "Buy", "steps": "walk/s.json", "taps": 0}, [{"do": "click", "text": "Add"}], "whole number"),
+    ({"name": "Buy", "steps": "walk/s.json"}, [{"do": "fly"}], "step 1 must do"),
+    ({"name": "Buy", "steps": "walk/s.json", "time": 3}, [{"do": "click", "text": "Add"}], "unknown field time"),
+    ({"steps": "walk/s.json"}, [{"do": "click", "text": "Add"}], "has no name"),
+])
+def test_a_job_that_cannot_be_used_is_refused(tmp_path, job, steps, said):
+    folder = project(tmp_path, {"app": "phone", "jobs": [job]})
+    if steps is not None:
+        (folder / "walk").mkdir()
+        (folder / "walk" / "s.json").write_text(json.dumps({"steps": steps}), encoding="utf-8")
+    res = run("--line", "I2", "--project", folder)
+    assert res.returncode == 2 and said in res.stderr, res.stderr

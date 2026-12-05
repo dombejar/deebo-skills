@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "nav#bar", "value": "the bottom bar leaves view on scroll", "result": "warn"}

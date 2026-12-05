@@ -98,6 +98,7 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
   "questions": "review/questions.md",
   "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}},
   "safe_to_tap": ["button#send-test"],
+  "jobs": [{"name": "Buy socks", "steps": "walk/buy.json", "taps": 4}],
   "screens": {"note": {"url": "note.html", "files": ["site/note.html", "site/note.js"]}},
   "look": ["site/*.css"],
   "shared": ["site/frame.js", "server.py"]
@@ -111,6 +112,7 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
 - `questions`: the project's own question list for the reviewer.
 - `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why. On a house fail line, `fail` only states that on purpose. On a house warn line, `fail` makes it block.
 - `safe_to_tap`: controls a probe may tap though they look risky, named as the output names them (`button#send-test`). A probe never taps a control whose words say it sends, posts, pays, orders, deletes or signs out, or one that submits a form with an action. It names each one "not measured: risky control". A made-up stand-in page may allow every tap with `<meta name="ui-ux-stand-in" content="safe to tap">`.
+- `jobs`: the app's main jobs, for line A14. `steps` is a steps file in the walkthrough's form, and `taps` is the spec's count of taps for the job; it may sit at the top of the steps file instead. A project file from before `jobs` loads as it did.
 
 - `screens`, `look` and `shared`: which file is which, for the test tier (`skills/coordinate/tier.py`, ticket 200). Each screen names the page that shows it (`url`, from the app's start URL or the folder that holds the pages) and its own files. `look` lists style files, and `shared` lists frame and server files. A path may hold `*`, which matches any text. A file in two screens counts as shared. A file in none of these lists is unknown, and an unknown file is test tier 3. `skills/coordinate/pictures.py` takes a picture of each screen before and after.
 
@@ -125,6 +127,8 @@ So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others wa
 The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. None of these lines needs a project's scale.
 
 The page checks for touch and motion share `probelib.py`. H2 and H3 are page checks at phone size: the gap between tappable parts, and the text size of fields. H4, I1, I3, I8 and I10 have a probe half beside their scan half. H4 presses each part a person taps and slides off before letting go, so nothing is clicked. It compares the part's look before and while pressed. I1, I3, I8 and I10 tap each part that may open something, such as a menu button, and read each motion the browser runs: its element, properties and declared time. I8 taps again, or presses Escape, to close. I10 opens the page as a device that asks for less motion. A motion a script draws frame by frame is not seen. With `--page`, a line that has no probe half yet is "not measured: the check holds no probe yet". A clean stand-in folder for a line with both halves runs its probe only when its name starts with `clean-page`.
+
+The page checks for a screen's structure, A7 to C20 in groups A to C, also use `probelib.py`. A12, A15, B3, B7, B8, C14, C15 and C20 only look, scroll or resize the window. A7, A14, B9, C10, C17 and C18 act on the page: they tap, follow a link, type or send a form. Before each tap they ask ticket 189's guard (`probelib.guard`, which uses `probe_kit.py`'s list and the project's `safe_to_tap`). A part that sends, pays or deletes is not tapped: it is "not measured: risky control". They also stop every request that could change something (`probelib.block_writes`). A14 replays each job and prints its tap count beside the spec's, as "3 taps, spec 4"; a higher count is named. A2 and B2 are Scan lines only.
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 
