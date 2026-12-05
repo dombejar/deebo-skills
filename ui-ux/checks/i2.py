@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import re
 
+from scanlib import house_result
 from uiux_core import FAIL, Finding
 
 LINE = "I2"
+# Its words give no number, so by the house rule its fails show as warn.
+HOUSE = house_result(LINE)
 LIMIT = "name each property, never all"
 STYLE_SHEETS = (".css", ".scss", ".sass", ".less")
 FILES = (".css", ".scss", ".sass", ".less", ".html", ".htm", ".js", ".jsx", ".mjs",

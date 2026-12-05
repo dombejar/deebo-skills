@@ -1,0 +1,5 @@
+.sheet {
+  transform: translateY(100%);
+  transition: transform 250ms ease-in;
+}
+.menu { transition: opacity 150ms linear; }

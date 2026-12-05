@@ -1,0 +1,13 @@
+/* transition: height 200ms was slow, so it is gone */
+.panel {
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+.fade { transition: opacity 150ms; }
+.all-rule { transition: all 200ms; }
+.reveal { transition: clip-path 200ms, background-color 150ms; }
+.panel.open { height: 120px; margin-top: 8px; }
+@keyframes slide {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes sized { from { opacity: 0; } to { opacity: 1; } }

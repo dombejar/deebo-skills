@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:4", "value": ".card transition 450ms (all else)", "result": "fail", "limit": "under 300 ms"}

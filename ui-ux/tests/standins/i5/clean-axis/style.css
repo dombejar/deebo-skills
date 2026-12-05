@@ -1,0 +1,5 @@
+/* An underline that grows along one side, and a progress bar: not a size change. */
+.nav a::after { transform: scaleX(0); transform-origin: left; transition: transform 200ms ease-out; }
+.nav a:hover::after { transform: scaleX(1); }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.progress-bar { animation: fill 2s linear forwards; }

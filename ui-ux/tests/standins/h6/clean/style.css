@@ -1,0 +1,2 @@
+body { touch-action: manipulation; }
+.map { touch-action: none; }
