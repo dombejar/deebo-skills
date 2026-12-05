@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "table#items", "value": "picking a row shows no batch bar at the top", "result": "warn"}

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S8 an ARIA header row</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}[role=row]{display:flex;height:40px;box-sizing:border-box;align-items:center}[role=row].head{height:56px}[role=cell],[role=columnheader]{flex:1;padding:0 8px}</style>
+</head>
+<body>
+<div role="table" id="items" aria-label="Made-up items"><div role="rowgroup"><div role="row" class="head"><div role="columnheader">Item</div><div role="columnheader">Count</div></div></div><div role="rowgroup"><div role="row"><div role="cell">Made-up item 1</div><div role="cell">1</div></div><div role="row"><div role="cell">Made-up item 2</div><div role="cell">2</div></div><div role="row"><div role="cell">Made-up item 3</div><div role="cell">3</div></div></div></div>
+</body>
+</html>

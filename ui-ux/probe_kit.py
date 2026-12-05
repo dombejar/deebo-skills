@@ -377,3 +377,28 @@ def wait_loaders(page) -> None:
     except Exception:
         pass
     settle(page)
+
+
+def risk_of(page, selector: str) -> dict | None:
+    """The control a selector names, as controls() gives it: {"name", "risky"}, with the
+    project file's safe_to_tap list applied. None when nothing matches."""
+    found = page.evaluate("(sel) => { " + NAME_JS + RISKY_JS
+                          + " const el = document.querySelector(sel);"
+                          + " return el ? {name: uiuxName(el), risky: uiuxRisky(el)} : null; }", selector)
+    if found and found["risky"] and any(found["name"] == s or found["name"].startswith(s + " ") for s in safe_to_tap()):
+        found["risky"] = ""
+    return found
+
+
+def risky_within(page, selector: str) -> dict | None:
+    """The first risky button inside what a selector names, as risk_of gives it, or None.
+    Every button counts, not only the one Enter would press: a key handler may press any."""
+    found = page.evaluate("(sel) => { " + NAME_JS + RISKY_JS
+                          + " const box = document.querySelector(sel); if (!box) return [];"
+                          + " return [...box.querySelectorAll('button, input[type=submit], input[type=button],"
+                          + " input[type=image], [role=button]')].map(el => ({name: uiuxName(el), risky: uiuxRisky(el)})); }",
+                          selector)
+    for c in found:
+        if c["risky"] and not any(c["name"] == s or c["name"].startswith(s + " ") for s in safe_to_tap()):
+            return c
+    return None

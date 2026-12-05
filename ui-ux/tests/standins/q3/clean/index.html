@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3 a kind dialog</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}[role=dialog]{position:fixed;top:40px;left:16px;right:16px;padding:16px;background:#fff;border:2px solid #333}[hidden]{display:none}</style>
+</head>
+<body>
+<button id="open" type="button">Open settings</button>
+<div id="box" role="dialog" aria-modal="true" aria-label="Made-up settings" hidden>
+<label>Made-up name <input id="first"></label>
+<button id="done" type="button">Done</button>
+</div>
+<a id="after" href="#x">A link after the dialog</a>
+<script>
+const box = document.getElementById('box'), opener = document.getElementById('open');
+opener.addEventListener('click', () => { box.hidden = false; document.getElementById('first').focus(); });
+document.getElementById('done').addEventListener('click', () => { box.hidden = true; opener.focus(); });
+box.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const f = [...box.querySelectorAll('input, button')];
+  const i = f.indexOf(document.activeElement);
+  if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  if (e.shiftKey && i === 0) { e.preventDefault(); f[f.length - 1].focus(); }
+});
+box.addEventListener('keydown', e => { if (e.key === 'Escape') { box.hidden = true; opener.focus(); } });
+</script>
+</body>
+</html>

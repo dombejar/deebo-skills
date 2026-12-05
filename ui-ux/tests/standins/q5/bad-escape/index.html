@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q5 Escape stays</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<label for="pick">Made-up place</label>
+<input id="pick" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list">
+<ul id="list" role="listbox" hidden><li role="option" id="o1">Made-up place 1</li><li role="option" id="o2">Made-up place 2</li><li role="option" id="o3">Made-up place 3</li></ul><script>
+const box = document.getElementById('pick'), list = document.getElementById('list');
+const opts = [...list.querySelectorAll('[role=option]')];
+let at = -1;
+const show = (on) => { list.hidden = !on; box.setAttribute('aria-expanded', on ? 'true' : 'false'); if (!on) { at = -1; box.removeAttribute('aria-activedescendant'); } };
+box.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); show(true); at = Math.min(at + 1, opts.length - 1); box.setAttribute('aria-activedescendant', opts[at].id); }
+  if (e.key === 'Enter' && at >= 0) { e.preventDefault(); box.value = opts[at].textContent; show(false); }
+  
+});
+</script>
+</body>
+</html>

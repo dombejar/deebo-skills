@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "table#items", "value": "the header row scrolls out of view", "result": "warn"}

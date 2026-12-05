@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "window.alert", "value": "an alert shows when the app starts", "result": "warn"}
