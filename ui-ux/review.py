@@ -13,7 +13,8 @@ pictures and the project's own question list. --app on the command line wins ove
   Otherwise the house list, ui-ux/questions.jsonl: one question for each Eye line that fits the kind of app.
   The design file question (T3) is asked only when there is a design file, and the reference pictures
   question (A20) only when there are reference pictures.
-- --tower: the ticket changes the Tower, so the four Dom check questions are added (DC1 to DC4).
+- --tower: the ticket changes the Tower, so the four Dom check questions are added (DC1 to DC4). The Tower's
+  pictures are phone size, so a phone-width --shot is taken too, even for a desk app.
 
 It writes nothing but the brief. Standard library only.
 """
@@ -44,7 +45,8 @@ TOWER = (
     "Does it look tidy and finished?",
     "Can every picture and its words be read on the phone?",
 )
-MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+MARKER = re.compile(r"^\s*(?:>\s*)?(?:[-*+]\s+|\d+[.)]\s+)?")
+BOLD = re.compile(r"^(\*\*|__)(.+)\1$")
 
 
 class BriefError(Exception):
@@ -83,6 +85,7 @@ def project_questions(path: Path) -> list:
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         text = MARKER.sub("", line).strip()
+        text = BOLD.sub(r"\2", text).strip()
         if text.endswith("?") and not text.startswith("#"):
             out.append(("Q%d" % (len(out) + 1), text, False))
     if not out:
@@ -112,12 +115,13 @@ def brief(app: str | None, project_dir: Path | None, project_file: str | None, s
         raise BriefError("the kind of app is %s; pass --app phone or desk, or set app in the project file"
                          % (repr(kind) if kind else "not set"))
     w, h = table[kind]
+    widths = [w * k for k in SCALES] + ([table["phone"][0] * k for k in SCALES] if tower else [])
     for shot in shots:
         try:
             got = png_width(Path(shot))
         except OSError as e:
             raise BriefError(f"{shot} cannot be read: {e}") from None
-        if got not in [w * k for k in SCALES]:
+        if got not in widths:
             raise BriefError(f"{shot} is {got} wide; a {kind} picture is {w} wide (or {2 * w} or {3 * w} at a higher scale). "
                              f"Take it again at {w}x{h}, as the walkthrough's --size {kind if kind == 'phone' else 'desktop'} does")
     if proj and proj.questions:
@@ -171,6 +175,7 @@ def main(argv=None) -> int:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(text, encoding="utf-8")
         print(f"brief written: {a.out}")
     print(text, end="")

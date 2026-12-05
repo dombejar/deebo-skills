@@ -237,6 +237,32 @@ class Verdict(Base):
         self.assertIn("not checked", r.stderr)
 
 
+class RoundTwo(Base):
+    def test_older_written_with_extra_words_is_still_seen(self):
+        for bracket in ("(home, new, older.)", "(home, new, older (I2))", "(home, new, now older)", "(home (older), new)",
+                        "(home, new, Report-only)"):
+            self.assertRefused(report(GOOD.replace("(home, new, ticket #12)", bracket)), "A3", verdict=VERDICT)
+            self.assertRefused(report(GOOD.replace("(home, new, ticket #12)", bracket)), "A3")
+
+    def test_a_verdict_with_no_design_line_is_refused(self):
+        no_screen = HEAD.replace("Browser: 3 PASS, 0 FAIL\n", "").split("Feel:")[0] + TAIL
+        self.assertRefused(no_screen, "Design", "verdict", verdict=VERDICT)
+
+    def test_the_ticket_id_finds_its_verdict_in_any_case(self):
+        moved = report(GOOD.replace("(home, new, ticket #12)", "(home, older)")).replace("Ticket: t-7", "Ticket: T-7")
+        self.assertRefused(moved, "reviewer marked it new", verdict=VERDICT)
+
+    def test_the_reviewer_counts_read_the_new_design_line(self):
+        sys.path.insert(0, str(COORD))
+        import run
+        self.assertEqual(run._reviewer_hits("375x812 | design file follows | 62/62 yes", "Design", {}), {"Design": "clean"})
+        self.assertEqual(run._reviewer_hits("375x812 | no design file | 62/62 yes", "Design", {}), {"Design": "clean"})
+        self.assertEqual(run._reviewer_hits("375x812 | no design file | 61/62 yes; A3 no (home, new)", "Design", {}),
+                         {"Design": "found"})
+        self.assertEqual(run._reviewer_hits("375x812 | design file does not follow (spacing) | 62/62 yes", "Design", {}),
+                         {"Design": "found"})
+
+
 class FromReviewPy(Base):
     def test_a_brief_from_review_py_is_read(self):
         brief = self.run_dir / "design" / "t-7.brief.md"

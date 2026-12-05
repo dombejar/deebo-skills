@@ -413,21 +413,18 @@ def brief_problems(verdict, brief):
 
 
 def _no_items(value):
-    """Each "<id> no (...)" in a report line, as (id, its marks). A screen name may hold brackets of its own."""
+    """Each "<id> no (...)" in a report line, as (id, its marks). A screen name may hold brackets of its own.
+    Every mark word anywhere in the bracket counts, in any case, so "now older" or "older (I2)" is still older."""
     out = []
     for m in re.finditer(r"(?<![\w-])(%s) no \(" % QID, value):
-        depth, parts, part = 1, [], ""
+        depth, inside = 1, ""
         for ch in value[m.end():]:
             depth += {"(": 1, ")": -1}.get(ch, 0)
             if depth == 0:
                 break
-            if ch == "," and depth == 1:
-                parts.append(part)
-                part = ""
-            else:
-                part += ch
-        parts.append(part)
-        out.append((m.group(1), [w.strip().lower() for w in parts if w.strip().lower() in MARK_WORDS]))
+            inside += ch
+        words = [w.lower() for w in re.findall(r"(?<![\w-])(new|older|report-only)(?![\w-])", inside, re.I)]
+        out.append((m.group(1), list(dict.fromkeys(words))))
     return out
 
 
@@ -495,7 +492,7 @@ def design_problems(design, dom, verdict=None):
             got = marks.get(k) if named.get(k) == line_name else None
             if got is None:
                 problems.append("%s leaves out %s, which the reviewer marked no, %s" % (line_name, k, mark))
-            elif mark not in got or (mark == "new" and ("older" in got or "report-only" in got)):
+            elif mark not in got or set(got) - {"new", mark}:
                 problems.append("%s marks %s %s, but the reviewer marked it %s. Only the reviewer or the coordinator "
                                 "can change that" % (line_name, k, " ".join(got) or "with no mark", mark))
     return problems
@@ -559,7 +556,9 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems += design_problems(dict(pairs)["Design"], dict(pairs).get("Dom check"), verdict)
         if verdict is not None and verdict.get("brief") is not None:
             problems += brief_problems(verdict, verdict["brief"])
-    elif dict(pairs).get("Design", "").strip():
+    if "picture size" in design_shape and verdict is not None and "Design" not in dict(pairs):
+        problems.append("the reviewer wrote a design verdict for this ticket, but the report has no Design line")
+    if "picture size" not in design_shape and dict(pairs).get("Design", "").strip():
         print("run.py: note: the Design and Dom check lines were not checked against the design verdict: this run's "
               "rules copy is from before ticket 196", file=sys.stderr)
     if feature_map is not None:
@@ -1358,6 +1357,9 @@ def _reviewer_hits(value, line_key, reviewers):
     text = value.strip()
     if not text:
         return {}
+    design = DESIGN_LINE.match(text) if line_key == "Design" else None
+    if design:  # the size and a followed or absent design file are not findings; a design file not followed is
+        text = ("found: design file not followed; " if "does not follow" in design.group(3) else "") + text[design.start(4):]
     hits = {}
     for clause in re.split(r"\s*;\s*|\n+|(?<=\.)\s+", text):
         clause = re.sub(r"^-\s+", "", clause).strip()
@@ -1807,9 +1809,12 @@ def main(argv=None):
             ticket = re.match(r"Ticket:\s*(\S+)", text)
             if verdict_file is None and ticket and re.fullmatch(r"[\w.#-]+", ticket.group(1)):
                 # reports/t-24.md, or a report moved to reports/old/: look a few folders up for design/<ticket>.txt
+                want = (ticket.group(1) + ".txt").lower()
                 for up in Path(a.file).resolve().parents[1:4]:
-                    if (up / "design" / (ticket.group(1) + ".txt")).is_file():
-                        verdict_file = up / "design" / (ticket.group(1) + ".txt")
+                    named = [f for f in sorted((up / "design").glob("*.txt")) if f.name.lower() == want] \
+                        if (up / "design").is_dir() else []
+                    if named:
+                        verdict_file = named[0]
                         break
             verdict = None
             if verdict_file:

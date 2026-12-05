@@ -256,3 +256,27 @@ def test_the_brief_goes_to_a_file(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "Size: phone, 375x812" in out.read_text(encoding="utf-8")
     assert str(out) in r.stdout
+
+
+# --- round 2 -----------------------------------------------------------------------------------
+
+def test_the_brief_folder_is_made_when_it_is_missing(tmp_path):
+    out = tmp_path / "run" / "design" / "t-7.brief.md"
+    r = run("--app", "phone", "--out", out)
+    assert r.returncode == 0, r.stderr
+    assert out.is_file()
+
+
+def test_a_quoted_or_bold_project_question_is_read(tmp_path):
+    d = project(tmp_path, app="phone", questions="review/questions.md")
+    (d / "review" / "questions.md").write_text("> Is the price shown first?\n- **Is the map quiet?**\n", encoding="utf-8")
+    out = run("--project", d).stdout
+    assert "Q1: Is the price shown first?" in out and "Q2: Is the map quiet?" in out
+
+
+def test_a_tower_picture_is_phone_size_even_for_a_desk_app(tmp_path):
+    d = project(tmp_path, app="desk")
+    tower = png(tmp_path / "tower.png", 375, 812)
+    assert run("--project", d, "--tower", "--shot", tower).returncode == 0
+    r = run("--project", d, "--shot", tower)
+    assert r.returncode != 0 and "1440" in r.stderr

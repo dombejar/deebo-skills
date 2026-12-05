@@ -117,7 +117,8 @@ python ui-ux/review.py --project <folder> [--app phone|desk] [--shot <png>]... [
 - The design file question (T3) is asked only when there is a design file, and the reference pictures question (A20) only when there are reference pictures. A question the pictures cannot settle is marked (report-only).
 - Write the brief to `<run folder>/design/<ticket id>.brief.md`. The reviewer writes its verdict beside it, `<ticket id>.txt`, and `run.py report` checks the verdict against the brief.
 - The questions are the project's own list when the project file names one: each line that ends with `?`, as Q1, Q2 and on. Otherwise they come from `questions.jsonl`, the house list: one question for each Eye line that fits the kind of app. The house list names no person.
-- `--tower` adds the four Dom check questions, DC1 to DC4, for a ticket that changes the Tower. A ticket that changes an app's screen gets none.
+- `--tower` adds the four Dom check questions, DC1 to DC4, for a ticket that changes the Tower. A ticket that changes an app's screen gets none. With `--tower`, a phone-width `--shot` is taken even for a desk app.
+- A project question is a line that ends with `?`, after any list marker, `>` or bold. A question wrapped over two lines is read as its last line only.
 
 `lint.py` also reads `questions.jsonl`: it fails when an Eye line has no question, or a question is on a line that is not an Eye line.
 
