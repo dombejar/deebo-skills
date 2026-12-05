@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "desk", "part": "app.js:2", "value": "one-letter shortcut \"n\" on the whole page", "result": "warn"}
