@@ -7,7 +7,8 @@ must its header: an align="right", a style with text-align right or end, a
 class a style sheet in the project aligns right or end, a framework class
 (text-right, text-end, has-text-right), or a rule for that column
 (td:nth-child(3), td:last-child, td:not(:first-child), td:nth-child(n+2), or
-every td), or its row, row group or table aligns right. A cell whose words come from
+every td), or its row, row group or table aligns right. A JSX style
+({{ textAlign: 'right' }}) counts. A cell whose words come from
 code ({row.total}) is not read, and a table with merged cells is left out. A
 column whose header names an ID, a year, a code or a phone number is left out,
 and so is a version (1.2.3).
@@ -27,7 +28,7 @@ LIMIT = "numbers and their header align right"
 FRAMEWORK = {"text-right", "text-end", "has-text-right", "align-right", "right-aligned", "text-md-right", "text-md-end"}
 NUMBER = re.compile(r"^[-+−(]?\s*[$€£¥]?\s*\d[\d,.\s]*%?\)?$")
 VERSION = re.compile(r"\d\.\d+\.\d")
-RIGHT = re.compile(r"text-align\s*:\s*(?:right|end)\b", re.I)
+RIGHT = re.compile(r"text-align\s*:\s*(?:right|end)\b|textAlign\s*:\s*[\"'](?:right|end)[\"']", re.I)
 NAMES = re.compile(r"^(?:#|no\.?|id|ids|code|ref|year|zip|zip code|postcode|post code|phone|tel)$|\b(?:id|year|zip|phone|code)$", re.I)
 
 

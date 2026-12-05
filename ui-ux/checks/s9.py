@@ -2,7 +2,7 @@
 
 The scan reads the tables in pages and components. A table whose widest row
 holds one or two cells is named (a table with role="presentation" is layout,
-and left out). A table's toolbar is a role="toolbar" part, or a part whose class
+and left out; so is one whose rows are made in code, such as cols.map). A table's toolbar is a role="toolbar" part, or a part whose class
 names a toolbar or actions, that ends just before the table or starts just
 after it. Its actions are the buttons and links in it, not counting those in a
 menu or a <details> that folds them away. More than five is named.
@@ -27,8 +27,11 @@ FOLDED = re.compile(r"<details\b.*?</details\s*>|<menu\b.*?</menu\s*>|<(\w+)\b[^
 
 
 def _width(table) -> int:
+    """The cells in the widest row, or 0 when a row's cells come from code ({cols.map(...)}): not counted."""
     best = 0
     for row in elements(table.inner, ["tr"]):
+        if re.search(r"\{", re.sub(r"<[^>]*>", " ", row.inner)):
+            return 0
         n = 0
         for cell in elements(row.inner, ["th", "td"]):
             span = cell.tag.attr("colspan", "colSpan")

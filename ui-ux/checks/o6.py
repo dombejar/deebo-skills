@@ -4,7 +4,8 @@ The scan reads pages and components. A button (a <button>, or a part with
 role="button") that holds an icon (an <svg>, an <img>, an <i>, an icon-font
 span such as material-icons, or a component named ...Icon or Icon...) and no
 words is named when it has no aria-label, aria-labelledby or title, its picture
-has no alt, and its svg has no <title>. An icon font's word ("delete") is not a
+has no alt, its svg has no <title>, and the icon itself has no aria-label or
+title. An icon font's word ("delete") is not a
 name. A button whose words come from code ({label}, {{ label }}), or whose
 attributes come from a spread ({...props}) or an Angular binding, is not judged.
 """
@@ -28,6 +29,8 @@ ICON_FONT = re.compile(r"<(span|i)\b[^>]*class(?:Name)?\s*=\s*[\"'][^\"']*(?<![\
                        + r"(?![\w-])[^\"']*[\"'][^>]*>.*?</\1\s*>", re.S)
 SVG = re.compile(r"<svg\b.*?</svg\s*>", re.S)
 SVG_NAME = re.compile(r"<svg\b[^>]*\baria-label\s*=\s*[\"'][^\"']+|<title\b[^>]*>\s*[^<\s]", re.S)
+# A name on the icon itself, as <TrashIcon aria-label="Delete" /> or <i title="Delete">, names the button.
+ICON_NAME = re.compile(r"<[\w.-]+\b[^>]*\b(?:aria-label|aria-labelledby|title)\s*=\s*(?:\"[^\"]*\S[^\"]*\"|'[^']*\S[^']*'|\{)", re.S)
 ALT = re.compile(r"<img\b[^>]*\balt\s*=\s*(?:\"[^\"]*\S[^\"]*\"|'[^']*\S[^']*'|\{)", re.S)
 CODE = re.compile(r"\{\{|\{(?!/)")
 
@@ -46,7 +49,7 @@ def scan_file(path: str, text: str):
         if tag.name != "button" and (tag.attr("role") or "").strip() != "button":
             continue
         inner = el.inner
-        if not ICON.search(inner) or _named(tag) or ALT.search(inner) or SVG_NAME.search(inner):
+        if not ICON.search(inner) or _named(tag) or ALT.search(inner) or SVG_NAME.search(inner) or ICON_NAME.search(inner):
             continue
         rest = SVG.sub(" ", ICON_FONT.sub(" ", inner))
         rest = re.sub(r"<[^>]*>", " ", rest)   # tags, with their attributes
