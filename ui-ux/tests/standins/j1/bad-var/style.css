@@ -1,0 +1,6 @@
+:root {
+  --gap-odd: 10px;
+}
+.card {
+  gap: var(--gap-odd);
+}
