@@ -13,7 +13,9 @@ cannot hold 45 characters on a 375 px phone, and line K1 needs 16 px. Over 75
 is still named on a phone, a narrower column under 45 is named, and desk is
 judged as set out above.
 Leaves out: text of under 80 characters, text of one line, headings,
-buttons, and text that is hidden. Words in inline parts (a link or a bold
+buttons, text that is hidden, text set in a vertical writing mode, and text
+in a card that sits beside another card (a grid or a row of cards: a short
+blurb, not a column of reading text). Words in inline parts (a link or a bold
 word inside a paragraph) are not counted in the average, only the words set
 straight in the block.
 """
@@ -36,6 +38,21 @@ READ = r"""() => {
     if (t.reading && t.lines >= 2) found.set(t.element + '|' + t.text, t);
   }
   const canvas = document.createElement('canvas').getContext('2d');
+  // Text in a card that sits beside another card (a grid or a row of cards)
+  // is a short blurb, not a column of reading text.
+  const inRow = el => {
+    let up = el;
+    for (let depth = 0; up && up.parentElement && depth < 5; depth++, up = up.parentElement) {
+      const a = L.vbox(up);
+      if (!a) continue;
+      for (const k of up.parentElement.children) {
+        if (k === up) continue;
+        const b = L.vbox(k);
+        if (b && a.t < b.b - 0.5 && b.t < a.b - 0.5 && (b.l >= a.r - 0.5 || a.l >= b.r - 0.5)) return true;
+      }
+    }
+    return false;
+  };
   const out = [];
   for (const el of document.querySelectorAll('body *')) {
     const own = L.ownText(el);
@@ -43,6 +60,7 @@ READ = r"""() => {
     const t = found.get(L.name(el) + '|' + own.slice(0, 200));
     if (!t) continue;
     const s = getComputedStyle(el);
+    if (!s.writingMode.startsWith('horizontal') || inRow(el)) continue;
     const full = el.getBoundingClientRect().width >= 0.9 * document.documentElement.clientWidth;
     canvas.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
     const avg = canvas.measureText(own).width / own.length + t.letter_px;

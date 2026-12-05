@@ -14,7 +14,10 @@ The line's "the smallest step is 4, and most gaps are on 8" is the design
 file's business: the check reads the scale the file gives and does not judge
 the scale itself.
 Parts that overlap, inline parts, parts placed with position absolute or
-fixed, and parts inside a block of running text are left out. The line's
+fixed, parts inside a block of running text, parts a box spreads apart
+(justify-content space-between and the like, or an auto margin: see layoutlib
+spread), and two inline-level parts with a space between them in the markup
+(the browser's word space) are left out. The line's
 scan half is another ticket's.
 """
 from __future__ import annotations
@@ -43,13 +46,19 @@ READ = r"""() => {
     }
     // The parts next to each other in this box, in order. A block of running
     // text (a box with words of its own) and inline or placed parts are left out.
-    if ([...el.childNodes].some(k => k.nodeType === 3 && k.textContent.trim())) continue;
+    if (L.ownText(el) || L.spread(el)) continue;
     const kids = [...el.children].filter(k => {
       const s = getComputedStyle(k);
       return s.display !== 'inline' && s.position !== 'absolute' && s.position !== 'fixed';
     }).map(k => [k, L.vbox(k)]).filter(([k, b]) => b);
     for (let i = 0; i + 1 < kids.length; i++) {
       const [a, ab] = kids[i], [b, bb] = kids[i + 1];
+      // Two inline-level parts with a space between them in the markup sit
+      // a word space apart: the browser's space, not a gap anyone set.
+      const inlineLevel = k => getComputedStyle(k).display.startsWith('inline');
+      let spaced = false;
+      for (let n = a.nextSibling; n && n !== b; n = n.nextSibling) if (n.nodeType === 3) spaced = true;
+      if (spaced && inlineLevel(a) && inlineLevel(b)) continue;
       const down = bb.t - ab.b, across = bb.l - ab.r;
       let g = null;
       if (down >= -0.5 && bb.t >= ab.t) g = down;

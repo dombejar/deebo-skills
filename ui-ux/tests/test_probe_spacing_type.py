@@ -207,3 +207,67 @@ def test_j4_leaves_out_checkboxes_and_reads_each_form_on_its_own(tmp_path):
              " input[type=checkbox] { display: inline; margin: 0 12px 0 0; } form { margin-bottom: 0; }")
     res = run("--app", "phone", "--line", "J4", "--page", f)
     assert res.returncode == 0 and "J4 pass" in res.stdout, res.stdout + res.stderr
+
+
+# --- Fix round 2: ordinary pages the second review found named ---------------------
+
+def lines_run(page_file, app, *lines, project_file=None):
+    args = ["--app", app]
+    for line in lines:
+        args += ["--line", line]
+    args += ["--page", page_file]
+    if project_file:
+        args += ["--project-file", project_file]
+    return run(*args)
+
+
+@pytest.mark.browser
+def test_a_chevron_at_a_rows_end_is_not_an_icon_far_from_its_text(tmp_path):
+    chevron = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M5 3l5 5-5 5" stroke="#333" fill="none"/></svg>'
+    f = page(tmp_path, f'<ul style="list-style: none; padding: 0">'
+                       f'<li style="display: flex; justify-content: space-between"><span>Profile</span>{chevron}</li>'
+                       f'<li style="display: flex"><span>Orders</span><span style="margin-left: auto">{chevron}</span></li></ul>')
+    res = lines_run(f, "phone", "J7")
+    assert res.returncode == 0 and "J7 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_grid_of_article_cards_is_not_a_stack_of_sections(tmp_path):
+    cards = "".join(f'<article style="border: 1px solid #999; padding: 16px">Card {c}</article>' for c in "ABCDEF")
+    f = page(tmp_path, f'<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px">{cards}</div>')
+    res = lines_run(f, "desk", "J8")
+    assert res.returncode == 0 and "J8 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_card_blurbs_in_a_row_are_not_columns_of_reading_text(tmp_path):
+    blurb = "A sturdy everyday bag with room for a laptop, a lunch box and a spare jumper or two."
+    cards = "".join(f'<div style="padding: 16px"><p style="font-size: 14px">{blurb}</p></div>' for _ in range(4))
+    f = page(tmp_path, f'<div style="display: grid; grid-template-columns: repeat(4, 220px); gap: 24px">{cards}</div>')
+    res = lines_run(f, "desk", "J17")
+    assert res.returncode == 0 and "J17 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_the_space_between_inline_buttons_and_a_spread_row_are_not_gaps_off_the_scale(tmp_path):
+    f = page(tmp_path, '<div><button style="padding: 8px 16px">One</button> <button style="padding: 8px 16px">Two</button></div>'
+                       '<div style="display: flex; justify-content: space-between"><span>Logo</span><span>Menu</span></div>',
+             "button { font: inherit; border: 1px solid #999; background: #eee; }")
+    pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32, 48, 64]})
+    res = lines_run(f, "desk", "J1", project_file=pf)
+    assert not [ln for ln in lines_of(res.stdout, "J1 fail") if "apart" in ln], res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_one_line_button_with_the_page_line_height_is_not_named_but_a_heading_is(tmp_path):
+    f = page(tmp_path, '<h2 id="t" style="line-height: 1.5">Confirm</h2><button style="line-height: 1.5">Add to cart</button>')
+    res = lines_run(f, "desk", "K7")
+    hits = lines_of(res.stdout, "K7 fail")
+    assert len(hits) == 1 and "h2#t" in hits[0], res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_text_drawn_in_an_svg_is_a_picture_not_page_text(tmp_path):
+    f = page(tmp_path, '<p>Sales this week.</p><svg width="200" height="40"><text x="0" y="20" font-size="9">Mon</text></svg>')
+    res = lines_run(f, "phone", "K1", "K3")
+    assert "K1 pass" in res.stdout and "K3 pass" in res.stdout, res.stdout + res.stderr

@@ -9,10 +9,12 @@ A page check, on the desk size. Reads two kinds of pair:
   fails; 31 up to 32 px is near.
 - Form parts: two fieldsets that follow each other in one parent. "About 32"
   is read as 24 to 40 px: a gap outside that is named.
-Leaves out: sections that sit side by side, pairs with a hidden part, divs
-that are not direct children of main or body (cards, rows: no way to tell
-they are sections), form parts other than fieldsets, and any pair that
-overlaps. The 12-column grid is another line's.
+Leaves out: sections that sit side by side, and every pair in a box that sets
+any of its parts side by side (a grid or a wrapped row of cards: its rows are
+not stacked sections), pairs with a hidden part, divs that are not direct
+children of main or body (cards, rows: no way to tell they are sections), form
+parts other than fieldsets, and any pair that overlaps. The 12-column grid is
+another line's.
 """
 from __future__ import annotations
 
@@ -42,6 +44,11 @@ READ = r"""() => {
   for (const p of parents) {
     if (!L.shown(p)) continue;
     const kids = [...p.children].filter(k => !placed(k) && L.vbox(k));
+    // A box that sets any parts side by side (a grid of cards, a wrapped row)
+    // lays out rows, not stacked sections: its rows are left out.
+    const boxes = kids.map(k => L.vbox(k));
+    const sideBySide = boxes.some((a, i) => boxes.some((b, j) => j > i && a.t < b.b - 0.5 && b.t < a.b - 0.5));
+    if (sideBySide) continue;
     for (let i = 1; i < kids.length; i++) {
       const a = kids[i - 1], b = kids[i];
       const ab = L.vbox(a), bb = L.vbox(b);

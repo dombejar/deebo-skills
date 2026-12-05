@@ -10,7 +10,10 @@ to a space before them (line J12; see layoutlib). A gap over 8 px fails; over
 8 up to 9 px is near.
 Leaves out: icons with no text beside them in their parent (an icon-only
 button), icons larger than 32 px (pictures, not icons), an icon inside
-another icon, hidden icons, and icons that overlap their text.
+another icon, hidden icons, icons that overlap their text, icons in a row
+that spreads its parts apart (a chevron pushed to the row's end: see
+layoutlib spread), and icons more than 48 px from the nearest words, which
+are not a pair.
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ MAX_FINDINGS = 30
 
 READ = r"""() => {
   const L = window.__lay;
+  const NEAREST = 48;
   const FONT = /icon|awesome|material|symbols/i;
   const PUA = /^[-\s]*$/;
   const iconish = el => {
@@ -62,7 +66,7 @@ READ = r"""() => {
     if (r.width <= 0 || r.height <= 0 || r.width > 32 || r.height > 32) continue;
     const box = {l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY};
     const parent = el.parentElement;
-    if (!parent) continue;
+    if (!parent || L.spread(parent)) continue;   // a chevron pushed to the row's end is not beside the words
     const pieces = [];
     for (const k of parent.childNodes) {
       if (k === el) continue;
@@ -79,7 +83,8 @@ READ = r"""() => {
       const g = Math.max(dx, dy);
       if (best === null || g < best) best = g;
     }
-    if (best !== null) out.push({name: L.name(el), gap: best});
+    // Farther than NEAREST px, the icon and the words are not a pair: a row's end, a logo beside a menu.
+    if (best !== null && best <= NEAREST) out.push({name: L.name(el), gap: best});
   }
   return out;
 }"""

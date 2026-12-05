@@ -121,6 +121,7 @@ LIB = r"""(() => {
     const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
     for (let el = walk.currentNode; el; el = walk.nextNode()) {
       if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG'].includes(el.tagName.toUpperCase())) continue;
+      if (el.closest('svg')) continue;   // a chart label or a logo drawn in an svg is a picture
       const own = ownText(el);
       if (!own || !shown(el)) continue;
       const box = (() => { let b = null; for (const k of el.childNodes) if (k.nodeType === 3) b = join(b, textBox(k)); return b; })();
@@ -154,7 +155,32 @@ LIB = r"""(() => {
     return own.replace(/\s+/g, ' ').trim();
   };
   const drawn = (el) => DRAWN.has(el.tagName.toUpperCase());
-  window.__lay = {shown, hasEdge, vbox, textBox, name, texts, lineHeight, join, clear, drawn, ownText, DRAWN};
+  // Whether a box spreads its parts apart (justify-content space-between,
+  // space-around or space-evenly, or a part with an auto side margin): the
+  // space between them is then what is left over, not a gap anyone set. A
+  // used margin is a number, so an auto margin is read from the style rules.
+  const autoSide = (st) => st && (st.marginLeft === 'auto' || st.marginRight === 'auto'
+    || st.marginInlineStart === 'auto' || st.marginInlineEnd === 'auto');
+  const autoMargin = (k) => {
+    if (autoSide(k.style)) return true;
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch (e) { continue; }   // a sheet the page cannot read
+      for (const rule of rules)
+        try { if (rule.style && rule.selectorText && k.matches(rule.selectorText) && autoSide(rule.style)) return true; }
+        catch (e) { /* a selector this browser cannot match */ }
+    }
+    return false;
+  };
+  const spreads = new Map();
+  const spread = (el) => {
+    if (!spreads.has(el)) {
+      const s = getComputedStyle(el);
+      spreads.set(el, /^space-(between|around|evenly)$/.test(s.justifyContent) || [...el.children].some(autoMargin));
+    }
+    return spreads.get(el);
+  };
+  window.__lay = {shown, hasEdge, vbox, textBox, name, texts, lineHeight, join, clear, drawn, ownText, spread, DRAWN};
 })()"""
 
 

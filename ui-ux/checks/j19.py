@@ -3,8 +3,11 @@
 A page check, on the desk size. Reads each open dialog: dialog[open],
 [role=dialog] and [role=alertdialog] that show.
 Text: each block of words inside it (a heading or a paragraph, not a button).
-The width of its longest line is set against the dialog's inner width (its
-width less its padding and border). Over 80% is named.
+The width of its longest line is set against the dialog's width, as the line
+says. Over 80% is named. This is the line read as written: a paragraph that
+wraps across the whole inside of a dialog with little padding is named, since
+the line asks for text narrower than its box (a max width on the text, or
+padding of 10% a side).
 Buttons: when the last row of the dialog holds exactly 2 buttons with words
 on them, each must start in the right half of the dialog (up to 5% of the width
 short of the middle is allowed: two buttons of a quarter each leave no room
@@ -37,10 +40,7 @@ READ = r"""() => {
     if (!L.shown(d)) continue;
     const r = d.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
-    const s = getComputedStyle(d);
-    const px = k => parseFloat(s[k]) || 0;
-    const inner = r.width - px('paddingLeft') - px('paddingRight') - px('borderLeftWidth') - px('borderRightWidth');
-    const info = {name: L.name(d), width: r.width, left: r.left + scrollX, inner, texts: [], buttons: []};
+    const info = {name: L.name(d), width: r.width, left: r.left + scrollX, texts: [], buttons: []};
     const walk = document.createTreeWalker(d, NodeFilter.SHOW_ELEMENT);
     for (let el = walk.nextNode(); el; el = walk.nextNode()) {
       if (!L.shown(el)) continue;
@@ -84,12 +84,12 @@ def measure(page, run):
         return Finding(LINE, FAIL, {"page": run.label, "element": element}, value, limit)
 
     for d in page.evaluate(READ):
-        if d["inner"] <= 0:
+        if d["width"] <= 0:
             continue
         for t in d["texts"]:
-            if t["width"] > TEXT_MAX * d["inner"] + 0.5:
-                f = find(f"{t['name']} in {d['name']}", f"text {_pct(t['width'] / d['inner'])} of the dialog's width",
-                         "text at most 80% of the dialog's inner width")
+            if t["width"] > TEXT_MAX * d["width"] + 0.5:
+                f = find(f"{t['name']} in {d['name']}", f"text {_pct(t['width'] / d['width'])} of the dialog's width",
+                         "text at most 80% of the dialog's width")
                 if f:
                     yield f
         btns = d["buttons"]
