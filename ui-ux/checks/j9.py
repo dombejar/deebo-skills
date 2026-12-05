@@ -33,9 +33,7 @@ READ = r"""() => {
   const BLOCK = /^(P|LI|DD|BLOCKQUOTE|FIGCAPTION|DIV)$/;
   for (const el of document.querySelectorAll('body *')) {
     if (!BLOCK.test(el.tagName) || !L.shown(el)) continue;
-    let own = '';
-    for (const k of el.childNodes) if (k.nodeType === 3) own += k.textContent;
-    own = own.replace(/\s+/g, ' ').trim();
+    const own = L.ownText(el);
     if (!own || (el.tagName === 'DIV' && own.length < 40)) continue;
     const s = getComputedStyle(el);
     if (s.display === 'inline' || s.display === 'contents') continue;

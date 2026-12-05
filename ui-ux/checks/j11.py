@@ -29,7 +29,6 @@ MAX_FINDINGS = 20
 
 READ = r"""() => {
   const L = window.__lay;
-  const DRAWN = ['IMG', 'SVG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'IFRAME', 'METER', 'PROGRESS'];
   const SKIP = ['HTML', 'BODY', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'HR', 'OPTION'];
   const parts = [];
   for (const el of document.querySelectorAll('body *')) {
@@ -41,7 +40,7 @@ READ = r"""() => {
     const s = getComputedStyle(el);
     if (s.position === 'absolute' || s.position === 'fixed' || s.display === 'contents') continue;
     let box = null;
-    if (DRAWN.includes(tag) || (L.hasEdge(el) && s.display !== 'inline')) {
+    if (L.drawn(el) || (L.hasEdge(el) && s.display !== 'inline')) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) box = {l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY};
     } else if (s.display !== 'inline') {

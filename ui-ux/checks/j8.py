@@ -2,8 +2,9 @@
 
 A page check, on the desk size. Reads two kinds of pair:
 - Sections: two visible siblings that follow each other, stacked, where each
-  is a section, article, header, footer, nav, aside or main, or a div that
-  is a direct child of main or body and holds 2 or more parts. The gap is
+  is a section, article or main, or a div that is a direct child of main or
+  body and holds 2 or more parts. A header, nav, footer or aside never
+  counts: an app bar is not a page section. The gap is
   from one visible edge to the next (line J12; see layoutlib). Under 32 px
   fails; 31 up to 32 px is near.
 - Form parts: two fieldsets that follow each other in one parent. "About 32"
@@ -27,7 +28,7 @@ MAX_FINDINGS = 30
 
 READ = r"""() => {
   const L = window.__lay;
-  const KINDS = ['SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'NAV', 'ASIDE', 'MAIN'];
+  const KINDS = ['SECTION', 'ARTICLE', 'MAIN'];
   const placed = k => { const p = getComputedStyle(k).position; return p === 'absolute' || p === 'fixed'; };
   const isSection = el => {
     if (KINDS.includes(el.tagName)) return true;

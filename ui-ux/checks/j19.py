@@ -31,7 +31,7 @@ MAX_FINDINGS = 30
 
 READ = r"""() => {
   const L = window.__lay;
-  const clear = c => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+  const clear = L.clear;
   const out = [];
   for (const d of document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog]')) {
     if (!L.shown(d)) continue;
@@ -76,7 +76,7 @@ def measure(page, run):
     layoutlib.load(page)
     n = 0
 
-    def find(dialog, element, value, limit):
+    def find(element, value, limit):
         nonlocal n
         if n >= MAX_FINDINGS:
             return None
@@ -88,7 +88,7 @@ def measure(page, run):
             continue
         for t in d["texts"]:
             if t["width"] > TEXT_MAX * d["inner"] + 0.5:
-                f = find(d, f"{t['name']} in {d['name']}", f"text {_pct(t['width'] / d['inner'])} of the dialog's width",
+                f = find(f"{t['name']} in {d['name']}", f"text {_pct(t['width'] / d['inner'])} of the dialog's width",
                          "text at most 80% of the dialog's inner width")
                 if f:
                     yield f
@@ -104,13 +104,13 @@ def measure(page, run):
         for b in row:
             where = f"{b['name']} in {d['name']}"
             if b["l"] < d["left"] + d["width"] * (0.5 - HALF_SLACK) - 0.5:
-                f = find(d, where, f"starts at {_pct((b['l'] - d['left']) / d['width'])} across the dialog",
+                f = find(where, f"starts at {_pct((b['l'] - d['left']) / d['width'])} across the dialog",
                          "buttons in the right half")
                 if f:
                     yield f
             share = b["w"] / d["width"]
             if share < WIDTH_MIN - 0.005 or share > WIDTH_MAX + 0.005:
-                f = find(d, where, f"{_pct(share)} of the dialog's width", "a button 20 to 30% of the dialog's width")
+                f = find(where, f"{_pct(share)} of the dialog's width", "a button 20 to 30% of the dialog's width")
                 if f:
                     yield f
         left, right = row
@@ -121,6 +121,6 @@ def measure(page, run):
         if main is None and left["filled"] != right["filled"]:
             main = left if left["filled"] else right
         if main is left and not (right["submit"] or right["primary"]):
-            f = find(d, f"{left['name']} in {d['name']}", "the main button is on the left", "the main button on the right")
+            f = find(f"{left['name']} in {d['name']}", "the main button is on the left", "the main button on the right")
             if f:
                 yield f

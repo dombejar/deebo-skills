@@ -10,7 +10,9 @@ largest gap, by more than 0.5 px, is named.
 Leaves out: parts the browser draws (img, svg, input, button, select,
 textarea, video, hr), html and body, boxes with words of their own among
 their parts, inline and placed (absolute or fixed) parts, boxes whose parts
-overlap, and boxes with fewer than 2 visible parts.
+overlap, boxes with fewer than 2 visible parts, boxes set to justify-content
+space-between, space-around or space-evenly, and rows where a part has an auto
+left or right margin (the gap there is spread space, not a set gap).
 """
 from __future__ import annotations
 
@@ -26,19 +28,32 @@ MAX_FINDINGS = 30
 
 READ = r"""() => {
   const L = window.__lay;
-  const SKIP = ['HTML', 'BODY', 'IMG', 'SVG', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'VIDEO', 'CANVAS', 'HR',
-                'IFRAME', 'PICTURE', 'OBJECT', 'EMBED', 'METER', 'PROGRESS', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'];
+  // L.drawn covers the drawn parts; PICTURE, OBJECT and EMBED are added here.
+  const SKIP = ['HTML', 'BODY', 'PICTURE', 'OBJECT', 'EMBED', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'];
+  // A used margin is a number, so an auto margin is read from the style rules.
+  const autoMargin = k => {
+    const auto = st => st.marginLeft === 'auto' || st.marginRight === 'auto';
+    try {
+      if (auto(k.style)) return true;
+      for (const sheet of document.styleSheets) for (const rule of sheet.cssRules)
+        if (rule.style && rule.selectorText && k.matches(rule.selectorText) && auto(rule.style)) return true;
+    } catch (e) { /* a sheet the page cannot read */ }
+    return false;
+  };
   const out = [];
   for (const el of document.querySelectorAll('body *')) {
-    if (SKIP.includes(el.tagName.toUpperCase()) || !L.shown(el) || !L.hasEdge(el)) continue;
+    if (SKIP.includes(el.tagName.toUpperCase()) || L.drawn(el) || !L.shown(el) || !L.hasEdge(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
-    if ([...el.childNodes].some(k => k.nodeType === 3 && k.textContent.trim())) continue;
+    if (L.ownText(el)) continue;
+    const es = getComputedStyle(el);
+    if (/^space-(between|around|evenly)$/.test(es.justifyContent)) continue;
     const kids = [...el.children].filter(k => {
       const s = getComputedStyle(k);
       return s.display !== 'inline' && s.display !== 'contents' && s.position !== 'absolute' && s.position !== 'fixed';
     }).map(k => L.vbox(k)).filter(b => b);
     if (kids.length < 2) continue;
+    if ([...el.children].some(autoMargin)) continue;
     let overlap = false, gap = 0, all = null;
     for (let i = 0; i < kids.length; i++) {
       all = L.join(all, kids[i]);

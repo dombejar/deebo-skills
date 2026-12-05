@@ -7,9 +7,11 @@ and the average width of one character in its own font (the canvas width of
 its text divided by its length, plus any letter space). Characters per line
 is the one divided by the other. Outside 45 to 75 is named: a fail, or near
 within 3 characters of either end (42 to 45, 75 to 78).
-On a 375 px phone, 16 px text in a 343 px column gives about 40 to 47
-characters, so a phone page can fall short here. That is a real finding on
-that line: it is reported, not hidden.
+On a phone, a text that runs the full width the screen gives it (its box is
+90% or more of the viewport width) is not named for being under 45: 16 px text
+cannot hold 45 characters on a 375 px phone, and line K1 needs 16 px. Over 75
+is still named on a phone, a narrower column under 45 is named, and desk is
+judged as set out above.
 Leaves out: text of under 80 characters, text of one line, headings,
 buttons, and text that is hidden. Words in inline parts (a link or a bold
 word inside a paragraph) are not counted in the average, only the words set
@@ -36,16 +38,15 @@ READ = r"""() => {
   const canvas = document.createElement('canvas').getContext('2d');
   const out = [];
   for (const el of document.querySelectorAll('body *')) {
-    let own = '';
-    for (const k of el.childNodes) if (k.nodeType === 3) own += k.textContent;
-    own = own.replace(/\s+/g, ' ').trim();
+    const own = L.ownText(el);
     if (!own) continue;
     const t = found.get(L.name(el) + '|' + own.slice(0, 200));
     if (!t) continue;
     const s = getComputedStyle(el);
+    const full = el.getBoundingClientRect().width >= 0.9 * document.documentElement.clientWidth;
     canvas.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
     const avg = canvas.measureText(own).width / own.length + t.letter_px;
-    out.push({name: t.element, width: t.box.r - t.box.l, avg, cpl: (t.box.r - t.box.l) / avg});
+    out.push({name: t.element, width: t.box.r - t.box.l, avg, full, cpl: (t.box.r - t.box.l) / avg});
   }
   return out;
 }"""
@@ -54,7 +55,10 @@ READ = r"""() => {
 def measure(page, run):
     layoutlib.load(page)
     n = 0
+    phone = run.app == "phone"
     for t in page.evaluate(READ):
+        if phone and t["full"] and t["cpl"] < LOW:
+            continue
         result = judge(t["cpl"], LOW, NEAR_BY) if t["cpl"] < LOW else judge(t["cpl"], HIGH, NEAR_BY, False)
         if result != "pass" and n < MAX_FINDINGS:
             n += 1

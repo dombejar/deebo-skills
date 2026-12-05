@@ -30,7 +30,8 @@ READ = r"""() => {
   const L = window.__lay;
   const DRAWN = ['IMG', 'SVG', 'VIDEO', 'CANVAS', 'IFRAME', 'HR', 'PICTURE', 'OBJECT', 'EMBED', 'METER', 'PROGRESS',
                  'HTML', 'BODY', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'];
-  const clear = c => !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+  const clear = L.clear;
+  // Local list, not L.DRAWN: text fields, selects and buttons are boxes here, not skipped.
   const pageBg = (() => {
     for (const e of [document.body, document.documentElement]) {
       const c = getComputedStyle(e).backgroundColor;
