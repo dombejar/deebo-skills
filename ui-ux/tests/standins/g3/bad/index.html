@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G3 late picture</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button { min-width: 48px; min-height: 48px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Sample shop</h1>
+<p>A made-up page for line G3.</p>
+<img id="hero" alt="A made-up picture" >
+<p>Some words under the picture.</p>
+<button id="buy">Buy</button>
+<script>
+setTimeout(() => { document.getElementById('hero').src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='200'><rect width='300' height='200' fill='%23ccc'/></svg>"; }, 300);
+</script>
+</body>
+</html>
