@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#banner", "value": "12 px top-left corner at the left edge", "result": "warn"}
