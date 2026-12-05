@@ -5,7 +5,7 @@ height as a ratio of its size (line-height normal is measured, as the
 browser sets it: about 1.15 for most fonts, so a button left at its default
 passes). A ratio outside 1 to 1.35 fails; within 0.05 of the range it is
 near. Leaves out text that is not shown. A heading whose words sit in a
-child element is read through that child. Up to 30 findings a page.
+child element (a span in the h1) is read through that child. Up to 30 findings a page.
 """
 from __future__ import annotations
 

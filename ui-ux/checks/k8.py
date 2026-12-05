@@ -8,7 +8,9 @@ A page check. Reads each shown text and judges three things:
 - Letter space: any text under -0.04 em fails (the limit is sharp; 0.001
   em is allowed for rounding).
 - Across sizes: a larger size must not have a line height more than 0.1
-  looser (as a ratio) than a smaller size. Each size takes the line height
+  looser (as a ratio) than a smaller size. Only two sizes are compared
+  where the larger is at least 1.25 times the smaller (a heading against
+  body text), so 16 px at 1.6 beside 14 px at 1.4 passes. Each size takes the line height
   most of its characters have, among text of two or more lines outside
   buttons, rounded to 0.5 px. A larger size that is looser than a smaller
   one by more than 0.1 fails, named with both sizes.
@@ -62,7 +64,7 @@ def measure(page, run):
         first.setdefault(s, t)
     ratio = {s: c.most_common(1)[0][0] for s, c in per.items()}
     for s in sorted(ratio):
-        looser = [(ratio[small], small) for small in ratio if small < s and ratio[s] - ratio[small] > GAP + 0.0005]
+        looser = [(ratio[small], small) for small in ratio if s >= small * 1.25 - 0.001 and ratio[s] - ratio[small] > GAP + 0.0005]
         if looser and n < MAX_FINDINGS:
             n += 1
             r, small = min(looser)

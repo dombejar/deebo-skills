@@ -30,7 +30,7 @@ READ = r"""() => {
   const all = [...document.querySelectorAll('body, body *')].filter(e => !SKIP.includes(e.tagName.toUpperCase()));
   const holders = all.filter(el => {
     if (!L.shown(el)) return false;
-    return [...el.childNodes].some(k => k.nodeType === 3 && k.textContent.trim());
+    return !!L.ownText(el);
   });
   const clips = (s) => ['hidden', 'clip'].includes(s.overflowX) || ['hidden', 'clip'].includes(s.overflowY);
   const scrolls = (s) => ['auto', 'scroll'].includes(s.overflowX) || ['auto', 'scroll'].includes(s.overflowY);

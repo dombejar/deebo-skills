@@ -7,7 +7,9 @@ at least 8 characters of text outside headings and buttons are set in it
 and it is at least 0.5 px under body. Each such size should be body minus
 1.5 to 2.5. Outside that is a fault, named with the size and one element
 that uses it; within 0.5 px of the range it is near. Leaves out headings,
-buttons, text that is not shown, and sizes bigger than body.
+buttons, text that is not shown, and sizes bigger than body. It is
+literal to the line on purpose: a 12 px tag beside 16 px body is 4 less
+and fails, because the line says about 2 less.
 """
 from __future__ import annotations
 

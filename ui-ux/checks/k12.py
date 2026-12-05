@@ -2,10 +2,9 @@
 
 A page check. Reads the body text size (the size most characters are set
 in, outside headings and buttons) and each shown heading (h1 to h6, or
-role heading, when the text sits in the heading element itself). A heading
+role heading, with text in a child element of one too). A heading
 under 1.25 times the body size fails; from 1.2 up it is near. Leaves out
-text that is not shown, headings whose words sit in a child element (a span
-in the heading), and pages with no body text to compare. Up to 30 findings.
+text that is not shown, and pages with no body text to compare. Up to 30 findings.
 """
 from __future__ import annotations
 
