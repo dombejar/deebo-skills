@@ -136,8 +136,8 @@ def test_a_gap_off_the_scale_is_named_with_its_two_parts(tmp_path):
     f = page(tmp_path, '<p id="one" style="margin-bottom: 20px">Free returns.</p><p id="two">Fast delivery.</p>')
     pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32]})
     res = run("--app", "phone", "--line", "J1", "--page", f, "--project-file", pf)
-    assert res.returncode == 1, res.stdout + res.stderr
-    assert any('p#one' in ln and 'p#two' in ln and "20 px apart" in ln for ln in lines_of(res.stdout, "J1 fail")), \
+    assert res.returncode == 0, res.stdout + res.stderr   # J lines warn by default
+    assert any('p#one' in ln and 'p#two' in ln and "20 px apart" in ln for ln in lines_of(res.stdout, "J1 warn")), \
         res.stdout
 
 
@@ -148,7 +148,7 @@ def test_a_column_gap_is_read_from_box_to_box_not_from_uneven_text(tmp_path):
              ".cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; } .cols p { margin: 0; }")
     pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32]})
     res = run("--app", "desk", "--line", "J1", "--page", f, "--project-file", pf)
-    fails = lines_of(res.stdout, "J1 fail")
+    fails = lines_of(res.stdout, "J1 warn")
     assert len(fails) == 1 and "p#short" in fails[0] and "20 px apart" in fails[0], res.stdout + res.stderr
 
 
@@ -166,7 +166,7 @@ def test_a_label_farther_from_its_field_than_the_fields_sit_apart_is_named(tmp_p
                        '<label for="b">Name</label><input id="b"></form>',
              "label { display: block; margin-bottom: 20px; } input { display: block; margin-bottom: 12px; }")
     res = run("--app", "phone", "--line", "J4", "--page", f)
-    hits = lines_of(res.stdout, "J4 warn")    # J4 has no number in its text, so it warns
+    hits = lines_of(res.stdout, "J4 warn")    # every J line warns by default
     assert any('label "Email" and input#a' in ln and "label 20 px from its field, fields 12 px apart" in ln
                for ln in hits), res.stdout + res.stderr
 
@@ -185,7 +185,7 @@ def test_a_screen_with_more_than_six_text_sizes_is_named_with_the_count(tmp_path
     sizes = [11, 12, 14, 16, 20, 24, 32]
     f = page(tmp_path, "".join(f'<p style="font-size: {s}px">Size {s} text.</p>' for s in sizes))
     res = run("--app", "desk", "--line", "K4", "--page", f)
-    hits = lines_of(res.stdout, "K4 warn")    # K4's sure holds H, so it warns
+    hits = lines_of(res.stdout, "K4 warn")    # every K line warns by default
     assert any("7 text sizes" in ln for ln in hits), res.stdout + res.stderr
     f = page(tmp_path, "".join(f'<p style="font-size: {s}px">Size {s} text.</p>' for s in sizes[1:]), name="six.html")
     res = run("--app", "desk", "--line", "K4", "--page", f)
@@ -197,8 +197,8 @@ def test_reading_text_with_a_line_height_under_1_3_is_named(tmp_path):
     words = "Our socks are knit from soft cotton and last for years of daily wear. " * 3
     f = page(tmp_path, f'<p id="tight" style="line-height: 1.2">{words}</p><p id="easy">{words}</p>')
     res = run("--app", "phone", "--line", "K6", "--page", f)
-    assert res.returncode == 1, res.stdout + res.stderr
-    hits = lines_of(res.stdout, "K6 fail")
+    assert res.returncode == 0, res.stdout + res.stderr   # K lines warn by default
+    hits = lines_of(res.stdout, "K6 warn")
     assert len(hits) == 1 and "p#tight" in hits[0] and "line height 1.2" in hits[0], res.stdout
 
 
@@ -270,14 +270,14 @@ def test_the_space_between_inline_buttons_and_a_spread_row_are_not_gaps_off_the_
              "button { font: inherit; border: 1px solid #999; background: #eee; }")
     pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32, 48, 64]})
     res = lines_run(f, "desk", "J1", project_file=pf)
-    assert not [ln for ln in lines_of(res.stdout, "J1 fail") if "apart" in ln], res.stdout + res.stderr
+    assert not [ln for ln in lines_of(res.stdout, "J1 warn") if "apart" in ln], res.stdout + res.stderr
 
 
 @pytest.mark.browser
 def test_a_one_line_button_with_the_page_line_height_is_not_named_but_a_heading_is(tmp_path):
     f = page(tmp_path, '<h2 id="t" style="line-height: 1.5">Confirm</h2><button style="line-height: 1.5">Add to cart</button>')
     res = lines_run(f, "desk", "K7")
-    hits = lines_of(res.stdout, "K7 fail")
+    hits = lines_of(res.stdout, "K7 warn")
     assert len(hits) == 1 and "h2#t" in hits[0], res.stdout + res.stderr
 
 

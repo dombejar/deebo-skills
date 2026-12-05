@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "p#thin", "value": "characters a line", "result": "fail"}
+{"kind": "probe", "app": "phone", "part": "p#thin", "value": "characters a line", "result": "warn"}

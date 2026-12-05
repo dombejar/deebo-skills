@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "h2#deals", "value": "line height 1.8", "limit": "1 to 1.35"}
+{"kind": "probe", "app": "phone", "part": "h2#deals", "value": "line height 1.8", "limit": "1 to 1.35", "result": "warn"}

@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "p#tag", "value": "letter space 0 em in capitals", "limit": "0.05 to 0.12 em"}
+{"kind": "probe", "app": "phone", "part": "p#tag", "value": "letter space 0 em in capitals", "limit": "0.05 to 0.12 em", "result": "warn"}
