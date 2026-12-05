@@ -236,6 +236,12 @@ QUIET = [
     ("B2", "a.vue", '<template><nav class="tab-bar"><a href="/">A</a><a href="/b">B</a><a href="/c">C</a></nav></template>\n'
                     '<script>\nexport default { data: () => ({ html: `<nav class="tab-bar"><a href="/x">More</a></nav>` }) };\n'
                     '</script>'),
+    ("B2", "a.jsx", '<header><div className="tab-bar"><NavLink to="/">Home</NavLink><NavLink to="/s">Search</NavLink>'
+                    '</div></header>'),
+    ("B2", "a.html", '<div class="tab-bar"><a href="/a">A</a><a href="/b">B</a></div>'),
+    ("B2", "a.html", '<nav class="bottom-nav"><a href="/a">A</a><a href="/b">B</a></nav>'),
+    ("B2", "a.html", '<style>\n.tab-bar { position: fixed; top: 0; }\n</style>\n<div class="tab-bar"><a href="/a">A</a></div>'),
+    ("B2", "a.html", '<style>\n.tab-bar { position: relative; bottom: 0; }\n</style>\n<div class="tab-bar"><a href="/a">A</a></div>'),
     ("B11", "a.html", "<p>Full width is 100%, never 100vw. Use 100dvh, not 100vh.</p>"),
     ("B11", "a.html", '<p class="note">Avoid h-screen and w-screen.</p>'),
     ("B11", "a.html", '<img alt="a 100vw banner" title="h-screen" src="a.png">'),
@@ -247,7 +253,8 @@ QUIET = [
 CAUGHT = [
     ("C3", "a.html", '<select name="s"><option class="hidden" value="a">A</option><option value="b">B</option></select>'),
     ("C12", "a.html", '<input placeholder="Choose a type" name="a" autocomplete="off">'),
-    ("B2", "a.jsx", '<nav className="tab-bar">' + "".join(f'<NavLink to="/{i}">T{i}</NavLink>' for i in range(6)) + "</nav>"),
+    ("B2", "a.jsx", '<nav className="tab-bar fixed bottom-0">' + "".join(f'<NavLink to="/{i}">T{i}</NavLink>' for i in range(6))
+                    + "</nav>"),
     ("C8", "a.vue", '<select :multiple="true" name="t"></select>'),
     ("C13", "a.html", '<input onpaste="event.preventDefault()" name="a">'),
     ("C13", "a.vue", '<input @paste.stop.prevent name="a">'),
@@ -279,8 +286,12 @@ CAUGHT = [
     # the coordinator's review
     ("B2", "a.html", '<div class="tabbar" style="position: fixed; bottom: 0"><button>A</button><button>B</button></div>'),
     ("B2", "a.html", '<div class="tabbar fixed bottom-0"><button>A</button><button>B</button></div>'),
-    ("B2", "a.html", '<div class="tab-bar"><a href="/a">A</a><a href="/b">B</a></div>'),
-    ("B2", "a.html", '<nav class="tab-bar">' + "".join(f'<a href="/{i}">T{i}</a>' for i in range(6)) + "</nav>"
+    ("B2", "a.html", '<style>\n.tab-bar { position: fixed; bottom: 0; }\n</style>\n'
+                     '<div class="tab-bar"><a href="/a">A</a><a href="/b">B</a></div>'),
+    ("B2", "a.html", '<div class="tabbar" style="position: sticky; bottom: 0px"><a href="/a">A</a></div>'),
+    ("B2", "a.jsx", '<div className="tabbar sticky bottom-0"><NavLink to="/a">A</NavLink></div>'),
+    ("B2", "a.html", '<nav class="tab-bar" style="position:fixed;bottom:0">' + "".join(f'<a href="/{i}">T{i}</a>' for i in range(6))
+                     + "</nav>"
                      '\n<script>\nconst s = "<b>x</b>";\n</script>'),
     ("B11", "a.html", '<div style="height: 100vh">x</div>'),
     ("B11", "a.html", '<div class="shell h-screen">x</div>'),
