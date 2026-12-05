@@ -154,3 +154,45 @@ def test_a_label_farther_from_its_field_than_the_fields_sit_apart_is_named(tmp_p
     hits = lines_of(res.stdout, "J4 warn")    # J4 has no number in its text, so it warns
     assert any('label "Email" and input#a' in ln and "label 20 px from its field, fields 12 px apart" in ln
                for ln in hits), res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_button_whose_side_padding_is_not_twice_its_top_padding_is_named(tmp_path):
+    f = page(tmp_path, '<button id="buy" style="padding: 12px 12px">Buy</button>'
+                       '<button id="save" style="padding: 8px 16px">Save</button>')
+    res = run("--app", "phone", "--line", "C21", "--page", f)
+    hits = lines_of(res.stdout, "C21 warn")   # C21 has no number in its text, so it warns
+    assert len(hits) == 1 and "button#buy" in hits[0] and "12 px" in hits[0], res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_screen_with_more_than_six_text_sizes_is_named_with_the_count(tmp_path):
+    sizes = [11, 12, 14, 16, 20, 24, 32]
+    f = page(tmp_path, "".join(f'<p style="font-size: {s}px">Size {s} text.</p>' for s in sizes))
+    res = run("--app", "desk", "--line", "K4", "--page", f)
+    hits = lines_of(res.stdout, "K4 warn")    # K4's sure holds H, so it warns
+    assert any("7 text sizes" in ln for ln in hits), res.stdout + res.stderr
+    f = page(tmp_path, "".join(f'<p style="font-size: {s}px">Size {s} text.</p>' for s in sizes[1:]), name="six.html")
+    res = run("--app", "desk", "--line", "K4", "--page", f)
+    assert "K4 pass" in res.stdout, res.stdout
+
+
+@pytest.mark.browser
+def test_reading_text_with_a_line_height_under_1_3_is_named(tmp_path):
+    words = "Our socks are knit from soft cotton and last for years of daily wear. " * 3
+    f = page(tmp_path, f'<p id="tight" style="line-height: 1.2">{words}</p><p id="easy">{words}</p>')
+    res = run("--app", "phone", "--line", "K6", "--page", f)
+    assert res.returncode == 1, res.stdout + res.stderr
+    hits = lines_of(res.stdout, "K6 fail")
+    assert len(hits) == 1 and "p#tight" in hits[0] and "line height 1.2" in hits[0], res.stdout
+
+
+@pytest.mark.browser
+def test_text_cut_at_200_percent_is_named(tmp_path):
+    f = page(tmp_path, '<div id="badge" style="height: 24px; width: 120px; overflow: hidden">Free shipping</div>'
+                       '<div id="roomy" style="width: 300px">Free returns</div>')
+    res = run("--app", "phone", "--line", "E6", "--page", f)
+    assert res.returncode == 1, res.stdout + res.stderr
+    hits = lines_of(res.stdout, "E6 fail")
+    assert any("div#badge" in ln and "text cut at 200%" in ln for ln in hits), res.stdout
+    assert not any("roomy" in ln for ln in hits), res.stdout
