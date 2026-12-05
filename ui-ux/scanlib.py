@@ -33,11 +33,14 @@ def house_result(line: str) -> str:
     its `sure` holds C (checked word for word) or R (read in full), holds
     neither E (a part was not checked) nor H (a house line), and its text
     holds a digit. Every other line warns. Every line of groups J (space)
-    and K (type) warns, by the owner's ruling of 12/4; a project file can
-    still move any of them to fail.
+    and K (type) warns, by the owner's ruling of 12/4, and so do L2, L17, R2
+    and R3, by the same day's ruling; a project file can still move any of
+    them to fail.
     """
     rec = load_lines()[line]
     if rec["group"] in ("J", "K"):   # J and K warn by default: the owner's ruling, 12/4
+        return WARN
+    if line in ("L2", "L17", "R2", "R3"):   # these warn by default: the owner's ruling, 12/4
         return WARN
     sure = set(rec["sure"])
     checked = bool(sure & {"C", "R"}) and not sure & {"E", "H"}
