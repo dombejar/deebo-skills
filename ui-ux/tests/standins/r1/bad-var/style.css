@@ -1,0 +1,6 @@
+:root {
+  --surface: #f8fafc;
+}
+.dark {
+  --surface: #000000;
+}

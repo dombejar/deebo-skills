@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "blur 2 px on a 4 px drop", "result": "warn"}

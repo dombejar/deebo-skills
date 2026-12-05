@@ -1,6 +1,14 @@
 """Line K9: Words in all capitals get 5 to 12% more space between letters. Capitals are for short labels, never a paragraph.
 
-A page check (the line's scan half is another ticket's). All capitals is
+The scan half (ticket 204) reads each CSS rule that sets text-transform
+uppercase. Its letter-spacing must be 0.05 to 0.12 em, with the same near
+band as the page half. A rule with no letter-spacing, or normal, is named.
+One in px is read against the rule's own font-size in px, and left out when
+there is none. In markup, a Tailwind class uppercase with no tracking class
+of 0.05 to 0.12 em (tracking-wider, tracking-widest, tracking-[0.08em]) is
+named.
+
+The page half reads the page. All capitals is
 text with text-transform uppercase (always), or typed text with no lower
 case letter whose letters are a real word run: some word has 5 or more
 letters, or the letters total 8 or more. So "IN STOCK" and "FREE SHIP"
@@ -15,7 +23,7 @@ from __future__ import annotations
 import re
 
 import layoutlib
-from scanlib import house_result
+from scanlib import MARKUP_FILES, blank_comments, ext, house_result, line_of, style_rules, tags
 from uiux_core import FAIL, NEAR, Finding
 
 LINE = "K9"
@@ -23,6 +31,71 @@ HOUSE = house_result(LINE)
 LOW, HIGH, NEAR_BY = 0.05, 0.12, 0.01
 EPS = 0.0005
 MAX_FINDINGS = 30
+_TRACKING = {"tracking-tighter": -0.05, "tracking-tight": -0.025, "tracking-normal": 0.0,
+             "tracking-wide": 0.025, "tracking-wider": 0.05, "tracking-widest": 0.1}
+_EM = re.compile(r"(-?\d*\.?\d+)(em|px)?", re.I)
+
+
+def _em(spacing: str, size: str | None):
+    """Letter-spacing in em, or None when it cannot be read (px with no px font-size, a variable)."""
+    s = spacing.strip().lower()
+    if s in ("normal", "0"):
+        return 0.0
+    m = _EM.fullmatch(s)
+    if not m:
+        return None
+    if (m.group(2) or "").lower() == "em":
+        return float(m.group(1))
+    px = _EM.fullmatch((size or "").strip().lower())
+    if (m.group(2) or "").lower() == "px" and px and (px.group(2) or "").lower() == "px" and float(px.group(1)):
+        return float(m.group(1)) / float(px.group(1))
+    return None
+
+
+def _scan_finding(part, em, what):
+    if em is None:
+        return Finding(LINE, FAIL, part, f"{what} with no letter-spacing", "0.05 to 0.12 em")
+    if em < LOW - EPS or em > HIGH + EPS:
+        off = LOW - em if em < LOW else em - HIGH
+        return Finding(LINE, NEAR if off <= NEAR_BY + EPS else FAIL, part,
+                       f"{what} with letter-spacing {round(em, 3):g} em", "0.05 to 0.12 em")
+    return None
+
+
+def scan_project(files):
+    n = 0
+    for sr in style_rules(files):
+        if (sr.read("text-transform") or "").strip().lower() != "uppercase":
+            continue
+        spacing = sr.read_any("letter-spacing")
+        em = None if spacing is None else _em(spacing, sr.read_any("font-size"))
+        if spacing is not None and em is None:
+            continue   # px with no px font-size to read it by, or a value this scan cannot read
+        part = {"file": sr.path, "line": sr.line_of("text-transform")}
+        got = _scan_finding(part, em, f"{sr.rule.selector.strip()[:60]}: capitals")
+        if got and n < MAX_FINDINGS:
+            n += 1
+            yield got
+    for path, text in files:
+        if ext(path) not in MARKUP_FILES:
+            continue
+        t = blank_comments(path, text)
+        for tag in tags(t, {m for m in re.findall(r"<([A-Za-z][\w.:-]*)", t)}, ignore_case=False):
+            cls = tag.classes()
+            if "uppercase" not in [c.split(":")[-1] for c in cls]:
+                continue
+            em = None
+            for c in cls:
+                base = c.split(":")[-1]
+                if base in _TRACKING:
+                    em = _TRACKING[base]
+                m = re.fullmatch(r"tracking-\[(-?\d*\.?\d+)em\]", base)
+                if m:
+                    em = float(m.group(1))
+            got = _scan_finding({"file": path, "line": line_of(t, tag.start)}, em, "class uppercase")
+            if got and n < MAX_FINDINGS:
+                n += 1
+                yield got
 
 
 def _caps(t) -> bool:

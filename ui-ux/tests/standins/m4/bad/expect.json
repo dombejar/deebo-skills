@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "shadow color rgba(0, 0, 0, 0.25) has no hue", "result": "warn"}

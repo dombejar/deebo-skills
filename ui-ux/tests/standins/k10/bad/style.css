@@ -1,0 +1,12 @@
+body {
+  font-family: "Inter", system-ui, sans-serif;
+}
+h1 {
+  font-family: Georgia, serif;
+}
+.quote {
+  font-family: "Lobster", cursive;
+}
+code {
+  font-family: "JetBrains Mono", monospace;
+}

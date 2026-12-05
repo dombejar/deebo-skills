@@ -1035,3 +1035,123 @@ def raw_colors(site: Site, named: dict) -> list:
             continue
         out.append((written, c))
     return out
+
+
+# --- rules with their variables, and shadows (ticket 204) -----------------------------------------
+
+@dataclass
+class StyleRule:
+    """One CSS rule a project types, with what its variables read through to."""
+    path: str
+    text: str       # the file's text, comments blank
+    rule: Rule
+    defs: dict      # each variable the project defines -> its definitions, for read()
+    peers: list = field(default_factory=list)   # every rule with the same selector, inside the same @ blocks
+
+    def read(self, prop: str):
+        """The last value the rule sets for a property, each variable read through; None when unset."""
+        v = self.rule.get(prop)
+        return None if v is None else _through(v, self.defs)
+
+    def read_any(self, prop: str):
+        """As read(), across every rule with the same selector in the same @ blocks: the cascade
+        joins `.caps { text-transform: uppercase }` and a later `.caps { letter-spacing: .08em }`."""
+        got = None
+        for r in self.peers or [self]:
+            v = r.read(prop)
+            if v is not None:
+                got = v
+        return got
+
+    def line_of(self, prop: str) -> int:
+        """The line of the property's last declaration, or of the rule's start."""
+        pos = self.rule.start
+        for p, _, at in self.rule.decls():
+            if p == prop:
+                pos = at
+        return line_of(self.text, pos)
+
+    def last_part(self) -> list[str]:
+        """The last compound of each selector in the list: `.list > .card:hover` gives `.card:hover`."""
+        out = []
+        for one in split_list(self.rule.selector):
+            parts = re.split(r"\s*[>+~]\s*|\s+", one.strip())
+            if parts and parts[-1]:
+                out.append(parts[-1])
+        return out
+
+
+def style_rules(files) -> list:
+    """Each CSS rule (not an @ block itself) a project types, in style sheets and <style> blocks."""
+    texts, defs = [], {}
+    for path, text in files:
+        if ext(path) not in STYLE_FILES:
+            continue
+        t = blank_comments(path, text)
+        rules = [r for r in css_rules(path, t) if not r.is_at]
+        texts.append((path, t, rules))
+        for r in rules:
+            for prop, value, pos in r.decls():
+                if prop.startswith("--"):
+                    name = t[pos:pos + len(prop)]
+                    defs.setdefault(name, []).append(Decl(path, pos, name, value))
+    out = [StyleRule(path, t, r, defs) for path, t, rules in texts for r in rules]
+    groups: dict = {}
+    for sr in out:
+        groups.setdefault((" ".join(sr.rule.selector.split()), tuple(sr.rule.at_rules)), []).append(sr)
+    for sr in out:
+        sr.peers = groups[(" ".join(sr.rule.selector.split()), tuple(sr.rule.at_rules))]
+    return out
+
+
+@dataclass
+class Layer:
+    """One layer of a box-shadow, in px."""
+    x: float
+    y: float
+    blur: float
+    spread: float
+    inset: bool
+    color: str | None      # one form (canon_color), or None when the layer names no color
+    written: str           # the color as written, or ""
+
+
+def shadow_layers(value: str) -> list:
+    """Each layer of a box-shadow value. Lengths in px or rem (at 16); a layer whose lengths
+    cannot be read (a variable left, calc()) is left out. "none" gives no layer."""
+    out = []
+    for seg in split_list(value or ""):
+        if seg.strip().lower() in ("none", "", "initial", "inherit", "unset"):
+            continue
+        rest = seg
+        found = colors_in(seg)
+        written, color = (found[0] if found else ("", None))
+        if written:
+            rest = rest.replace(written, " ")
+        inset = bool(re.search(r"\binset\b", rest, re.I))
+        rest = re.sub(r"\binset\b", " ", rest, flags=re.I)
+        if _MATH.search(rest) or "var(" in rest.lower():
+            continue
+        nums = []
+        for word in rest.split():
+            m = re.fullmatch(r"(-?\d*\.?\d+)(px|rem)?", word, re.I)
+            if not m or (m.group(2) is None and float(m.group(1)) != 0):
+                nums = None
+                break
+            nums.append(float(m.group(1)) * (16 if (m.group(2) or "").lower() == "rem" else 1))
+        if not nums or len(nums) < 2 or len(nums) > 4:
+            continue
+        nums += [0.0] * (4 - len(nums))
+        out.append(Layer(nums[0], nums[1], nums[2], nums[3], inset, color, written))
+    return out
+
+
+def typed_shadows(files):
+    """(site, layers) for each box-shadow a project types, once, at the place its numbers are
+    typed: a rule's own value, or a variable's definition. A rule that only names a variable
+    is read at the definition."""
+    for site in value_sites(files):
+        if site.prop == "box-shadow" and re.search(r"\d", site.text):
+            layers = shadow_layers(site.full)
+            if layers:
+                yield site, layers
