@@ -20,16 +20,17 @@ MOST = 15
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for el in elements(text, ["select"]):
-        many = el.tag.attr("multiple")
-        n = sum(1 for t in tags(el.inner, ["option"]) if t.attr("value") != "" and not t.has("disabled", "hidden"))
-        if (many is None or many.strip().lower() == "false") and n > MOST:
+        n = sum(1 for t in tags(el.inner, ["option"]) if t.attr("value") != "" and not t.on("disabled", "hidden"))
+        if not el.tag.on("multiple") and n > MOST:
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
                           f"a dropdown with {n} options", LIMIT)
+    forms = [(f.tag.start, f.inner_start + len(f.inner)) for f in elements(text, ["form"])]
     groups: dict = {}
     for t in tags(text, ["input"]):
         if (t.attr("type") or "").lower() == "radio" and t.attr("name"):
-            groups.setdefault(t.attr("name"), []).append(t)
-    for name, radios in groups.items():
+            form = next((i for i, (a, b) in enumerate(forms) if a < t.start < b), -1)
+            groups.setdefault((form, t.attr("name")), []).append(t)
+    for (_, name), radios in groups.items():
         if len(radios) > MOST:
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, radios[-1].start)},
                           f"{len(radios)} radios in group {name}", LIMIT)

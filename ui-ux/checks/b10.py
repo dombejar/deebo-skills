@@ -21,9 +21,14 @@ ZERO = {"0", "0px", "0rem", "0em"}
 
 
 def _at_edge(rule) -> bool:
-    if any((rule.get(side) or "").strip() in ZERO for side in ("top", "bottom")):
-        return True
-    return (rule.get("inset") or "").split()[:1] in (["0"], ["0px"])
+    """Against the top or the bottom edge, but not both: a rule at both is a
+    backdrop or a full cover, not a bar."""
+    top, bottom = ((rule.get(side) or "").strip() in ZERO for side in ("top", "bottom"))
+    inset = (rule.get("inset") or "").split()
+    if inset:
+        top = top or inset[0] in ZERO
+        bottom = bottom or (inset[2] if len(inset) > 2 else inset[0]) in ZERO
+    return top != bottom
 
 
 def scan_file(path: str, text: str):

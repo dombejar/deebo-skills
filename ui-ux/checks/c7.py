@@ -1,7 +1,7 @@
 """Line C7: radios are for one pick. Side by side only when there are two short options.
 
 A radio is side by side when it, or an element around it, has an inline,
-horizontal or row class. Faults: more than two side-by-side radios in one
+or radio-row class. Faults: more than two side-by-side radios in one
 group, and two side by side when one label is long (over 20 letters or 3 words).
 """
 from __future__ import annotations
@@ -17,8 +17,9 @@ HOUSE = WARN
 LIMIT = "side by side only for two short options"
 FILES = MARKUP_FILES
 
-INLINE = re.compile(r"(?<![\w-])(?:inline|form-check-inline|radio-inline|horizontal|radio-row|flex-row)(?![\w-])",
-                    re.I)
+# Words that put radios side by side. Generic layout words (flex-row) are left
+# out: they are as often on a wrapper that holds a stacked group.
+INLINE = re.compile(r"(?<![\w-])(?:inline|form-check-inline|radio-inline|radio-row|radios-inline)(?![\w-])", re.I)
 LONG = 20
 
 

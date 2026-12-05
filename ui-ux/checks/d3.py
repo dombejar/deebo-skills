@@ -2,7 +2,7 @@
 alone. It does not blame the person.
 
 Reads the words of each error: an element with role="alert" or an error,
-invalid or danger class, and the text given to alert(), setError(),
+invalid-feedback or alert-danger class, and the text given to alert(), setError(),
 showError() or toast.error(). Faults: words from VAGUE alone, and a phrase
 from BLAME.
 """
@@ -25,7 +25,8 @@ VAGUE = ("error", "an error occurred", "an error has occurred", "something went 
 # An error that holds one of these blames the person.
 BLAME = ("you entered", "you did not", "you didn't", "you forgot", "you failed", "your mistake", "illegal")
 
-ERROR_CLASS = re.compile(r"(?:^|[\s_-])(?:error|errors|invalid|danger)(?:$|[\s_-])", re.I)
+# An error class. Not a bare "danger" or "invalid", which also mark badges and states.
+ERROR_CLASS = re.compile(r"(?:^|[\s_-])(?:error|errors)(?:$|[\s_-])|invalid-feedback|alert-danger", re.I)
 CALL = re.compile(r"(?<![\w$.])(?:alert|setError|showError|toast\.error|notify\.error|message\.error)"
                   r"\(\s*(['\"`])(.*?)\1", re.S)
 

@@ -2,7 +2,8 @@
 
 Reads the words of each button: a <button>, a submit or button <input>, and
 an element with role="button". Faults: a vague word from VAGUE, and words
-not in sentence case (Title Case, or ALL CAPS).
+not in sentence case (Title Case, or ALL CAPS). A two-word button whose
+second word is a name ("Open Slack") also reads as Title Case: it warns.
 """
 from __future__ import annotations
 
@@ -43,7 +44,11 @@ def not_sentence_case(name: str) -> bool:
     rest = re.findall(r"[A-Za-z][\w']*", name)[1:]
     big = [w for w in rest if w.lower() not in SMALL]
     small_capped = [w for w in rest if w.lower() in SMALL and w[0].isupper()]
-    return bool(big) and all(w[0].isupper() for w in big) and (len(big) >= 2 or bool(small_capped))
+    if not big or not all(w[0].isupper() for w in big):
+        return False
+    # "Save Changes" and "Sign Up" are Title Case. With more words, one capital
+    # word is likely a name ("Sign in with Google"), so it takes two, or a capped small word.
+    return len(rest) == 1 or len(big) >= 2 or bool(small_capped)
 
 
 def scan_file(path: str, text: str):

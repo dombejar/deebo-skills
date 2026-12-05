@@ -18,7 +18,6 @@ FILES = MARKUP_FILES
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for t in tags(text, ["select"]):
-        many = t.attr("multiple")
-        if many is not None and many.strip().lower() != "false":
+        if t.on("multiple"):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, t.start)},
                           "a native multi-select", LIMIT)

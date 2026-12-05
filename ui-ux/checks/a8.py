@@ -2,7 +2,7 @@
 
 Reads each sheet in a markup file: a <dialog>, an element with role="dialog",
 or one with a sheet, modal, drawer or dialog class. A sheet with a "Done"
-button and no Cancel or Back button is a fault.
+button and no Cancel, Back or Close button is a fault.
 """
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ LIMIT = "a sheet with Done also has Cancel or Back"
 FILES = MARKUP_FILES
 
 SHEET = re.compile(r"(?<![\w-])(?:sheet|bottom-sheet|modal|drawer|dialog)(?![\w-])", re.I)
-BACK = {"cancel", "back", "go back"}
+# A way out that keeps nothing. Close (often an X with aria-label="Close") counts.
+BACK = {"cancel", "back", "go back", "close"}
 
 
 def _sheet(t) -> bool:

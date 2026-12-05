@@ -1,8 +1,10 @@
 """Line B2: the bottom bar holds 3 to 5 sections. Never so many that a "More" tab shows.
 
 Finds each bottom bar in a markup file: an element whose class, id or
-aria-label says tab bar or bottom nav. Counts its links and buttons. Fewer
-than 3, more than 5, or a "More" tab is a fault.
+aria-label says tab bar or bottom nav. Counts its links and buttons (router
+links too). Fewer than 3, more than 5, or a "More" tab is a fault. A bar whose
+items come from a loop (`v-for`, `.map(`, `{#each}`) cannot be counted, so it
+is left out, and so is a bar with no item the scan can see.
 """
 from __future__ import annotations
 
@@ -17,7 +19,10 @@ HOUSE = FAIL
 LIMIT = "3 to 5 sections, and no More tab"
 FILES = MARKUP_FILES
 
-BAR = re.compile(r"tab-?bar|bottom-?(?:nav|bar|tabs|navigation)", re.I)
+# A tab bar or a bottom nav. Not a bare "bottom bar", which may hold actions.
+BAR = re.compile(r"tab-?bar|bottom-?(?:nav|tabs|navigation)", re.I)
+ITEMS = ["a", "button", "Link", "NavLink", "router-link", "RouterLink", "nuxt-link", "NuxtLink"]
+LOOP = re.compile(r"\bv-for\s*=|\.map\s*\(|\{#each\b|\*ngFor")
 
 
 def bars(text: str):
@@ -34,7 +39,11 @@ def bars(text: str):
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for bar in bars(text):
-        items = list(elements(bar.inner, ["a", "button"])) or list(elements(bar.inner, ["li"]))
+        if LOOP.search(bar.inner):
+            continue
+        items = list(elements(bar.inner, ITEMS)) or list(elements(bar.inner, ["li"]))
+        if not items:
+            continue
         more = any(name_of(i).lower().strip(" .") == "more" for i in items)
         if more or not 3 <= len(items) <= 5:
             value = f"{len(items)} sections" + (', a "More" tab' if more else "")

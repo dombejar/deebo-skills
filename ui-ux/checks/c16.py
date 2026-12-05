@@ -17,14 +17,16 @@ LIMIT = 'mark optional fields "(optional)", never a star for required'
 FILES = MARKUP_FILES + STYLE_SHEETS
 
 STAR = re.compile(r"\*|&ast;|&#42;")
+# A star as an element's whole text, even inside a JSX expression: {required && <span>*</span>}.
+STAR_ELEMENT = re.compile(r">\s*(?:\*|&ast;|&#42;)\s*<")
 
 
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for el in elements(text, ["label"]):
-        if STAR.search(el.text):
+        if STAR.search(el.text) or STAR_ELEMENT.search(el.inner):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
-                          f'label "{el.text}" marks a required field with a star', LIMIT)
+                          f'label "{el.text or "*"}" marks a required field with a star', LIMIT)
     spans = labels(text).spans
     for el in elements(text, ["span", "abbr", "sup", "strong", "b", "i", "em"]):
         if STAR.fullmatch(el.text) and not any(a < el.tag.start < b for a, b, _ in spans):

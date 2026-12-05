@@ -168,3 +168,91 @@ def test_comments_are_blank_and_lines_hold():
     blank = markup.blank_comments("a.html", text)
     (tag,) = markup.tags(blank, ["button"])
     assert markup.line_of(blank, tag.start) == 2
+
+
+# --- cases the review found: false alarms that must stay quiet, misses that must be caught ---
+
+QUIET = [
+    ("C19", "a.html", '<form><input class="required" name="a" type="text" autocomplete="off"></form>'),
+    ("C19", "a.html", '<form><input placeholder="This field is required" name="a"></form>'),
+    ("C19", "a.jsx", '<form><input required={false} name="a" /></form>'),
+    ("C19", "a.html", '<form id="f"><input required name="a"></form>\n<script>f.noValidate = true;</script>'),
+    ("C22", "a.html", '<button title="Saved items are disabled offline">Save the note</button>'),
+    ("B2", "a.jsx", '<nav className="tab-bar"><NavLink to="/">Home</NavLink><NavLink to="/s">Search</NavLink>'
+                    '<NavLink to="/p">Profile</NavLink></nav>'),
+    ("B2", "a.vue", '<nav class="tab-bar"><a v-for="t in tabs" :href="t.href">{{ t.name }}</a></nav>'),
+    ("B2", "a.html", '<div class="bottom-bar"><button>Cancel</button><button>Save</button></div>'),
+    ("B10", "a.css", ".backdrop {\n  position: fixed;\n  top: 0;\n  bottom: 0;\n  left: 0;\n  right: 0;\n}\n"),
+    ("B10", "a.css", ".backdrop {\n  position: fixed;\n  inset: 0;\n}\n"),
+    ("Q8", "a.vue", '<button :aria-label="closeLabel"><svg/></button>'),
+    ("Q8", "a.vue", '<label :for="id">Name</label><input :id="id" type="text">'),
+    ("C12", "a.vue", '<input :type="kind" name="a" autocomplete="off">'),
+    ("C13", "a.jsx", "<input onPaste={(e) => { e.preventDefault(); setValue(clean(e.clipboardData.getData('text'))); }} />"),
+    ("D2", "a.js", "const api = {\n  confirm() {\n    return true;\n  },\n};\n"),
+    ("D2", "a.js", "class Dialog {\n  async confirm(options) {\n    return options;\n  }\n}\n"),
+    ("D2", "a.html", '<div class="modal"><p>We use cookies.</p><button>Accept</button></div>'),
+    ("D1", "a.html", "<button>Sign in with Google</button>"),
+    ("P11", "a.html", '<span class="tooltip"><button>Help</button><span class="tooltiptext">Keys change.</span></span>'),
+    ("C4", "a.html", "".join(f'<form><input type="radio" name="s" value="a"><input type="radio" name="s" value="b"></form>'
+                             for _ in range(3))),
+    ("C7", "a.html", '<div class="flex flex-row"><fieldset>'
+                     + "".join(f'<label><input type="radio" name="p" value="{v}"> {v}</label>' for v in "abc")
+                     + "</fieldset></div>"),
+    ("C12", "a.html", '<input type="text" name="promo_code" autocomplete="off">'),
+    ("B11", "a.css", ".a {\n  height: 100vh;\n}\n@supports (height: 100dvh) {\n  .a {\n    height: 100dvh;\n  }\n}\n"),
+    ("A2", "a.html", "".join(f'<section><button class="btn-primary">Save part {i}</button></section>' for i in range(3))),
+    ("A8", "a.html", '<div role="dialog"><button aria-label="Close">x</button><button>Done</button></div>'),
+    ("D3", "a.html", '<span class="badge badge-danger">Failed</span>'),
+    ("Q7", "a.html", "<script>\n// document.addEventListener('keydown', (e) => { if (e.key === 'n') go(); });\n</script>"),
+]
+
+CAUGHT = [
+    ("C3", "a.html", '<select name="s"><option class="hidden" value="a">A</option><option value="b">B</option></select>'),
+    ("C12", "a.html", '<input placeholder="Choose a type" name="a" autocomplete="off">'),
+    ("B2", "a.jsx", '<nav className="tab-bar">' + "".join(f'<NavLink to="/{i}">T{i}</NavLink>' for i in range(6)) + "</nav>"),
+    ("C8", "a.vue", '<select :multiple="true" name="t"></select>'),
+    ("C13", "a.html", '<input onpaste="event.preventDefault()" name="a">'),
+    ("C13", "a.vue", '<input @paste.stop.prevent name="a">'),
+    ("C13", "a.svelte", '<input on:paste|once|preventDefault name="a">'),
+    ("D2", "a.html", "<button onclick=\"if (confirm('Delete?')) remove()\">Delete</button>"),
+    ("D1", "a.html", "<button>Save Changes</button>"),
+    ("C16", "a.jsx", "<label>Name {required && <span>*</span>}</label>"),
+    ("Q7", "a.js", "function onKey(e) {\n  if (e.key === 'j') next();\n}\ndocument.addEventListener('keydown', onKey);\n"),
+    ("Q7", "a.js", "document.addEventListener('keydown', (e) => {\n  if (e.metaKey && e.key === 'k') open();\n\n\n"
+                   "  if (e.key === 'j') next();\n});\n"),
+    ("B11", "a.jsx", '<div className="md:h-screen">x</div>'),
+]
+
+
+def run_one(lid, name, text):
+    mod = load(lid.lower())
+    got = []
+    if hasattr(mod, "scan_file") and name.endswith(tuple(mod.FILES)):
+        got += list(mod.scan_file(name, text))
+    if hasattr(mod, "scan_project"):
+        got += list(mod.scan_project([(name, text)]))
+    return got
+
+
+@pytest.mark.parametrize("lid,name,text", QUIET, ids=[f"{c[0]}-{i}" for i, c in enumerate(QUIET)])
+def test_a_correct_page_from_the_review_gives_no_finding(lid, name, text):
+    assert [f.text() for f in run_one(lid, name, text)] == []
+
+
+@pytest.mark.parametrize("lid,name,text", CAUGHT, ids=[f"{c[0]}-{i}" for i, c in enumerate(CAUGHT)])
+def test_a_fault_from_the_review_is_caught(lid, name, text):
+    assert run_one(lid, name, text)
+
+
+def test_q7_names_only_the_letter_with_no_modifier():
+    text = CAUGHT[-2][2]  # the Meta K and bare J handler
+    assert [f.value for f in run_one("Q7", "a.js", text)] == ['one-letter shortcut "j" on the whole page']
+
+
+def test_many_unclosed_tags_are_read_in_one_pass():
+    import time
+    text = "<p class='error'>Some text\n" * 5000 + "<li>item\n" * 5000
+    began = time.perf_counter()
+    list(markup.elements(text, ["p", "li", "div"]))
+    run_one("D3", "a.html", text)
+    assert time.perf_counter() - began < 2

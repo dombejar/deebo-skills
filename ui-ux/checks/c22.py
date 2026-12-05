@@ -16,11 +16,6 @@ LIMIT = "no greyed-out button; if one is needed, aria-disabled, and it says why"
 FILES = MARKUP_FILES
 
 
-def _on(t, *names) -> bool:
-    v = t.attr(*names)
-    return v is not None and v.strip().lower() != "false"
-
-
 def buttons(text: str):
     """(tag, name) for each <button> and each submit or button <input>."""
     for el in elements(text, ["button"]):
@@ -33,9 +28,9 @@ def buttons(text: str):
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for t, name in buttons(text):
-        if _on(t, "disabled", ":disabled"):
+        if t.on("disabled"):
             value = f'button "{name}" is disabled'
-        elif _on(t, "aria-disabled", "ariaDisabled") and not t.has("aria-describedby", "ariaDescribedby"):
+        elif t.on("aria-disabled", "ariaDisabled") and not t.has("aria-describedby", "ariaDescribedby"):
             value = f'button "{name}" says no reason'
         else:
             continue

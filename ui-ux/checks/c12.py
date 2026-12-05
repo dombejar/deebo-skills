@@ -1,8 +1,8 @@
 """Line C12: each field sets its type, its keyboard and its autofill name.
 
 Reads each <input> a person types into. Faults: no `type`; no
-`autocomplete`; and a `type="text"` field for a number (a postcode, a code, a
-phone, an amount) with no `inputmode`.
+`autocomplete`; and a `type="text"` field for a number (a postcode, a one-time
+code, a phone, an amount) with no `inputmode`.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ HOUSE = WARN
 LIMIT = "a type, a keyboard and an autofill name"
 FILES = MARKUP_FILES
 
-NUMBERS = re.compile(r"\b(?:zip|postcode|postal|otp|pin|code|cvc|cvv|phone|tel|mobile|amount|qty|quantity)\b")
+NUMBERS = re.compile(r"\b(?:zip|postcode|postal|otp|pin|cvc|cvv|phone|tel|mobile|amount|qty|quantity|verification)\b")
 
 
 def scan_file(path: str, text: str):

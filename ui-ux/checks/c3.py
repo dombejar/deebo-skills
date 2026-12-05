@@ -18,18 +18,13 @@ FILES = MARKUP_FILES
 def options(select) -> int:
     """The real options of a <select> element: not a placeholder."""
     return sum(1 for t in tags(select.inner, ["option"])
-               if t.attr("value") != "" and not t.has("disabled", "hidden"))
-
-
-def multiple(t) -> bool:
-    v = t.attr("multiple")
-    return v is not None and v.strip().lower() != "false"
+               if t.attr("value") != "" and not t.on("disabled", "hidden"))
 
 
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for el in elements(text, ["select"]):
         n = options(el)
-        if not multiple(el.tag) and 2 <= n <= 5:
+        if not el.tag.on("multiple") and 2 <= n <= 5:
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
                           f"a dropdown with {n} options", LIMIT)

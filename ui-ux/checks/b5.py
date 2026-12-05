@@ -17,7 +17,8 @@ HOUSE = WARN
 LIMIT = "one word where it can be"
 FILES = MARKUP_FILES
 
-BAR = re.compile(r"tab-?bar|bottom-?(?:nav|bar|tabs|navigation)", re.I)
+BAR = re.compile(r"tab-?bar|bottom-?(?:nav|tabs|navigation)", re.I)
+ITEMS = ["a", "button", "Link", "NavLink", "router-link", "RouterLink", "nuxt-link", "NuxtLink"]
 
 
 def tabs(text: str):
@@ -26,7 +27,7 @@ def tabs(text: str):
         t = el.tag
         key = " ".join(v for v in (t.classes(), t.attr("id"), t.attr("aria-label")) if v)
         if BAR.search(key):
-            for item in elements(el.inner, ["a", "button"]):
+            for item in elements(el.inner, ITEMS):
                 yield el.inner_start + item.tag.start, item.text or item.tag.attr("aria-label") or ""
     for el in elements(text, ["a", "button", "div", "li", "span"]):
         if (el.tag.attr("role") or "").lower() == "tab":
