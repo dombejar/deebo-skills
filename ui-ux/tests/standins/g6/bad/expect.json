@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "@font-face \"Sample Sans\" with no font-display", "result": "warn"}

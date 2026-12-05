@@ -1,0 +1,17 @@
+/* Exit is quicker than entrance */
+.drawer {
+  transform: translateX(100%);
+  transition: transform 150ms ease;
+}
+.drawer.open {
+  transform: translateX(0);
+  transition: transform 250ms ease;
+}
+/* Near miss: only one side names a time */
+.tip { opacity: 0; }
+.tip.show { opacity: 1; transition: opacity 200ms ease; }
+/* .menu { transition: opacity 400ms } .menu.open { transition: opacity 100ms } */
+@keyframes sheetOpen { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sheetClose { from { opacity: 1 } to { opacity: 0 } }
+.sheet.on { animation: sheetOpen 250ms ease-out; }
+.sheet.off { animation: sheetClose 150ms ease-in; }

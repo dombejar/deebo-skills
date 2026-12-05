@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:3", "value": "no user-select: none on controls", "result": "warn"}
