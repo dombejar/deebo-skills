@@ -4,8 +4,8 @@
                           [--diff <changed files>] [--repo <repo root>] [--app phone|desk] [--mask X Y W H]
 
 The screens and their pages come from the project file (ui-ux.json, `screens`). --before is the app at the
-integration tip and --after is the app on the ticket branch: a running app's URL, or a folder this command
-serves on 127.0.0.1. Each screen is taken at the app's size (the walkthrough's phone or desk size), with
+integration tip and --after is the app on the ticket branch: a running app's URL, or the folder that holds the
+screen pages, which this command serves on 127.0.0.1. Each screen's url is read from there. Each screen is taken at the app's size (the walkthrough's phone or desk size), with
 reduced motion, through the walkthrough's own browser run. Elements marked data-wt-mask and each --mask box
 are painted as solid black blocks before the picture. The pictures are compared pixel by pixel with the
 standard library. With --diff, a changed screen the diff does not touch says so.

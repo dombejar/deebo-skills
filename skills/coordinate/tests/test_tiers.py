@@ -57,6 +57,25 @@ class StyleIsTierOne(TierCase):
         self.assertIn("- site/style.css: look", res.stdout)
 
 
+class TheMapItself(TierCase):
+    """The feature map and its entry files are the click tests, not the app. They do not raise the tier."""
+
+    def test_a_style_file_and_a_new_entry_file_is_still_tier_one(self):
+        got = self.tier_of("site/style.css", "entries/new-look.json")
+        self.assertEqual(got["tier"], 1)
+        self.assertIn({"path": "entries/new-look.json", "kind": "map"}, got["files"])
+
+    def test_a_map_edit_with_one_screen_is_still_tier_two(self):
+        self.assertEqual(self.tier_of("site/note.js", "FEATURE-MAP.md")["tier"], 2)
+
+    def test_an_entry_file_somewhere_else_is_unknown(self):
+        self.assertEqual(self.tier_of("site/entries/x.json")["tier"], 3)
+        self.assertEqual(self.tier_of("entries/deep/x.json")["tier"], 3)
+
+    def test_the_map_alone_is_tier_one(self):
+        self.assertEqual(self.tier_of("FEATURE-MAP.md")["tier"], 1)
+
+
 class OneScreenIsTierTwo(TierCase):
     def test_one_screen_script_is_tier_two_with_its_click_tests(self):
         got = self.tier_of("site/note.js")
@@ -202,6 +221,14 @@ class Template(unittest.TestCase):
         for words in ("Tier 1", "Tier 2", "Tier 3", "tier.py", "pictures.py", "the check command",
                       "the whole tree", "made-up data", "both reviews"):
             self.assertIn(words, section)
+
+    def test_the_report_shape_puts_the_tier_on_the_test_line(self):
+        text = RULES.read_text(encoding="utf-8")
+        self.assertIn("Test: <the Tier line tier.py printed>; <command> -> <last output line>", text)
+
+    def test_the_template_says_which_folder_the_pictures_serve(self):
+        section = RULES.read_text(encoding="utf-8").split("## Test tiers", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("the folder that holds the screen pages", section)
 
 
 if __name__ == "__main__":

@@ -60,13 +60,13 @@ A script names your ticket's test tier from its changed files. You do not choose
 2. Run `python <coordinate scripts>/tier.py --project <app folder> --diff t<id>-changed.txt --repo <your worktree>`. Its first line is `Tier: 1 (look)`, `Tier: 2 (one screen: <screen>)` or `Tier: 3 (frame or server)`.
 3. Put that first line at the start of the report's `Test:` line, then the tests you ran.
 
-Which file is which comes from the project file (`ui-ux.json`: `screens`, `look` and `shared`) and the app's `FEATURE-MAP.md`. A file the script does not know is tier 3. So is a change to two screens, a screen with no click test on the map, and an app with no project file or no map.
+Which file is which comes from the project file (`ui-ux.json`: `screens`, `look` and `shared`) and the app's `FEATURE-MAP.md`. The map and its `entries/<id>.json` files are click tests, so they do not raise the tier. A file the script does not know is tier 3. So is a change to two screens, a screen with no click test on the map, and an app with no project file or no map.
 
 - Tier 1, look: style files alone. Run the ticket's own click test, the check command, and pictures of every screen before and after.
 - Tier 2, one screen: one screen's own files, with or without style files. Run all of tier 1, and the click tests that open that screen. The script lists them, and prints the driver command that runs them.
 - Tier 3, frame or server: a shared script, a server file, or a file the script does not know. Run the whole tree, which needs the test slot.
 
-Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --before <the app at the integration tip> --after <the app on your branch> --out <scratch folder> --diff t<id>-changed.txt`. Each side is a running app's URL, or a folder the command serves. It takes every screen the project file names, before and after, at the walkthrough's phone or desk size. It lists each screen as same or changed. A changed screen the diff does not touch is marked, because a style change can spoil a screen the ticket never named. Give the changed screens' pictures to the design reviewer.
+Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --before <the app at the integration tip> --after <the app on your branch> --out <scratch folder> --diff t<id>-changed.txt`. Each side is a running app's URL, or the folder that holds the screen pages, which the command serves. Each screen's `url` in the project file is read from there. It takes every screen the project file names, before and after, at the walkthrough's phone or desk size. It lists each screen as same or changed. A changed screen the diff does not touch is marked, because a style change can spoil a screen the ticket never named. Give the changed screens' pictures to the design reviewer.
 
 Pictures run on a stand-in app with made-up data only. Never point them at an app that holds real data.
 
@@ -143,7 +143,7 @@ Keep the lines in this order. A list under a line starts each item with `- `. A 
 Ticket: <id and title>
 State: done | stuck (<reason>)
 Branch/commit: <branch> <sha>
-Test: <command> -> <last output line>
+Test: <the Tier line tier.py printed>; <command> -> <last output line>
 New tests: <count, and "each 3/3 pass"; or "none">
 Range reviewed: <worktree> <range>
 Merge conflict: <files fixed in any merge of the integration tip into this branch, by you or an earlier builder, or "none">

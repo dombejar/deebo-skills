@@ -12,7 +12,8 @@ that open that screen. They are the feature map's entries that touch the screen'
 Tier 3, frame or server: anything else. Run the whole tree.
 
 Which file is which comes from the project file (ui-ux.json: screens, look, shared) and the feature map
-(FEATURE-MAP.md beside it). A file the script does not know is tier 3. So is a change to two screens,
+(FEATURE-MAP.md beside it). The map and its entries/<id>.json files are click tests, not the app, so they
+raise no tier. A file the script does not know is tier 3. So is a change to two screens,
 a screen with no click test on the map, and an app with no project file or no map.
 Exit 0 with the tier, 2 when the input is bad. Nothing here writes a file.
 """
@@ -128,6 +129,26 @@ def click_tests(entries, files):
     return [e["id"] for e in entries if any(_matches(t, files) for t in e["touches"])]
 
 
+def map_files(app, map_path):
+    """(the map's path, its entries folder), both from the app folder; (None, None) when the map is outside it."""
+    try:
+        rel = map_path.resolve().relative_to(app.resolve()).as_posix()
+    except ValueError:
+        return None, None
+    folder = rel.rpartition("/")[0]
+    return rel, (folder + "/entries/" if folder else "entries/")
+
+
+def is_map_file(path, rel, entries):
+    """The feature map, or one entry's steps file beside it (entries/<id>.json)."""
+    if rel is None:
+        return False
+    if path == rel:
+        return True
+    rest = path[len(entries):] if path.startswith(entries) else ""
+    return rest.endswith(".json") and "/" not in rest and featuremap.ENTRY_ID.match(rest[:-5]) is not None
+
+
 def decide(paths, app, repo=None, map_path=None):
     """The tier for these changed paths. A dict: tier, name, why, screens, click_tests, files, runs."""
     if not paths:
@@ -137,7 +158,11 @@ def decide(paths, app, repo=None, map_path=None):
     map_path = Path(map_path) if map_path else app / "FEATURE-MAP.md"
     inside, outside = _relative(paths, app, repo)
     spec, why_none = load_spec(app)
-    files = [{"path": p, "kind": "unknown"} for p in outside]
+    map_rel, entries_dir = map_files(app, map_path)
+    map_only = [p for p in inside if is_map_file(p, map_rel, entries_dir)]
+    inside = [p for p in inside if p not in map_only]
+    files = [{"path": p, "kind": "map"} for p in map_only]
+    files += [{"path": p, "kind": "unknown"} for p in outside]
     reasons = ["%s is outside the app folder" % p for p in outside]
     screens = []
     for path in inside:
@@ -149,7 +174,7 @@ def decide(paths, app, repo=None, map_path=None):
                 screens.append(screen)
         files.append(row)
     kinds = {row["kind"] for row in files}
-    if why_none:
+    if why_none and inside:
         reasons.insert(0, why_none)
     elif "unknown" in kinds:
         reasons.append("the project file does not know " + ", ".join(r["path"] for r in files if r["kind"] == "unknown"))
