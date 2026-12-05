@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:4", "value": ".card:hover moves itself: transform: translateY(-4px)", "result": "warn"}

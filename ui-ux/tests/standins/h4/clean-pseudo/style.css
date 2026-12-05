@@ -1,0 +1,12 @@
+/* A sample shop. The press sits on a selector with more pseudo-classes, or under a parent. */
+.btn { transition: transform 120ms ease-out; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+
+.chip { transition: transform 140ms ease-out; }
+.chip:not(:disabled):active { transform: scale(0.97); }
+
+.tag { transition: transform 120ms ease-out; }
+.tag:hover:active { transform: scale(0.96); }
+
+.pill { transition: transform 120ms ease-out; }
+.card .pill:active { transform: scale(0.97); }

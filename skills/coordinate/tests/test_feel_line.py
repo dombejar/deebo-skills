@@ -34,8 +34,8 @@ Needs Dom: none
 """
 SCREEN = "Browser: 3 PASS, 0 FAIL\n{feel}Design: 9/9 yes\nDom check: off\n"
 PASS = "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0\n"
-FAIL_I2 = "Feel: fail | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0"
-FAIL_TWO = "Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0"
+FAIL_I5 = "Feel: fail | scan yes | probe no | fail 1 (I5) | near 0 | not measured 0"
+FAIL_TWO = "Feel: fail | scan yes | probe yes | fail 2 (I5, H1) | near 0 | not measured 0"
 
 
 def report(feel=PASS, screen=True):
@@ -77,17 +77,17 @@ class FeelLine(unittest.TestCase):
         self.assertRefused(report(screen=False), "Browser is missing", "Design is missing")
 
     def test_a_fail_is_refused_and_named(self):
-        self.assertRefused(report(feel=FAIL_I2 + "\n"), "Feel shows a fail", "I2", "older (")
+        self.assertRefused(report(feel=FAIL_I5 + "\n"), "Feel shows a fail", "I5", "older (")
 
     def test_a_fail_marked_older_passes(self):
-        self.assertOk(report(feel=FAIL_I2 + " | older (I2)\n"))
+        self.assertOk(report(feel=FAIL_I5 + " | older (I5)\n"))
 
     def test_each_failed_line_must_be_marked_older(self):
-        self.assertRefused(report(feel=FAIL_TWO + " | older (I2)\n"), "Feel shows a fail", "H1")
-        self.assertOk(report(feel=FAIL_TWO + " | older (I2, H1)\n"))
+        self.assertRefused(report(feel=FAIL_TWO + " | older (I5)\n"), "Feel shows a fail", "H1")
+        self.assertOk(report(feel=FAIL_TWO + " | older (I5, H1)\n"))
 
     def test_a_fail_count_under_a_pass_word_is_still_a_fail(self):
-        self.assertRefused(report(feel="Feel: pass | scan yes | probe no | fail 1 (I2) | near 0 | not measured 0\n"),
+        self.assertRefused(report(feel="Feel: pass | scan yes | probe no | fail 1 (I5) | near 0 | not measured 0\n"),
                            "Feel is not the last line of ui-ux/check.py")
 
     def test_a_line_that_is_not_the_check_summary_is_refused(self):
@@ -96,8 +96,8 @@ class FeelLine(unittest.TestCase):
             self.assertRefused(report(feel=bad), "Feel is not the last line of ui-ux/check.py")
 
     def test_an_older_mark_on_a_pass_or_a_line_that_did_not_fail_is_refused(self):
-        self.assertRefused(report(feel=PASS.rstrip("\n") + " | older (I2)\n"), "older")
-        self.assertRefused(report(feel=FAIL_I2 + " | older (I2, K9)\n"), "K9")
+        self.assertRefused(report(feel=PASS.rstrip("\n") + " | older (I5)\n"), "older")
+        self.assertRefused(report(feel=FAIL_I5 + " | older (I5, K9)\n"), "K9")
 
     def test_near_and_not_measured_do_not_refuse(self):
         self.assertOk(report(feel="Feel: near | scan yes | probe yes | fail 0 | near 1 | not measured 0\n"))
@@ -109,19 +109,19 @@ class FeelLine(unittest.TestCase):
                     "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 2",
                     "Feel: not measured | scan yes | probe yes | fail 0 | near 0 | not measured 0",
                     "Feel: near | scan yes | probe yes | fail 0 | near 0 | not measured 0",
-                    "Feel: pass | scan yes | probe yes | fail 0 (I2) | near 0 | not measured 0",
-                    "Feel: fail | scan yes | probe yes | fail 2 (I2) | near 0 | not measured 0",
-                    "Feel: fail | scan yes | probe yes | fail 2 (I2, I2) | near 0 | not measured 0 | older (I2)"):
+                    "Feel: pass | scan yes | probe yes | fail 0 (I5) | near 0 | not measured 0",
+                    "Feel: fail | scan yes | probe yes | fail 2 (I5) | near 0 | not measured 0",
+                    "Feel: fail | scan yes | probe yes | fail 2 (I5, I5) | near 0 | not measured 0 | older (I5)"):
             self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
 
     def test_the_line_must_be_spaced_as_the_check_prints_it(self):
-        for bad in ("Feel: fail | scan yes | probe yes | fail 2 (I2,H1) | near 0 | not measured 0 | older (I2, H1)",
+        for bad in ("Feel: fail | scan yes | probe yes | fail 2 (I5,H1) | near 0 | not measured 0 | older (I5, H1)",
                     "Feel: pass |  scan yes | probe yes | fail 0 | near 0 | not measured 0",
                     "Feel: pass | scan yes\n| probe yes | fail 0 | near 0 | not measured 0"):
             self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
 
     def test_an_older_mark_must_name_each_line_once(self):
-        for bad in (FAIL_I2 + " | older ()", FAIL_I2 + " | older (I2, I2)"):
+        for bad in (FAIL_I5 + " | older ()", FAIL_I5 + " | older (I5, I5)"):
             self.assertRefused(report(feel=bad + "\n"), "older")
 
 
@@ -133,10 +133,10 @@ class FeelLine(unittest.TestCase):
             self.assertOk(report(feel=good + "\n"))
 
     def test_warn_is_not_a_fail_but_a_fail_beside_it_still_is(self):
-        self.assertRefused(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I2) | near 0 | not measured 0"
-                                       " | warn 1 (J2) | changed J2 to warn\n"), "Feel shows a fail", "I2")
-        self.assertOk(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I2) | near 0 | not measured 0"
-                                  " | warn 1 (J2) | changed J2 to warn | older (I2)\n"))
+        self.assertRefused(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I5) | near 0 | not measured 0"
+                                       " | warn 1 (J2) | changed J2 to warn\n"), "Feel shows a fail", "I5")
+        self.assertOk(report(feel="Feel: fail | scan yes | probe yes | fail 1 (I5) | near 0 | not measured 0"
+                                  " | warn 1 (J2) | changed J2 to warn | older (I5)\n"))
 
     def test_the_first_word_must_be_the_worst_result_with_warn_in_the_order(self):
         for bad in ("Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0 | warn 1 (J2) | changed none",
@@ -159,7 +159,7 @@ class FeelLine(unittest.TestCase):
             self.assertRefused(report(feel=bad + "\n"), "Feel is not the last line of ui-ux/check.py")
 
     def test_a_feel_line_with_a_space_before_the_colon_is_refused(self):
-        self.assertRefused(report(feel="Feel : " + FAIL_I2[6:] + "\n", screen=False), "Feel :")
+        self.assertRefused(report(feel="Feel : " + FAIL_I5[6:] + "\n", screen=False), "Feel :")
 
 
 class OldRules(unittest.TestCase):
@@ -175,7 +175,7 @@ class OldRules(unittest.TestCase):
             return run("report", "--file", f, "--rules", rules)
 
     def test_an_old_copy_still_refuses_a_fail_on_a_feel_line(self):
-        r = self.check_old(report(feel=FAIL_I2 + "\n"))
+        r = self.check_old(report(feel=FAIL_I5 + "\n"))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Feel shows a fail", r.stderr)
 
@@ -206,15 +206,16 @@ class StandInRun(unittest.TestCase):
     """A stand-in coordinator run: a builder runs the check on a stand-in app, writes its report, and the coordinator reads it."""
 
     def feel(self, project):
-        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--project", str(project)],
+        # Only I5: these are I5's stand-ins, and other checks judge other lines on the same page.
+        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--line", "I5", "--project", str(project)],
                            capture_output=True, text=True, cwd=str(REPO))
         lines = [l for l in r.stdout.splitlines() if l.startswith("Feel:")]
         self.assertEqual(len(lines), 1, r.stdout + r.stderr)
         return lines[0]
 
     def test_the_run_reads_a_report_with_the_feel_line(self):
-        clean = self.feel(STANDINS / "i2" / "clean")
-        bad = self.feel(STANDINS / "i2" / "bad")
+        clean = self.feel(STANDINS / "i5" / "clean")
+        bad = self.feel(STANDINS / "i5" / "bad")
         self.assertTrue(clean.startswith("Feel: pass"), clean)
         self.assertTrue(bad.startswith("Feel: fail"), bad)
         with tempfile.TemporaryDirectory() as d:
@@ -229,8 +230,8 @@ class StandInRun(unittest.TestCase):
             (reports / "t-2.md").write_text(report(feel=bad + "\n").replace("t-1", "t-2"), encoding="utf-8")
             r = run("report", "--file", reports / "t-2.md", "--rules", RULES)
             self.assertNotEqual(r.returncode, 0)
-            self.assertIn("I2", r.stderr)
-            (reports / "t-2.md").write_text(report(feel=bad + " | older (I2)\n").replace("t-1", "t-2"), encoding="utf-8")
+            self.assertIn("I5", r.stderr)
+            (reports / "t-2.md").write_text(report(feel=bad + " | older (I5)\n").replace("t-1", "t-2"), encoding="utf-8")
             self.assertEqual(run("report", "--file", reports / "t-2.md", "--rules", RULES).returncode, 0)
 
 

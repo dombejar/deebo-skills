@@ -6,10 +6,12 @@ real content took its place. More than 10% of the content's height fails.
 """
 from __future__ import annotations
 
-from probe_kit import NEAR_SHARE, NAME_JS, watch
+from probe_kit import NAME_JS, NEAR_SHARE, watch
+from scanlib import house_result
 from uiux_core import PASS, Finding, judge, number
 
 LINE = "F6"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 LIMIT = 10  # percent of the content's height
 
 SHAPES = "() => { " + NAME_JS + r"""

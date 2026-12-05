@@ -1,0 +1,13 @@
+/* @font-face { font-family: "Old"; src: url(old.woff2); } */
+@font-face {
+  font-family: "Sample Sans";
+  src: url("sans.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sample Sans Fallback";
+  src: local("Arial");
+  size-adjust: 98%;
+  ascent-override: 90%;
+  font-display: swap;
+}

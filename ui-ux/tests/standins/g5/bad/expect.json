@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "button#more", "value": "hover", "limit": "same box"}
+{"kind": "probe", "app": "phone", "part": "button#more", "value": "hover", "limit": "same box", "result": "warn"}

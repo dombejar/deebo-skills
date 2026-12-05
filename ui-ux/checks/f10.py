@@ -7,9 +7,11 @@ text). A page whose text changes each visit (a clock) may not come back. The mid
 from __future__ import annotations
 
 from probe_kit import MOST_MS, RUNS, judge_time, middle, runs_text, settle
+from scanlib import house_result
 from uiux_core import PASS, Finding, number
 
 LINE = "F10"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 LIMIT_MS = 300
 SHARE = 0.9
 

@@ -9,9 +9,11 @@ On a phone the browser reports no hover, so a rule inside
 from __future__ import annotations
 
 from probe_kit import NAME_JS
+from scanlib import house_result
 from uiux_core import FAIL, Finding
 
 LINE = "G5"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 MOST = 8
 ITEMS = "a[href], button, [role=button], [role=tab], input[type=button], input[type=submit]"
 

@@ -7,9 +7,11 @@ pushed something after it.
 from __future__ import annotations
 
 from probe_kit import NAME_JS, watch
+from scanlib import house_result
 from uiux_core import FAIL, Finding
 
 LINE = "G3"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 
 PUSHERS = "() => { " + NAME_JS + r"""
   const W = window.__uiuxWatch;

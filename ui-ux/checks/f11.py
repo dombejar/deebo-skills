@@ -7,9 +7,11 @@ Two in a row may be needed (sign in, then ask); three or more fail.
 from __future__ import annotations
 
 from probe_kit import settle
+from scanlib import house_result
 from uiux_core import FAIL, Finding
 
 LINE = "F11"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 MOST_IN_A_ROW = 2
 GAP_MS = 50
 

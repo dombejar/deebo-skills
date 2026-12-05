@@ -120,7 +120,7 @@ def test_a_late_picture_with_no_size_is_named_with_the_button_it_pushes(site):
     page = site(STANDINS / "g3" / "bad" / "index.html")
     res = run("--app", "phone", "--line", "G1", "--line", "G3", "--page", page)
     assert any("button#buy" in r and "moved" in r for r in rows(res.stdout, "G1 fail")), res.stdout
-    assert any("img#hero" in r and "no space kept" in r for r in rows(res.stdout, "G3 fail")), res.stdout
+    assert any("img#hero" in r and "no space kept" in r for r in rows(res.stdout, "G3 warn")), res.stdout
 
 
 def test_a_loader_shown_for_100_ms_is_a_flicker(site):

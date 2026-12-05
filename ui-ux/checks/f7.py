@@ -7,9 +7,11 @@ stays (a toggle such as Follow to Following) is not a busy state.
 from __future__ import annotations
 
 from probe_kit import TARGETS_JS, fresh, tap, targets
+from scanlib import house_result
 from uiux_core import FAIL, Finding
 
 LINE = "F7"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 WATCH_MS = 3000
 
 

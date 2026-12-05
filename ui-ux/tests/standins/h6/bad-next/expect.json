@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "layout.tsx:3", "value": "viewport userScalable: false", "result": "warn"}

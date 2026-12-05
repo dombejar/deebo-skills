@@ -7,9 +7,11 @@ the three is judged.
 from __future__ import annotations
 
 from probe_kit import MOST_MS, RUNS, judge_time, middle, runs_text
+from scanlib import house_result
 from uiux_core import PASS, Finding, number
 
 LINE = "F4"
+HOUSE = house_result(LINE)  # warn: the line's text gives no number
 LIMIT_MS = 1000
 
 FIRST_PAINT = """() => {
