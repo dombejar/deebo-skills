@@ -22,7 +22,8 @@ ROWS = r"""() => {
   const out = [];
   for (const t of document.querySelectorAll('table, [role=table], [role=grid]')) {
     const rows = [...t.querySelectorAll('tbody > tr, [role=rowgroup] > [role=row]')]
-      .filter(r => !r.closest('thead') && !r.querySelector(':scope > th:only-child') && uiuxShown(r));
+      .filter(r => !r.closest('thead') && !r.querySelector(':scope > th:only-child') && uiuxShown(r)
+              && ![...r.children].every(c => c.tagName === 'TH' || c.getAttribute('role') === 'columnheader'));
     const width = Math.max(0, ...rows.map(r => r.children.length));
     const real = rows.filter(r => !(r.children.length === 1 && (width > 1 || r.children[0].colSpan > 1)));
     out.push({name: uiuxKeyName(t).split(' "')[0], heights: real.map(r => r.getBoundingClientRect().height)});

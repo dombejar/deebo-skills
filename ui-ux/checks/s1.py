@@ -48,6 +48,7 @@ TABLES = r"""() => {
     const name = uiuxKeyName(t).split(' "')[0];
     const y = boxOf(t, 'y');
     if (y) {
+      if (y !== root) y.scrollIntoView({block: 'start', inline: 'nearest'});  // a box below the fold comes into view first
       const keep = y.scrollTop, v = view(y), hr = head.getBoundingClientRect(), r2 = rows[1].getBoundingClientRect();
       const tr = t.getBoundingClientRect();
       if (tr.height > v.bottom - v.top) {

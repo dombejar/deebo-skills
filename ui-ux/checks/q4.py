@@ -3,7 +3,7 @@
 For each role="grid", the focus goes to its first cell that takes focus (a
 cell itself, never a button or link inside one). A grid that keeps the focus
 on itself and moves aria-activedescendant is "not measured".
-ArrowRight must move it to the next cell of the same row, and ArrowLeft back.
+ArrowRight must move it to the next cell of the same row.
 Pressed once more than the row has cells, ArrowRight must stop on the last
 cell. Then Enter (or F2) on a cell: when that moves the focus into a field in
 the cell, Escape must bring it back to the cell. A grid where neither key

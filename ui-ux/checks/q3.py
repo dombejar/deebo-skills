@@ -28,9 +28,12 @@ LIMIT = "Tab stays inside, Escape closes it, focus goes back"
 DIALOGS = r"""() => {
 """ + KEY_NAME + r"""
   const q = 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true]';
-  return [...document.querySelectorAll(q)].filter(uiuxShown).map(el => {
+  const all = [...document.querySelectorAll(q)];
+  return all.filter(uiuxShown).map(el => {
     if (!el.hasAttribute('data-uiux-d')) el.setAttribute('data-uiux-d', String(document.querySelectorAll('[data-uiux-d]').length + 1));
-    return {key: el.getAttribute('data-uiux-d'), name: uiuxKeyName(el).split(' "')[0],
+    const name = uiuxKeyName(el).split(' "')[0];
+    // which dialog it is: its name and its place among the dialogs, so two like dialogs stay apart after a reload
+    return {key: el.getAttribute('data-uiux-d'), name, which: name + ' @' + all.indexOf(el),
             modal: el.matches('dialog:modal, [aria-modal=true], [role=alertdialog]')};
   });
 }"""
@@ -87,7 +90,7 @@ def _judge(page, run, i, opener, d):
 
 def measure(page, run):
     settle(page)
-    before = {d["key"] for d in page.evaluate(DIALOGS)}
+    before = {d["which"] for d in page.evaluate(DIALOGS)}
     judged, start = set(), time.monotonic()
     for i, c in enumerate(controls(page)[:MAX_PARTS]):
         if time.monotonic() - start > BUDGET_S:
@@ -100,8 +103,8 @@ def measure(page, run):
         if not tap(page, run, i):
             continue
         settle(page)
-        opened = [d for d in page.evaluate(DIALOGS) if d["key"] not in before and d["name"] not in judged]
+        opened = [d for d in page.evaluate(DIALOGS) if d["which"] not in before and d["which"] not in judged]
         if not opened:
             continue
-        judged.add(opened[0]["name"])
+        judged.add(opened[0]["which"])
         yield from _judge(page, run, i, c["name"], opened[0])

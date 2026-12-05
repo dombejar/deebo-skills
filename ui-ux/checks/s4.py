@@ -8,7 +8,7 @@ left to the eye.
 """
 from __future__ import annotations
 
-from probe_kit import settle
+from probe_kit import risk_of, risky_finding, settle
 from probelib import KEY_NAME
 from scanlib import house_result
 from uiux_core import FAIL, Finding
@@ -51,6 +51,7 @@ BAR = r"""(top) => {
 
 
 def measure(page, run):
+    page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
     for t in page.evaluate(TABLES):
         part = {"page": run.label, "element": t["name"]}
         if t["ticks"] < t["rows"]:
@@ -59,6 +60,10 @@ def measure(page, run):
             yield Finding(LINE, FAIL, part, "no Select all in the header", LIMIT)
         top = page.evaluate(TICK, t["key"])
         if top is None:  # every ticked row is a header row
+            continue
+        box = risk_of(page, '[data-uiux-tick="1"]')
+        if box and box["risky"]:  # a row checkbox that says Delete is never ticked
+            yield risky_finding(LINE, run, box)
             continue
         try:
             page.click('[data-uiux-tick="1"]', timeout=3000)

@@ -88,3 +88,55 @@ def test_q8_never_submits_a_form_whose_button_is_risky(tmp_path):
                          capture_output=True, text=True)
     assert "Q8 not measured" in res.stdout and "risky control" in res.stdout, res.stdout
     assert "not announced" not in res.stdout, res.stdout
+
+
+def _probe(tmp_path, line, html):
+    import subprocess
+    page = tmp_path / "index.html"
+    page.write_text(html, encoding="utf-8")
+    res = subprocess.run([sys.executable, str(UIUX / "check.py"), "--app", "desk", "--line", line, "--page", str(page)],
+                         capture_output=True, text=True)
+    return res.stdout
+
+
+SEND_ON_ENTER = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up chat</title></head><body>
+<form id="chat" aria-label="Made-up chat"><label>Made-up note <input id="m"></label>
+<label>Made-up place <input id="p"></label><button id="send">Send</button></form>
+<script>document.getElementById('send').addEventListener('click', () => { document.title = 'sent'; });</script></body></html>"""
+
+
+@pytest.mark.browser
+def test_q9_never_presses_enter_in_a_form_whose_button_is_risky(tmp_path):
+    out = _probe(tmp_path, "Q9", SEND_ON_ENTER)
+    assert "Q9 not measured" in out and "risky control" in out, out
+    assert "does not submit" not in out, out
+
+
+@pytest.mark.browser
+def test_q5_never_presses_enter_in_a_form_whose_button_is_risky(tmp_path):
+    html = SEND_ON_ENTER.replace('<input id="m">', '<input id="m" role="combobox" aria-expanded="false" aria-controls="l">'
+                                 '<ul id="l" role="listbox" hidden><li role="option" id="o1">Made-up pick</li></ul>')
+    out = _probe(tmp_path, "Q5", html)
+    assert "Q5 not measured" in out and "risky control" in out, out
+
+
+@pytest.mark.browser
+def test_q9_does_not_fail_a_form_that_needs_values_first(tmp_path):
+    html = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up sign up</title></head><body>
+<form id="join" aria-label="Made-up join"><label>Made-up mail <input type="email" required></label>
+<label>Made-up name <input required></label><button id="go">Join</button></form></body></html>"""
+    out = _probe(tmp_path, "Q9", html)
+    assert "Q9 not measured" in out and "needs values" in out, out
+    assert "does not submit" not in out, out
+
+
+@pytest.mark.browser
+def test_s4_never_ticks_a_risky_row_checkbox(tmp_path):
+    rows = "".join('<tr><td><input type="checkbox" aria-label="Delete made-up row %d"></td><td>Row %d</td></tr>' % (i, i)
+                   for i in range(1, 4))
+    html = ("""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up rows</title></head><body>
+<table id="items"><thead><tr><th><input type="checkbox" aria-label="Select all"></th><th>Item</th></tr></thead><tbody>"""
+            + rows + "</tbody></table></body></html>")
+    out = _probe(tmp_path, "S4", html)
+    assert "S4 not measured" in out and "risky control" in out, out
+    assert "batch bar" not in out, out

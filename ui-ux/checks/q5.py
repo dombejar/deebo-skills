@@ -4,11 +4,12 @@ For each role="combobox": with the focus on it, Down must open its list and
 move into it (aria-activedescendant names an option, or an option takes the
 focus). Enter must then take that option and close the list. Down again and
 Escape must close it. A submit that Enter starts is stopped before it leaves
-the page, and any request but a GET is blocked.
+the page, and any request but a GET is blocked. In a form whose own button
+looks risky (Send, Pay, Delete), Enter is never pressed: it is "not measured".
 """
 from __future__ import annotations
 
-from probe_kit import settle
+from probe_kit import risk_of, risky_finding, settle
 from probelib import KEY_NAME
 from scanlib import house_result
 from uiux_core import FAIL, Finding
@@ -21,7 +22,9 @@ BOXES = r"""() => {
 """ + KEY_NAME + r"""
   return [...document.querySelectorAll('[role=combobox]')].filter(uiuxShown).map((c, i) => {
     c.setAttribute('data-uiux-c', String(i + 1));
-    return {key: String(i + 1), name: uiuxKeyName(c).split(' "')[0]};
+    const form = c.closest('form'), btn = form && form.querySelector('button:not([type=button]):not([type=reset]), input[type=submit]');
+    if (btn) btn.setAttribute('data-uiux-c5b', String(i + 1));
+    return {key: String(i + 1), name: uiuxKeyName(c).split(' "')[0], button: !!btn};
   });
 }"""
 
@@ -48,6 +51,11 @@ def measure(page, run):
     page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
     for c in page.evaluate(BOXES):
         part = {"page": run.label, "element": c["name"]}
+        if c["button"]:  # Enter may press the form's own button: never one that sends, pays or deletes
+            btn = risk_of(page, f'[data-uiux-c5b="{c["key"]}"]')
+            if btn and btn["risky"]:
+                yield risky_finding(LINE, run, btn)
+                continue
         page.focus(f'[data-uiux-c="{c["key"]}"]')
         page.keyboard.press("ArrowDown")
         settle(page)
