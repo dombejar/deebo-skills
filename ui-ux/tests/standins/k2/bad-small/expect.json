@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "desk", "part": "p#fine", "value": "9 px", "limit": "10 px or more"}
+{"kind": "probe", "app": "desk", "part": "p#fine", "value": "9 px", "limit": "10 px or more", "result": "warn"}

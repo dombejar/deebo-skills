@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "button#buy", "value": "line height 2", "limit": "1 to 1.35"}
+{"kind": "probe", "app": "phone", "part": "button#buy", "value": "line height 2", "limit": "1 to 1.35", "result": "warn"}

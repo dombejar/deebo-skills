@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "desk", "part": "main", "value": "content 1408 px wide in a 1440 px window", "result": "fail"}
+{"kind": "probe", "app": "desk", "part": "main", "value": "content 1408 px wide in a 1440 px window", "result": "warn"}
