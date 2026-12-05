@@ -1,0 +1,21 @@
+html,
+body {
+  margin: 0;
+  overscroll-behavior: none;
+}
+.shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+}
+.sheet {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
