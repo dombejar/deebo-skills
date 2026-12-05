@@ -394,3 +394,23 @@ def test_a_button_that_cannot_be_hovered_is_not_measured_with_the_reason(line):
     res = run("--app", "desk", "--line", line, "--page", STANDINS / "l8" / "covered" / "index.html")
     hit = rows(res.stdout, f"{line} not measured:")
     assert any('button#save "Save"' in r and "could not hover or press it" in r for r in hit), res.stdout
+
+
+# --- The owner's ruling of 12/4: L2, L17, R2 and R3 warn by default -----------
+
+def test_l2_l17_r2_and_r3_warn_by_default_and_contrast_still_fails():
+    assert {line: house_result(line) for line in ("L2", "L17", "R2", "R3")} == dict.fromkeys(
+        ("L2", "L17", "R2", "R3"), "warn")
+    assert house_result("L3") == house_result("R5") == "fail"
+
+
+@pytest.mark.browser
+def test_a_project_file_turns_l2_back_to_fail(tmp_path):
+    page = STANDINS / "l2" / "bad" / "index.html"
+    res = run("--app", "phone", "--line", "L2", "--page", page)
+    assert res.returncode == 0 and rows(res.stdout, "L2 warn:"), res.stdout + res.stderr
+    pf = tmp_path / "ui-ux.json"
+    pf.write_text(json.dumps({"lines": {"L2": {"to": "fail", "reason": "This made-up project keeps one grey family."}}}),
+                  encoding="utf-8")
+    res = run("--app", "phone", "--line", "L2", "--page", page, "--project-file", pf)
+    assert res.returncode == 1 and rows(res.stdout, "L2 fail:"), res.stdout + res.stderr
