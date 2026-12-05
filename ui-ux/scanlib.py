@@ -582,7 +582,12 @@ def colors_in(text: str) -> list:
     for m in _COLOR_FN.finditer(text):
         end = matching(text, m.end() - 1)
         written = text[m.start():end + 1]
-        found.append((m.start(), written, canon_color(written) or written.lower()))
+        args = [w for w in re.split(r"[\s,/]+", text[m.end():end]) if w]
+        c = canon_color(written)
+        if len(args) < 3 or "from" in (a.lower() for a in args) or (m.group(1).lower()[:3] in ("rgb", "hsl")
+                                                                     and not (c or "").startswith("#")):
+            continue   # its channels come from a variable, such as hsl(var(--background)): the variable is read
+        found.append((m.start(), written, c or written.lower()))
     for m in _WORD.finditer(text):
         if m.group(1).lower() in NAMED_COLORS:
             found.append((m.start(), m.group(1), canon_color(m.group(1))))
@@ -627,8 +632,13 @@ def lengths(text: str, bare: bool = False) -> list:
     return out
 
 
-def on_scale(v: float, steps) -> bool:
-    return any(abs(abs(v) - s) < 0.01 for s in steps)
+def on_scale(v: float, steps, signed: bool = False) -> bool:
+    """A step of the scale. A length is read by its size, so -8px is 8; a z-index keeps its sign."""
+    return any(abs((v if signed else abs(v)) - s) < 0.01 for s in steps)
+
+
+HAIRLINE = -1      # margin: -1px overlaps a border, or hides a part for a screen reader: never a gap
+LOCAL_LAYERS = (-1, 1)   # z-index 1 or -1 orders a part against its neighbour, not a layer of the page
 
 
 def _leaves(node):
@@ -699,13 +709,16 @@ class Site:
     defined: str = ""   # "--gap" when this place is the definition of a variable
     jsx: bool = False
     noted: bool = False  # a comment on the line notes an exception
+    in_math: bool = False  # read through a variable inside calc(), min(), max() or clamp(): a factor, not a step
 
 
 _STR = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
 _URL = re.compile(r"url\([^)]*\)", re.I)
 _VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,|\))", re.I)
 _TAG_NAME = re.compile(r"<([A-Za-z][\w.:-]*)(?=[\s/>])")
-_NOTED = re.compile(r"(/\*|//|<!--)[^\n]*exception", re.I)
+_NOTED = re.compile(r"/\*(?:(?!\*/)[^\n])*exception|(?<![:\w\"'])//[^\n]*exception|<!--[^\n]*exception", re.I)
+_SCRIPT = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.S | re.I)
+_JS_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`")
 _TW_ARB = re.compile(r"^(?:[\w-]+:)*!?-?([a-z]+(?:-[a-z]+)*)-\[(.+)\]$")
 _TW_BW = re.compile(r"^(?:[\w-]+:)*!?(?:bg|text|border(?:-[trblxyse])?|fill|stroke|ring|outline|decoration|from|via|to"
                     r"|divide|placeholder|accent|caret|shadow)-(black|white)$")
@@ -762,6 +775,10 @@ def _decls(path: str, text: str):
                 yield Decl(path, pos, prop, value)
     if e not in MARKUP_FILES:
         return
+    if e in SCRIPTS:
+        text = _JS_STRING.sub(lambda m: _blank(m) if re.search(r"<[A-Za-z]", m.group(0)) else m.group(0), text)
+    else:
+        text = _SCRIPT.sub(lambda m: m.group(1) + _blank(re.match(r"(?s)(.*)", m.group(2))) + m.group(3), text)
     names = set(_TAG_NAME.findall(text))
     for tag in (tags(text, names, ignore_case=False) if names else []):
         head = text[tag.start:tag.start + len(tag.name) + 1 + len(tag.attrs)]
@@ -828,6 +845,13 @@ def _through(value: str, defs, depth: int = 0) -> str:
     return "".join(out) + value[i:]
 
 
+def _math_spans(value: str) -> list:
+    out = []
+    for m in _MATH.finditer(value):
+        out.append((m.start(), matching(value, m.end() - 1)))
+    return out
+
+
 def value_sites(files) -> list:
     """Every place a project types a value, as a Site. files: (path, text) of the whole project.
 
@@ -851,10 +875,10 @@ def value_sites(files) -> list:
             defs.setdefault(d.prop, []).append(d)
     out, seen = [], set()
 
-    def visit(prop, d, defined, depth):
+    def visit(prop, d, defined, depth, in_math=False):
         kind, colors = value_kind(prop), holds_color(prop)
         if defined:
-            key = (d.path, d.pos, d.prop, kind, colors)
+            key = (d.path, d.pos, d.prop, kind, colors, in_math)
             if key in seen:
                 return
             seen.add(key)
@@ -864,11 +888,13 @@ def value_sites(files) -> list:
         src = texts[d.path].splitlines()
         noted = bool(_NOTED.search(src[line - 1])) if line <= len(src) else False
         out.append(Site(d.path, line, prop, kind, colors, _typed(d.value, defs), _through(d.value, defs),
-                        shown[:120], defined, d.jsx, noted))
+                        shown[:120], defined, d.jsx, noted, in_math))
         if depth < 8:
-            for _, _, name, _ in _var_spans(d.value):
+            maths = _math_spans(d.value)
+            for start, _, name, _ in _var_spans(d.value):
+                inside = in_math or any(a < start < b for a, b in maths)
                 for target in defs.get(name, []):
-                    visit(prop, target, name, depth + 1)
+                    visit(prop, target, name, depth + 1, inside)
 
     for d in decls:
         if not d.prop.startswith("--"):
@@ -876,12 +902,30 @@ def value_sites(files) -> list:
     return sorted(out, key=lambda site: (site.path, site.line))
 
 
-def off_scale(site: Site, steps) -> list:
-    """The lengths typed at this site that are not steps of the scale."""
+def site_lengths(site: Site) -> list:
+    """(as written, px) for each length at this site that must be a step: not a factor read inside
+    calc(), not a pill or a circle, not a hairline -1px."""
+    if site.in_math:
+        return []
     found = lengths(site.text, bare=site.jsx)
     if site.kind == "radius":
         found = [(w, v) for w, v in found if abs(v) < PILL]
-    return [w for w, v in found if not on_scale(v, steps)]
+    if site.kind in ("space", "position"):
+        found = [(w, v) for w, v in found if v != HAIRLINE]
+    return found
+
+
+def off_scale(site: Site, steps) -> list:
+    """The lengths typed at this site that are not steps of the scale."""
+    return list(dict.fromkeys(w for w, v in site_lengths(site) if not on_scale(v, steps)))
+
+
+def shadow_numbers(site: Site) -> list:
+    """The non-zero numbers a shadow types here, colors left out."""
+    t = site.text
+    for written, _ in colors_in(t):
+        t = t.replace(written, " ")
+    return [n for n in re.findall(r"-?\d*\.?\d+", t) if float(n)]
 
 
 def raw_colors(site: Site, named: dict) -> list:

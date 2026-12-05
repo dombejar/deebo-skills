@@ -22,9 +22,13 @@ def scan_project(files):
         named = design_colors(design())
     except NoScale:   # this line needs no design file
         named = {}
+    seen = set()
     for site in value_sites(files):
         if not site.colors:
             continue
         pure = [w for w, c in colors_in(site.text) if c in (BLACK, WHITE) and not (site.defined and c in named)]
         if pure:
-            yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, LIMIT)
+            key = (site.path, site.line, site.defined or site.shown)
+            if key not in seen:   # a variable used for two properties is one finding
+                seen.add(key)
+                yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, LIMIT)

@@ -23,6 +23,7 @@ LIMIT = "a named color from the design file"
 def scan_project(files):
     d = design()
     named, shadows = design_colors(d), design_shadows(d)
+    seen = set()
     for site in value_sites(files):
         if site.kind == "shadow" and site.defined and norm_shadow(site.full) in shadows:
             continue
@@ -30,4 +31,7 @@ def scan_project(files):
         if raw:
             known = [f"{w} is {named[c]}" for w, c in raw if c in named]
             limit = LIMIT + (f" ({'; '.join(known)} in the design file: use its name)" if known else "")
-            yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, limit)
+            key = (site.path, site.line, site.defined or site.shown)
+            if key not in seen:   # a variable used for two properties is one finding
+                seen.add(key)
+                yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, limit)

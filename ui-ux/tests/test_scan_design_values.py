@@ -99,12 +99,18 @@ def test_a_design_file_with_no_space_scale_leaves_the_spacing_lines_not_measured
         assert any('no scale "space"' in ln for ln in lines_of(res, line)), res.stdout
 
 
-def test_a_kind_the_design_file_has_no_scale_for_is_named_by_t9(tmp_path):
+def test_a_kind_the_design_file_has_no_scale_for_is_not_measured_by_t9(tmp_path):
     design = {"scales": {"space": [4, 8]}}
-    d = project(tmp_path, {"style.css": ".menu {\n  z-index: 10;\n}\n"}, design=design)
+    d = project(tmp_path, {"style.css": ".menu {\n  z-index: 10;\n  padding: 13px;\n}\n"}, design=design)
     res = run("--app", "phone", "--line", "T9", "--project", d)
-    hit = [ln for ln in lines_of(res, "T9") if "z-index: 10" in ln]
-    assert hit and "no z scale" in hit[0], res.stdout
+    assert result(res, "T9") == "not measured", res.stdout
+    assert any('no scale "z"' in ln and "not measured" in ln for ln in lines_of(res, "T9")), res.stdout
+    assert any("padding: 13px" in ln for ln in lines_of(res, "T9")), res.stdout  # the other kinds still run
+
+
+def test_a_kind_the_code_never_types_needs_no_scale(tmp_path):
+    d = project(tmp_path, {"style.css": ".a {\n  padding: 8px;\n}\n"}, design={"scales": {"space": [4, 8]}})
+    assert result(run("--app", "phone", "--line", "T9", "--project", d), "T9") == "pass"
 
 
 def test_the_design_file_itself_is_never_a_finding(tmp_path):
@@ -226,3 +232,35 @@ def test_font_names_and_animation_names_are_not_colors(tmp_path):
     d = project(tmp_path, {"style.css": css})
     for line in ("L15", "L1"):
         assert result(run("--app", "phone", "--line", line, "--project", d), line) == "pass", line
+
+
+# --- round 1: what the first review found ------------------------------------------------------------
+
+def test_t9_leaves_out_a_noted_spacing_exception_as_j1_does(tmp_path):
+    css = ".a {\n  margin-top: 2px; /* exception: lines the icon up */\n}\n"
+    d = project(tmp_path, {"style.css": css})
+    for line in ("J1", "T9"):
+        assert result(run("--app", "phone", "--line", line, "--project", d), line) == "pass", line
+
+
+def test_the_word_exception_in_a_url_is_no_note(tmp_path):
+    css = '.a {\n  padding: 2px; background: url(http://x.test/exception.png);\n}\n'
+    d = project(tmp_path, {"style.css": css})
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "fail"
+
+
+def test_a_raw_color_variable_used_twice_over_is_one_l15_finding(tmp_path):
+    css = ":root {\n  --accent: #ff6600;\n}\n.a { background: var(--accent); box-shadow: 0 0 0 2px var(--accent); }\n"
+    hits = lines_of(run("--app", "phone", "--line", "L15", "--project", project(tmp_path, {"style.css": css})), "L15")
+    assert len([h for h in hits if "style.css:2" in h]) == 1, hits
+
+
+def test_markup_in_a_jsx_string_is_not_a_tag(tmp_path):
+    jsx = "export const html = \"<div style='margin: 13px'>\";\nexport const A = () => <p style={{ margin: 8 }}>x</p>;\n"
+    d = project(tmp_path, {"App.jsx": jsx})
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "pass"
+
+
+def test_a_z_index_of_10_below_zero_is_not_read_as_10(tmp_path):
+    d = project(tmp_path, {"style.css": ".a {\n  z-index: -10;\n}\n"})
+    assert result(run("--app", "phone", "--line", "T9", "--project", d), "T9") == "warn"
