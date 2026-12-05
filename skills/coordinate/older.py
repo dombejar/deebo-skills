@@ -1,0 +1,214 @@
+"""Older faults (ticket 197). A fail in a file the ticket's diff does not touch is older: it is listed in the
+report, it does not start a fix round, and it does not block. The first time one shows, it gets one ticket body
+on disk and one entry in a small ledger. A later run reads the ledger, names that ticket, and writes nothing more.
+
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 [--folder app]
+    python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
+
+No GitHub call is made here. The coordinator files each new ticket with `gh issue create --body-file`, then
+records its number with `older filed`. A ticket body holds the line, its words from ui-ux/lines.jsonl, the file
+and line numbers, the limit and the ticket that found it. It never holds the value the check saw, which may be
+real text from the app.
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+import featuremap
+
+LINES = Path(__file__).resolve().parent.parent.parent / "ui-ux" / "lines.jsonl"
+LEDGER = "ledger.json"
+OLDER_MARK = re.compile(r" \| older \(([^()]*)\)")
+FAIL_IDS = re.compile(r"(?:^| \| )fail \d+ \(([^()]*)\)")
+# One item of the report's Older line: the line, the file with its line numbers, and the ticket.
+OLDER_ITEM = re.compile(r"([A-Z]\d+) (\S+?):(\d+(?:,\d+)*) \(ticket ([^\s(),]+)(, new)?\)")
+
+
+def changed_files(text):
+    """The files a ticket changed, from a unified diff or from `git diff --name-only` output."""
+    if re.search(r"^(diff --git |\+\+\+ |--- )", text, re.M):
+        return featuremap.diff_paths(text)
+    return {line.strip() for line in text.splitlines() if line.strip()}
+
+
+def _path(folder, file):
+    """The repo path of a file the scan names under the scanned folder."""
+    folder = folder.replace("\\", "/").strip("/")
+    while folder.startswith("./"):
+        folder = folder[2:]
+    folder = "" if folder == "." else folder
+    return "%s/%s" % (folder, file) if folder else file
+
+
+def _fails(check):
+    if not isinstance(check, dict) or not isinstance(check.get("lines"), dict) or not isinstance(check.get("feel"), str):
+        raise ValueError("the check file is not the output of ui-ux/check.py --json")
+    return {lid: [f for f in rec.get("findings", []) if f.get("result") == "fail"]
+            for lid, rec in check["lines"].items() if rec.get("result") == "fail"}
+
+
+def split(check, changed, folder=""):
+    """(older, still failing). older maps each line whose every fail is in a file the diff does not touch to
+    {repo path: [line numbers]}. A fail with no file (a probe on a page) is never older."""
+    older, still = {}, []
+    for lid, fails in _fails(check).items():
+        where = {}
+        for f in fails:
+            part = f.get("part") or {}
+            path = _path(folder, part["file"]) if part.get("file") else None
+            if path is None or path in changed:
+                where = None
+                break
+            where.setdefault(path, [])
+            if isinstance(part.get("line"), int) and part["line"] not in where[path]:
+                where[path].append(part["line"])
+        if where:
+            older[lid] = where
+        else:
+            still.append(lid)
+    return older, still
+
+
+def _order(feel, ids):
+    """ids in the order the Feel line's fail part names them."""
+    m = FAIL_IDS.search(feel)
+    named = [x.strip() for x in m.group(1).split(",")] if m else []
+    return [x for x in named if x in ids] + sorted(x for x in ids if x not in named)
+
+
+def read_ledger(folder):
+    f = Path(folder) / LEDGER
+    if not f.is_file():
+        return {"faults": {}}
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError("%s is not JSON (%s); fix or move it, then run again" % (f, e))
+    if not isinstance(data, dict) or not isinstance(data.get("faults"), dict):
+        raise ValueError("%s has no faults map; fix or move it, then run again" % f)
+    return data
+
+
+def _write(path, text):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _line_texts():
+    out = {}
+    if LINES.is_file():
+        for row in LINES.read_text(encoding="utf-8").splitlines():
+            if row.strip():
+                rec = json.loads(row)
+                out[rec["id"]] = rec.get("text", "")
+    return out
+
+
+def _limit(check, lid):
+    for f in check["lines"][lid].get("findings", []):
+        if f.get("result") == "fail" and isinstance(f.get("limit"), str):
+            return f["limit"]
+    return ""
+
+
+def body(lid, path, rows, limit, ticket, words):
+    """A ticket body: no value the check saw, so no real data."""
+    title = "Older fault: %s in %s" % (lid, path)
+    lines = ["# " + title, "",
+             "Line %s of the UI and UX list fails in a file that ticket %s did not change." % (lid, ticket),
+             "It was listed in that ticket's report as older, and it did not block it.", "",
+             "- Line: %s" % lid]
+    if words:
+        lines.append("- What the line says: %s" % words)
+    lines += ["- Where: %s, line %s" % (path, ", ".join(str(r) for r in rows) if rows else "unknown"),
+              "- Limit: %s" % (limit or "as the line says"),
+              "- Found by: ticket %s" % ticket, "",
+              "To see it again: `python ui-ux/check.py --line %s --project <app folder>` in the plugin." % lid, ""]
+    return title, "\n".join(lines)
+
+
+def mark(check, changed, folder_out, ticket, folder=""):
+    """The report's Feel and Older lines, the lines still failing, and the new tickets as (id, title, body file).
+    Writes a body and a ledger entry the first time an older fault shows; a later run only names it."""
+    if not changed:
+        raise ValueError("the diff names no file; pass the ticket's diff or its git diff --name-only list")
+    older, still = split(check, changed, folder)
+    feel = check["feel"]
+    if not older:
+        return feel, "Older: none", _order(feel, still), []
+    out = Path(folder_out)
+    ledger = read_ledger(out)
+    faults = ledger["faults"]
+    taken = [int(m.group(1)) for v in faults.values() for m in [re.fullmatch(r"older-(\d+)", str(v.get("id", "")))] if m]
+    nxt = max(taken, default=0) + 1
+    words = _line_texts()
+    items, new = [], []
+    ids = _order(feel, older)
+    for lid in ids:
+        for path, rows in older[lid].items():
+            rows = sorted(rows)
+            key = "%s|%s" % (lid, path)
+            entry = faults.get(key)
+            fresh = entry is None
+            if fresh:
+                title, text = body(lid, path, rows, _limit(check, lid), ticket, words.get(lid, ""))
+                tid = "older-%d" % nxt
+                nxt += 1
+                out.mkdir(parents=True, exist_ok=True)
+                f = out / (tid + ".md")
+                _write(f, text)
+                entry = faults[key] = {"id": tid, "line": lid, "path": path, "found_by": ticket, "title": title, "issue": None}
+                new.append((tid, title, f))
+            name = entry.get("issue") or entry["id"]
+            items.append("%s %s:%s (ticket %s%s)" % (lid, path, ",".join(str(r) for r in rows) or "0", name,
+                                                    ", new" if fresh else ""))
+    if new:
+        _write(out / LEDGER, json.dumps(ledger, indent=2) + "\n")
+    feel += " | older (%s)" % ", ".join(ids)
+    return feel, "Older: " + "; ".join(items), _order(check["feel"], still), new
+
+
+def filed(folder_out, tid, issue):
+    """Record the tracker's number for a ticket the coordinator filed."""
+    out = Path(folder_out)
+    ledger = read_ledger(out)
+    hit = [v for v in ledger["faults"].values() if v.get("id") == tid]
+    if not hit:
+        raise ValueError("%s holds no ticket %s" % (out / LEDGER, tid))
+    hit[0]["issue"] = issue.strip()
+    _write(out / LEDGER, json.dumps(ledger, indent=2) + "\n")
+    return hit[0]
+
+
+def report_problems(feel, older, changed=None):
+    """What is wrong with a report's Older line beside its Feel line. older is None when the line is left out.
+    With changed (the diff's files), an Older item in a changed file is refused: a fault there still fails."""
+    m = OLDER_MARK.search(feel or "")
+    marked = [x.strip() for x in m.group(1).split(",") if x.strip()] if m else []
+    if older is None:
+        return ["Older is missing: Feel marks older (%s), so list each fault as run.py older mark printed it"
+                % ", ".join(marked)] if marked else []
+    value = older.strip()
+    if value == "none":
+        return ["Older says none, but Feel marks older: %s" % ", ".join(marked)] if marked else []
+    problems, named = [], []
+    for item in value.split("; "):
+        hit = OLDER_ITEM.fullmatch(item.strip())
+        if not hit:
+            problems.append("Older item %r is not \"<line> <file>:<line numbers> (ticket <id>)\"" % item.strip())
+            continue
+        named.append(hit.group(1))
+        if changed is not None and hit.group(2) in changed:
+            problems.append("Older names a file this ticket changed: %s (%s). A fault there still fails"
+                            % (hit.group(2), hit.group(1)))
+    if problems:
+        return problems
+    missing = [x for x in marked if x not in named]
+    extra = sorted(set(x for x in named if x not in marked))
+    if missing:
+        problems.append("Older does not list %s, which Feel marks older" % ", ".join(missing))
+    if extra:
+        problems.append("Older lists %s, which Feel does not mark older" % ", ".join(extra))
+    return problems
