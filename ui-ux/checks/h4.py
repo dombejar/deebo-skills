@@ -176,11 +176,16 @@ def scan_project(files):
 
 
 def measure(page, run):
+    probelib.block_writes(page)
     probelib.start(page)
     began = time.monotonic()
     for n, part in enumerate(probelib.parts(page), 1):
         if time.monotonic() - began > probelib.BUDGET_S:
             break
+        risky = probelib.risky_part(page, part["key"])
+        if risky:
+            yield from probelib.risky_findings(LINE, run, {"risky": [risky]})
+            continue
         got = probelib.press(page, part["key"], n)
         if got is None:
             continue

@@ -11,7 +11,7 @@ changes the fill, pressed must go further the same way.
 from __future__ import annotations
 
 from probe_kit import RISKY_JS, risky_finding
-from probelib import looks, rest_point
+from probelib import block_writes, looks, rest_point
 from scanlib import house_result
 from uiux_core import FAIL, NOT_MEASURED, Finding, safe_to_tap
 
@@ -49,6 +49,7 @@ FILL = """(el) => { const L = __looks; const c = L.bg(el); return c ? L.light(c)
 
 
 def measure(page, run):
+    block_writes(page)   # the guard keeps risky parts out; this stops any write the rest start
     looks(page)
     buttons = page.evaluate(BUTTONS, MOST)
     safe = safe_to_tap()

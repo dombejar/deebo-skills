@@ -108,7 +108,9 @@ POSITION = {"top", "left", "right", "bottom", "inset"}
 def measure(page, run):
     page.emulate_media(reduced_motion="reduce")
     seen = set()
-    for e, when in probelib.motions(probelib.explore(page, run)):
+    found = probelib.explore(page, run)
+    yield from probelib.risky_findings(LINE, run, found)
+    for e, when in probelib.motions(found):
         moving = [p for p in probelib.props_of(e) if p in MOVE_PROPS or p in POSITION]
         if not moving or (e["element"], tuple(moving)) in seen:
             continue

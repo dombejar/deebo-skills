@@ -3,6 +3,11 @@
 Taps each button whose words say it saves, three times on a fresh page.
 A save has finished at its last change, or at the end of the last request
 the tap started, whichever is later. The middle of the three is judged.
+
+Known limit: writes are blocked, as in every probe (probelib.block_writes,
+through tap_findings). So the save's request is stopped, and the page may
+then show its error state. F3 still times the feedback a person sees, which
+comes before the response, and the stopped request ends at once.
 """
 from __future__ import annotations
 

@@ -166,7 +166,9 @@ ARIA = {"menu": "menu", "menubar": "menu", "listbox": "listbox", "combobox": "co
 
 def measure(page, run):
     seen = set()
-    for e, when in probelib.motions(probelib.explore(page, run)):
+    found = probelib.explore(page, run)
+    yield from probelib.risky_findings(LINE, run, found)
+    for e, when in probelib.motions(found):
         words = [ARIA.get(e.get("role", ""), ""), e.get("tag", "")] + e.get("classes", "").split()
         role = _role(" ".join(w for w in words if w))
         props = ", ".join(probelib.props_of(e))

@@ -236,7 +236,11 @@ def tap_findings(page, run, line: str, limit_ms: float, until: str = "first",
     """Taps each button (or each one pick() keeps) three times, on a fresh page
     each time, and judges the middle time against limit_ms. Yields as it goes,
     so a later error keeps the findings before it. A button with a run that
-    opened another page, or could not be tapped, is left out."""
+    opened another page, or could not be tapped, is left out. Writes are blocked
+    first (probelib.block_writes): the guard skips a risky button, and the fence
+    stops any write a safe-looking one starts."""
+    from probelib import block_writes   # here, so a scan that imports this file loads no probe code
+    block_writes(page)
     fresh(page)
     first = True
     wait_ms = int(max(2000, limit_ms * 3))

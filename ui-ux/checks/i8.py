@@ -135,7 +135,9 @@ def scan_file(path: str, text: str):
 
 
 def measure(page, run):
-    for step in probelib.explore(page, run, close=True)["steps"]:
+    found = probelib.explore(page, run, close=True)
+    yield from probelib.risky_findings(LINE, run, found)
+    for step in found["steps"]:
         opened, closed = probelib.timed(step["open"]), probelib.timed(step["close"])
         if not opened or not closed:
             continue
