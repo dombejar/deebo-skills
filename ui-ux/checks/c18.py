@@ -9,8 +9,9 @@ does. When the send fails, it names:
 - no summary at the top: the focus did not go to a part above the form's
   first field that is not itself a field or a button;
 - each field marked wrong (aria-invalid, or :invalid) with no error text at
-  it (a part it names with aria-describedby or aria-errormessage, or a part
-  near it with role alert or a class or id that says error or invalid);
+  it: the part it names with aria-errormessage, or a part marked as an error
+  (role alert, or a class or id that says error or invalid) that it names
+  with aria-describedby, that holds it, or that comes right after it;
 - an error text that does not say what to do: one word, or only "invalid",
   "error", "required", "wrong" or "not valid".
 A send counts as failed when a field is marked wrong after it, or the
@@ -89,19 +90,35 @@ READ = r"""(k) => {
     !['hidden', 'submit', 'button', 'reset', 'image'].includes((f.type || '').toLowerCase()) && shown(f));
   const first = fields[0];
   const top = first ? first.getBoundingClientRect().top : form.getBoundingClientRect().top;
+  // A part marked as an error: role alert, or a class or id that says error or invalid.
+  const isError = (e) => e.matches('[role=alert]') || /error|invalid/i.test((e.getAttribute('class') || '') + ' ' + e.id);
+  const MARKED = '[role=alert], [class*=error i], [class*=invalid i], [id*=error i], [id*=invalid i]';
   const errorText = (el) => {
     const texts = [];
-    const add = (e) => { if (e && e !== el && shown(e)) { const t = (e.innerText || '').trim().replace(/\s+/g, ' '); if (t) texts.push(t.slice(0, 60)); } };
-    for (const attr of ['aria-errormessage', 'aria-describedby'])
-      for (const id of (el.getAttribute(attr) || '').split(/\s+/)) if (id) add(document.getElementById(id));
+    const add = (e, named) => {
+      if (!e || e === el || e.contains(el) || !shown(e) || (!named && !isError(e))) return;
+      const t = (e.innerText || '').trim().replace(/\s+/g, ' ');
+      if (t && !texts.includes(t.slice(0, 60))) texts.push(t.slice(0, 60));
+    };
+    // aria-errormessage names the error; a part named by aria-describedby may be a
+    // lasting hint, so it counts only when it is marked as an error.
+    for (const id of (el.getAttribute('aria-errormessage') || '').split(/\s+/)) if (id) add(document.getElementById(id), true);
+    for (const id of (el.getAttribute('aria-describedby') || '').split(/\s+/)) if (id) add(document.getElementById(id), false);
+    // Near the field: the box that holds it and its label (up to 2 parents, not the
+    // form), and the parts right after that box that hold no field.
     let box = el.parentElement;
     for (let i = 0; i < 2 && box && box !== form && box.parentElement !== form; i++) {
       if (box.querySelectorAll('input, select, textarea').length > 1) break;
       box = box.parentElement;
     }
-    if (box && box !== form)
-      for (const e of box.querySelectorAll('[role=alert], [class*=error i], [class*=invalid i], [id*=error i], [id*=invalid i]'))
-        if (!e.contains(el)) add(e);
+    const anchor = (!box || box === form) ? el : box;
+    if (anchor !== el) for (const e of anchor.querySelectorAll(MARKED)) add(e, false);
+    let next = anchor.nextElementSibling;
+    for (let i = 0; i < 2 && next && !next.matches('input, select, textarea') && !next.querySelector('input, select, textarea'); i++) {
+      add(next, false);
+      for (const e of next.querySelectorAll(MARKED)) add(e, false);
+      next = next.nextElementSibling;
+    }
     return texts;
   };
   const wrong = fields.filter(f => f.getAttribute('aria-invalid') === 'true' || f.matches(':invalid'));

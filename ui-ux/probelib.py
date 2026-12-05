@@ -416,14 +416,15 @@ WRITES_OK = ("GET", "HEAD", "OPTIONS")
 
 def block_writes(page) -> None:
     """Stops every request that could change something on the app's side (any
-    method but GET, HEAD or OPTIONS), for the rest of the page's life. A
-    check that taps or submits calls it first, as a second fence behind the guard."""
+    method but GET, HEAD or OPTIONS), for the rest of the check. A check that
+    taps or submits calls it first, as a second fence behind the guard. It
+    covers the page's whole context, so a popup or a new tab is fenced too."""
     def handle(route):
         if route.request.method in WRITES_OK:
             route.continue_()
         else:
             route.abort()
-    page.route("**/*", handle)
+    page.context.route("**/*", handle)
 
 
 def guard(loc) -> tuple[str, str]:

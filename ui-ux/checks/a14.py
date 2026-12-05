@@ -19,12 +19,15 @@ It asks ticket 189's guard before each tap, and before Enter or Space on
 the part in focus (Enter in a field of a form with an action sends it): a
 step on a part that sends, pays or deletes is not done, and the job is "not
 measured: risky control"; a project lists such a part in safe_to_tap when
-the tap is safe. A goto that leaves the app's own site is not done. A tap
+the tap is safe. A goto that leaves the app's own site is not done, and a
+job whose tap leaves it stops there. Jobs past the 40 s budget
+(probelib.BUDGET_S) are not measured. A tap
 step on a desk page, which has no touch, is done as a click. Requests that
 would change something are stopped (probelib.block_writes).
 """
 from __future__ import annotations
 
+import time
 from urllib.parse import urljoin, urlsplit
 
 import probelib
@@ -100,7 +103,13 @@ def measure(page, run):
         return
     probelib.block_writes(page)
     home = page.url
+    site = urlsplit(home)[:2]
+    began = time.monotonic()
     for job in found:
+        if time.monotonic() - began > probelib.BUDGET_S:
+            yield Finding(LINE, NOT_MEASURED, {"page": run.label, "element": job.name},
+                          note=f"the jobs ran past {probelib.BUDGET_S} s before this one")
+            continue
         page.goto(home, wait_until="load")
         probelib.settle(page)
         part = {"page": run.label, "element": job.name}
@@ -128,10 +137,14 @@ def measure(page, run):
                     break
                 taps += 1
                 probelib.settle(page)
+                if urlsplit(page.url)[:2] != site:
+                    yield Finding(LINE, NOT_MEASURED, part, note=f"step {i} ({step['do']}) left the app's own site")
+                    stopped = True
+                    break
             else:
                 if step["do"] == "goto":
                     to = urlsplit(urljoin(page.url, step.get("url", "")))
-                    if (to.scheme, to.netloc) != (urlsplit(home).scheme, urlsplit(home).netloc):
+                    if (to.scheme, to.netloc) != site:
                         yield Finding(LINE, NOT_MEASURED, part, note=f"step {i} (goto) leaves the app's own site")
                         stopped = True
                         break

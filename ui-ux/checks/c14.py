@@ -12,7 +12,9 @@ not called wide for their width alone. A form
 with three or more rows that each hold two or more fields is also named, as a
 form laid out in two columns; a row of short fields that belong together
 does not count toward it. Left out: fields outside a form, checkboxes and
-radios, hidden fields, and buttons.
+radios, hidden fields, and buttons. A form with role search, or a form of
+three fields or fewer whose only long field is a search field, is left out of
+the row test: a search box beside its filter is ordinary.
 """
 from __future__ import annotations
 
@@ -57,9 +59,9 @@ FORMS = r"""() => {
       const type = el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase();
       const long = el.tagName === 'TEXTAREA' || longTypes.has(type)
         || (r.width > fr.width * 0.5 && !shortWords.test(words(el))) || longWords.test(words(el));
-      fields.push({name: nameOf(el), t: r.top, b: r.bottom, l: r.left, long, short: shortWords.test(words(el))});
+      fields.push({name: nameOf(el), t: r.top, b: r.bottom, l: r.left, long, type, short: shortWords.test(words(el))});
     }
-    out.push({form: nameOf(form), fields});
+    out.push({form: nameOf(form), fields, search: !!form.closest('[role=search]')});
   }
   return out;
 }"""
@@ -94,9 +96,14 @@ def _list(names):
 def measure(page, run):
     count = 0
     for form in page.evaluate(FORMS):
+        if form["search"]:
+            continue   # a search form: a search box beside its filter is ordinary
+        fields = form["fields"]
+        # A form of 3 fields or fewer whose only long field is a search field.
+        search_bar = len(fields) <= 3 and all(f["type"] == "search" for f in fields if f["long"])
         rows = [r for r in _rows(form["fields"]) if len(r) >= 2]
         for row in rows:
-            if not any(f["long"] for f in row):
+            if not any(f["long"] for f in row) or search_bar:
                 continue
             if count >= MAX_FINDINGS:
                 return

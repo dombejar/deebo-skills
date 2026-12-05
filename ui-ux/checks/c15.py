@@ -9,7 +9,8 @@ or above the top of the field. A label to the left of its field is named
 the gap from the label's text to its field must be smaller than the gap from
 this label-and-field pair to the one before or after it in the same form
 (pairs side by side in a row are not compared). A label gap equal to the field
-gap, or less than 1 px under it, is near. Left out: fields with no label (a
+gap, or less than 1 px under it, is near. Left out: visually hidden labels (a box 1 px or smaller, or
+absolute with a clip), fields with no label (a
 placeholder is not a label), a form with only one pair, and hidden labels.
 Ticket 191's J4 measures the same gap.
 """
@@ -46,6 +47,10 @@ PAIRS = r"""() => {
     if (!field || !['INPUT', 'SELECT', 'TEXTAREA'].includes(field.tagName)) return;
     if (field.tagName === 'INPUT' && skip.has((field.type || 'text').toLowerCase())) return;
     if (!shown(label) || !shown(field)) return;
+    // A visually hidden label (read by a screen reader only) has no place to judge.
+    const lr = label.getBoundingClientRect(), lcs = getComputedStyle(label);
+    if (lr.width <= 1 || lr.height <= 1) return;
+    if (lcs.position === 'absolute' && ((lcs.clip !== 'auto' && lcs.clip !== '') || lcs.clipPath !== 'none')) return;
     const fr = field.getBoundingClientRect();
     if (fr.width <= 1 || fr.height <= 1) return;
     let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;

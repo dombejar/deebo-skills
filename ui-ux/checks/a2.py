@@ -7,7 +7,8 @@ with one. Each <section>, <dialog> or role="dialog" is a screen of its own,
 and the rest of the file is one more. More than two in one screen is a fault.
 A button the person does not see is not counted: one marked hidden or
 aria-hidden, styled display none or visibility hidden, or with a class that
-hides it (hidden, d-none, is-hidden, invisible, sr-only, visually-hidden),
+hides it (hidden, d-none, is-hidden, invisible, sr-only, visually-hidden,
+unless another class shows it at a wider screen, as "hidden md:block"),
 or one inside a box hidden in any of these ways or inside a template. A
 button hidden by any other class, or by a script, is counted.
 """
@@ -30,6 +31,10 @@ STRONG_VARIANTS = {"primary", "contained", "filled", "solid"}
 
 HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 HIDDEN_CLASSES = {"hidden", "d-none", "is-hidden", "invisible", "sr-only", "visually-hidden"}
+# A class that shows the part again at a wider screen, as Tailwind's "hidden md:block"
+# or Bootstrap's "d-none d-md-block": the part shows on some screens, so it counts.
+SHOWN_AT_SIZE = re.compile(r"(?:^|\s)(?:(?:sm|md|lg|xl|2xl):(?:block|flex|inline|inline-block|inline-flex|grid|table)"
+                           r"|d-(?:sm|md|lg|xl|xxl)-(?:block|flex|inline|inline-block|inline-flex|grid|table))(?=\s|$)")
 # Boxes that may hide the buttons inside them, as a later step of a form.
 HOLDERS = ["div", "section", "form", "fieldset", "aside", "nav", "main", "header", "footer",
            "ul", "ol", "li", "p", "span", "template"]
@@ -40,7 +45,7 @@ def _hidden(t) -> bool:
     or a class that hides it (hidden, d-none, sr-only and the like)."""
     return (t.attr("hidden") is not None or (t.attr("aria-hidden") or "").lower() == "true"
             or bool(HIDDEN_STYLE.search(t.attr("style") or ""))
-            or bool(HIDDEN_CLASSES & set(t.classes().split())))
+            or (bool(HIDDEN_CLASSES & set(t.classes().split())) and not SHOWN_AT_SIZE.search(t.classes())))
 
 
 def _hidden_spans(text: str) -> list:

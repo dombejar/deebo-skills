@@ -4,7 +4,8 @@ A page check. Reads each shown dropdown: a select, a part with role
 combobox, and a button that opens a list (aria-haspopup listbox, menu or
 true). Up to 8 a page. It names:
 - a dropdown with no label that tells what is inside: no label at all, or
-  only a word such as "Select", "Choose", "Options" or "Menu". The label is
+  only a word such as "Select", "Choose" or "Dropdown". A menu button
+  labelled "Menu" or "More" opens commands, and is not named for its word. The label is
   its aria-labelledby or aria-label, its label element, or, for a button,
   its own words. A select's first option is not its label;
 - for a dropdown the page draws itself (not a select, whose list the
@@ -29,8 +30,9 @@ LINE = "C10"
 HOUSE = house_result(LINE)
 MAX_DROPDOWNS = 8
 LIMIT = "a label that tells what is inside, in view while the list is open"
-EMPTY = re.compile(r"^(please )?(select|choose|pick)( (one|an? option|an? item))?$|^(dropdown|options?|menu|more|list)$",
-                   re.I)
+# Words that say only "a dropdown is here". "Menu" and "More" are left out: a
+# menu button opens commands, and its word tells that much.
+EMPTY = re.compile(r"^(please )?(select|choose|pick)( (one|an? option|an? item))?$|^(dropdown|list)$", re.I)
 
 DROPDOWNS = r"""(max) => {
   const q = 'select, [role=combobox], [aria-haspopup=listbox], [aria-haspopup=menu], [aria-haspopup=true]';
