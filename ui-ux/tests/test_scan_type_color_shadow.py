@@ -145,3 +145,70 @@ def test_l16_leaves_out_a_state_rule_and_a_light_neutral_fill():
 
 def test_m4_leaves_out_a_see_through_layer():
     assert not load("m4").no_hue("#00000000")
+
+
+# --- review round 1: false findings on ordinary CSS --------------------------------
+
+def _values(line, files):
+    return [f.value for f in load(line.lower()).scan_project(files)]
+
+
+def test_m7_leaves_out_a_ring_and_a_focus_rule():
+    assert _values("M7", [("a.css", ".btn-check:focus+.btn{box-shadow:0 0 0 .25rem rgba(1,1,1,.5)}"
+                                    ".card{box-shadow:0 1px 3px #0003}")]) == []
+    assert _values("M7", [("a.css", ".btn{box-shadow:0 0 0 1px #ccc}.card{box-shadow:0 1px 3px #0003}")]) == []
+    assert _values("M7", [("a.css", "article header{box-shadow:0 8px 16px #0f172a33}"
+                                    ".app-bar{box-shadow:0 2px 4px #0f172a33}")]) == []
+
+
+def test_m14_reads_opacity_and_leaves_out_a_bare_overlay():
+    assert _values("M14", [("a.css", ".modal-backdrop{background-color:#000;opacity:.33}")]) == []
+    assert _values("M14", [("a.css", ".modal{--bs-backdrop-opacity:0.4}.modal-backdrop{background-color:#000}"
+                                     ".modal-backdrop.fade{opacity:0}"
+                                     ".modal-backdrop.show{opacity:var(--bs-backdrop-opacity)}")]) == []
+    assert _values("M14", [("a.css", ".overlay{background:rgba(0,0,0,.6)}.hero .overlay{background:rgba(0,0,0,.2)}")]) == []
+    assert _values("M14", [("a.css", ".modal-backdrop{background-color:#000;opacity:.8}")]) == ["dim layer #000 at 80% black"]
+
+
+def test_k9_leaves_out_a_utility_class_and_reads_spacing_set_elsewhere():
+    assert _values("K9", [("a.css", ".text-uppercase{text-transform:uppercase!important}")]) == []
+    assert _values("K9", [("a.css", "p::first-letter{text-transform:uppercase}")]) == []
+    css = ("a.css", ".label{letter-spacing:.08em}")
+    assert _values("K9", [css, ("i.html", '<span class="uppercase label">New</span>')]) == []
+    assert _values("K9", [("i.html", '<span class="uppercase" style="letter-spacing:.08em">New</span>')]) == []
+    assert _values("K9", [("i.html", '<span class="uppercase tracking-[0.5px]">New</span>')]) == []
+
+
+def test_k11_reads_heavy_weight_on_the_part_itself_not_its_container():
+    for css in ("main h1{font-weight:700}", ".prose h2{font-weight:700}", "li a{font-weight:700}",
+                ".article-title{font-weight:700}", ".nav-article-link{font-weight:800}"):
+        assert not any("reading text" in v for v in _values("K11", [("a.css", css)])), css
+    assert any("reading text" in v for v in _values("K11", [("a.css", ".prose p{font-weight:700}")]))
+
+
+def test_k10_leaves_out_icon_fonts_code_classes_and_a_variable_cut():
+    css = ('body{font-family:Inter,sans-serif}h1{font-family:Lora,serif}'
+           ".fa{font-family:'Font Awesome 6 Free'}.bi::before{font-family:bootstrap-icons !important}"
+           ".mi{font-family:'Material Icons'}.hljs{font-family:Menlo,monospace}.code-block{font-family:'Fira Code'}"
+           "@supports (font-variation-settings: normal){body{font-family:'Inter var',sans-serif}}"
+           ':root{--bs-font-sans-serif:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans",'
+           '"Liberation Sans",Arial,sans-serif}.x{font-family:var(--bs-font-sans-serif)}')
+    assert _values("K10", [("a.css", css)]) == []
+
+
+def test_l16_takes_a_text_color_from_the_same_selector_in_another_block():
+    css = ".card{background:#123;color:#fff}@media (prefers-color-scheme:dark){.card{background:#222}}"
+    assert _values("L16", [("a.css", css)]) == []
+    assert _values("L16", [("a.css", ".orange-card{background:#f80}")]) == [".orange-card sets the fill #f80 and no text color"]
+
+
+def test_r1_reads_only_the_dark_theme_and_opaque_black():
+    assert _values("R1", [("a.css", ":root:not(.dark) body{background:#000}")]) == []
+    assert _values("R1", [("a.css", ".dark{--shadow-base:#000}")]) == []
+    assert _values("R1", [("i.html", '<div class="dark:bg-black/50 dark:hover:bg-black">x</div>')]) == []
+
+
+def test_small_nits_m2_hairline_m4_tint_k13_justify_all():
+    assert _values("M2", [("a.css", ".a{box-shadow:.5px -.5px 0 #0f172a}")]) == []
+    assert _values("M4", [("a.css", ".a{box-shadow:0 2px 4px hsl(220 10% 10% / .2)}")]) == []
+    assert _values("K13", [("a.css", ".a{text-align:justify-all}")]) == []

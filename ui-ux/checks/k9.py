@@ -4,9 +4,13 @@ The scan half (ticket 204) reads each CSS rule that sets text-transform
 uppercase. Its letter-spacing must be 0.05 to 0.12 em, with the same near
 band as the page half. A rule with no letter-spacing, or normal, is named.
 One in px is read against the rule's own font-size in px, and left out when
-there is none. In markup, a Tailwind class uppercase with no tracking class
-of 0.05 to 0.12 em (tracking-wider, tracking-widest, tracking-[0.08em]) is
-named.
+there is none. Left out: a utility class that only sets uppercase
+(.text-uppercase), whose spacing comes from the part's other classes, and a
+drop cap (::first-letter, ::first-line). In markup, the Tailwind class
+uppercase is named when no tracking class of 0.05 to 0.12 em
+(tracking-wider, tracking-widest, tracking-[0.08em]) is beside it. A
+spacing set another way is taken as set: another class whose CSS rule sets
+letter-spacing, an inline letter-spacing, or a tracking-[..] in px.
 
 The page half reads the page. All capitals is
 text with text-transform uppercase (always), or typed text with no lower
@@ -62,13 +66,22 @@ def _scan_finding(part, em, what):
     return None
 
 
+_UTILITY = re.compile(r"\.[\w-]+")
+_DROP_CAP = re.compile(r"::?first-(letter|line)", re.I)
+
+
 def scan_project(files):
     n = 0
-    for sr in style_rules(files):
-        if (sr.read("text-transform") or "").strip().lower() != "uppercase":
+    rules = style_rules(files)
+    spaced = {sel[1:] for sr in rules for sel in [sr.rule.selector.strip()]
+              if _UTILITY.fullmatch(sel) and sr.read_any("letter-spacing", any_block=True) is not None}
+    for sr in rules:
+        if (sr.read("text-transform") or "").strip().lower() != "uppercase" or _DROP_CAP.search(sr.rule.selector):
             continue
-        spacing = sr.read_any("letter-spacing")
-        em = None if spacing is None else _em(spacing, sr.read_any("font-size"))
+        if _UTILITY.fullmatch(sr.rule.selector.strip()) and [p for p, _, _ in sr.rule.decls()] == ["text-transform"]:
+            continue   # a utility class: the part's other classes give its spacing
+        spacing = sr.read_any("letter-spacing", any_block=True)
+        em = None if spacing is None else _em(spacing, sr.read_any("font-size", any_block=True))
         if spacing is not None and em is None:
             continue   # px with no px font-size to read it by, or a value this scan cannot read
         part = {"file": sr.path, "line": sr.line_of("text-transform")}
@@ -84,7 +97,9 @@ def scan_project(files):
             cls = tag.classes()
             if "uppercase" not in [c.split(":")[-1] for c in cls]:
                 continue
-            em = None
+            if "letter-spacing" in (tag.attr("style") or "").lower() or spaced & set(cls):
+                continue   # spaced by an inline style or by another class's CSS rule
+            em, other = None, False
             for c in cls:
                 base = c.split(":")[-1]
                 if base in _TRACKING:
@@ -92,6 +107,10 @@ def scan_project(files):
                 m = re.fullmatch(r"tracking-\[(-?\d*\.?\d+)em\]", base)
                 if m:
                     em = float(m.group(1))
+                elif base.startswith("tracking-["):
+                    other = True   # a spacing in px or a variable: set, but not read here
+            if other and em is None:
+                continue
             got = _scan_finding({"file": path, "line": line_of(t, tag.start)}, em, "class uppercase")
             if got and n < MAX_FINDINGS:
                 n += 1

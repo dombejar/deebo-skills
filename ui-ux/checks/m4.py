@@ -2,7 +2,7 @@
 
 The scan reads each box-shadow a project types in CSS, each variable read
 through, layer by layer. A layer whose color has no hue (black, or a dark
-grey whose red, green and blue are within 6 of each other) is named. Left
+grey whose red, green and blue are within 2 of each other) is named. Left
 out: a layer that names no color (it takes the text color), a light grey or
 white layer (a highlight), an inset layer, and a layer with a length the
 scan cannot read. Which hue is under the shadow is not read.
@@ -14,7 +14,7 @@ from uiux_core import FAIL, Finding
 
 LINE = "M4"
 HOUSE = house_result(LINE)
-SPREAD = 6       # channels this close together are a grey, with no hue
+SPREAD = 2       # channels this close together are a grey, with no hue; a faint tint is a hue
 DARK = 128       # a grey this dark or darker is a black shadow, not a highlight
 MOST = 12
 

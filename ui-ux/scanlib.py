@@ -1047,17 +1047,20 @@ class StyleRule:
     rule: Rule
     defs: dict      # each variable the project defines -> its definitions, for read()
     peers: list = field(default_factory=list)   # every rule with the same selector, inside the same @ blocks
+    kin: list = field(default_factory=list)     # every rule with the same selector, in any @ block
 
     def read(self, prop: str):
         """The last value the rule sets for a property, each variable read through; None when unset."""
         v = self.rule.get(prop)
         return None if v is None else _through(v, self.defs)
 
-    def read_any(self, prop: str):
+    def read_any(self, prop: str, any_block: bool = False):
         """As read(), across every rule with the same selector in the same @ blocks: the cascade
-        joins `.caps { text-transform: uppercase }` and a later `.caps { letter-spacing: .08em }`."""
+        joins `.caps { text-transform: uppercase }` and a later `.caps { letter-spacing: .08em }`.
+        With any_block, a rule for the same selector in another @ block counts too: a dark-theme
+        rule that restates only the fill keeps the base rule's text color."""
         got = None
-        for r in self.peers or [self]:
+        for r in (self.kin if any_block else self.peers) or [self]:
             v = r.read(prop)
             if v is not None:
                 got = v
@@ -1099,8 +1102,12 @@ def style_rules(files) -> list:
     groups: dict = {}
     for sr in out:
         groups.setdefault((" ".join(sr.rule.selector.split()), tuple(sr.rule.at_rules)), []).append(sr)
+    kin: dict = {}
+    for sr in out:
+        kin.setdefault(" ".join(sr.rule.selector.split()), []).append(sr)
     for sr in out:
         sr.peers = groups[(" ".join(sr.rule.selector.split()), tuple(sr.rule.at_rules))]
+        sr.kin = kin[" ".join(sr.rule.selector.split())]
     return out
 
 

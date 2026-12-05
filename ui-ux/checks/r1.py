@@ -3,10 +3,13 @@
 The scan reads the dark theme: rules inside @media (prefers-color-scheme:
 dark), and rules whose selector names a dark theme (.dark, .dark-mode,
 .theme-dark, [data-theme=dark], [data-mode=dark], [data-color-scheme=dark]).
-A background there that is black (each of red, green and blue under 10,
-fully opaque) is named, and so is a variable defined there for a surface
-(its name holds bg, background, surface, canvas, paper or base) that is
-black. In markup, the Tailwind class dark:bg-black is named. Text, borders
+A selector that names the dark theme only inside :not() is not the dark
+theme. A background there that is black (each of red, green and blue under
+10, fully opaque) is named, and so is a variable defined there for a surface
+(its name holds bg, background, surface, canvas or paper) that is black. In
+markup, the Tailwind class dark:bg-black is named, alone or after a screen
+size; a see-through black (dark:bg-black/50) and a state (dark:hover:) are
+left out. Text, borders
 and shadows in black are left to other lines.
 """
 from __future__ import annotations
@@ -22,8 +25,11 @@ BLACK_UNDER = 10
 LIMIT = "a dark grey surface, not black"
 MOST = 12
 _DARK_SELECTOR = re.compile(r"\.(dark|dark-mode|theme-dark)(?![\w-])|\[data-(theme|mode|color-scheme)=['\"]?dark", re.I)
-_SURFACE = re.compile(r"^--[\w-]*(bg|background|surface|canvas|paper|base)[\w-]*$", re.I)
-_TW = re.compile(r"""(class|className)\s*=\s*["'{`][^"'}`]*?(?<![\w-])((?:[\w-]+:)*dark:(?:[\w-]+:)*bg-black)(?![\w-])""")
+_SURFACE = re.compile(r"^--[\w-]*(bg|background|surface|canvas|paper)[\w-]*$", re.I)
+_SIZES = r"(?:(?:sm|md|lg|xl|2xl):)*"
+_TW = re.compile(r"""(class|className)\s*=\s*["'{`][^"'}`]*?(?<![\w:/-])(""" + _SIZES + r"dark:" + _SIZES
+                 + r"""bg-black)(?![\w/-])""")
+_NOT = re.compile(r":not\([^()]*\)", re.I)
 
 
 def black(value: str):
@@ -40,7 +46,8 @@ def black(value: str):
 def scan_project(files):
     found = 0
     for sr in style_rules(files):
-        if not (sr.rule.inside(r"prefers-color-scheme\s*:\s*dark") or _DARK_SELECTOR.search(sr.rule.selector)):
+        if not (sr.rule.inside(r"prefers-color-scheme\s*:\s*dark")
+                or _DARK_SELECTOR.search(_NOT.sub(" ", sr.rule.selector))):
             continue
         hits = []
         for prop in ("background-color", "background"):

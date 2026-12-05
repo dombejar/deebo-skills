@@ -3,11 +3,14 @@
 The scan reads each CSS font-family a rule sets, each variable read through,
 and takes its first family: the face the project chose. The rest of the list
 are fallbacks. Generic families (sans-serif, system-ui and the like) and the
-system stacks (-apple-system, BlinkMacSystemFont, Segoe UI, Roboto) are left
-out. So is a face for code: a rule for code, pre, kbd or samp, or a list that
-ends in monospace. The first place a third face is set is named. @font-face
-rules only load a face, so they are left out. The font shorthand and inline
-styles are not read.
+system stacks (-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Ubuntu
+and the like) are left out. So is a face for code (a rule for code, pre, kbd
+or samp, a class for code or highlighting, or a list that ends in
+monospace) and an icon font (a name with icon, awesome, glyph or symbol in
+it, or a rule on ::before or ::after). A variable cut of a face ("Inter
+var") is the same face. The first place a third face is set is named.
+@font-face rules only load a face, so they are left out. The font shorthand
+and inline styles are not read.
 """
 from __future__ import annotations
 
@@ -22,8 +25,12 @@ MOST = 2
 GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif",
            "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "inherit", "initial", "unset", "revert",
            "-apple-system", "blinkmacsystemfont", "segoe ui", "roboto", "helvetica neue", "arial", "helvetica",
-           "noto sans", "apple color emoji", "segoe ui emoji", "segoe ui symbol", "noto color emoji"}
-_CODE = re.compile(r"(^|[\s>+~,(])(code|pre|kbd|samp)\b", re.I)
+           "noto sans", "apple color emoji", "segoe ui emoji", "segoe ui symbol", "noto color emoji",
+           "liberation sans", "ubuntu", "cantarell", "oxygen", "oxygen-sans", "fira sans", "droid sans"}
+_CODE = re.compile(r"(^|[\s>+~,(])(code|pre|kbd|samp)\b|\.[\w-]*(code|hljs|highlight|prism|mono|syntax)[\w-]*"
+                   r"|::?(before|after)\b", re.I)
+_ICON = re.compile(r"icon|awesome|glyph|symbol", re.I)
+_CUT = re.compile(r"\s+(var|variable|vf)$", re.I)
 
 
 def first_face(value: str):
@@ -33,7 +40,7 @@ def first_face(value: str):
         return None
     for n in names:
         if n and n.lower() not in GENERIC and "var(" not in n:
-            return n
+            return None if _ICON.search(n) else _CUT.sub("", n)
     return None
 
 

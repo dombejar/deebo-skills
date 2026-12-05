@@ -3,8 +3,9 @@
 The scan reads each box-shadow a project types in CSS, each variable read
 through, layer by layer. A layer that drops (its y offset is not zero) and
 whose blur is not about twice the drop, 1.5 to 2.5 times, is named. Left out:
-an inset layer, a layer with no drop (a glow or a ring), and a layer with a
-length the scan cannot read, such as calc().
+an inset layer, a layer with no drop (a glow or a ring), a layer with no blur
+(a hard line, not a shadow), and a layer with a length the scan cannot read,
+such as calc() or em.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ def scan_project(files):
             continue
         for layer in layers:
             drop = abs(layer.y)
-            if layer.inset or not drop or LOW * drop <= layer.blur <= HIGH * drop:
+            if layer.inset or not drop or not layer.blur or LOW * drop <= layer.blur <= HIGH * drop:
                 continue
             seen.add((site.path, site.line))
             found += 1

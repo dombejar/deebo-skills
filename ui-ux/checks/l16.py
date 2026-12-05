@@ -3,7 +3,7 @@
 The scan reads each CSS rule that sets a fill: a background or
 background-color with an opaque color, each variable read through. A rule
 that sets a fill and no color for its text (in it, or in another rule with
-the same selector) is named: the text then takes
+the same selector, in any @ block) is named: the text then takes
 whatever color it inherits, which was not chosen for this fill. Left out: a
 see-through fill, a gradient or picture alone, a light neutral fill (white
 or a pale grey, for which the page's own text color is chosen), a hover,
@@ -27,8 +27,16 @@ LINE = "L16"
 HOUSE = house_result(LINE)
 MOST = 12
 _NO_TEXT = re.compile(r"(^|[\s>+~,])(hr|img|svg|video|canvas|iframe|picture)\b|::?(before|after|-webkit-|-moz-|"
-                      r"placeholder|backdrop|marker)|scrollbar|range|thumb|track|divider|separator|skeleton|"
-                      r"overlay|backdrop|scrim", re.I)
+                      r"placeholder|backdrop|marker)", re.I)
+_NO_TEXT_WORDS = {"scrollbar", "range", "thumb", "track", "divider", "separator", "skeleton", "overlay", "backdrop",
+                  "scrim"}
+
+
+def _holds_no_text(selector: str) -> bool:
+    if _NO_TEXT.search(selector):
+        return True
+    words = {w for cls in re.findall(r"\.([\w-]+)", selector) for w in re.split(r"[-_]+", cls.lower())}
+    return bool(words & _NO_TEXT_WORDS)
 
 
 _STATE = re.compile(r":(hover|focus|focus-visible|focus-within|active|disabled|checked|visited)\b", re.I)
@@ -76,15 +84,16 @@ def scan_project(files):
     found = 0
     rules = style_rules(files)
     inked = {" ".join(sr.rule.selector.split()) for sr in rules
-             if _SIMPLE.fullmatch(sr.rule.selector.strip()) and sr.read_any("color") is not None}
+             if _SIMPLE.fullmatch(sr.rule.selector.strip()) and sr.read_any("color", any_block=True) is not None}
     parts = _parts(files)
     for sr in rules:
-        if _NO_TEXT.search(sr.rule.selector) or _STATE.search(sr.rule.selector):
+        if _holds_no_text(sr.rule.selector) or _STATE.search(sr.rule.selector):
             continue
         prop = "background-color" if sr.read("background-color") is not None else "background"
         value = sr.read(prop)
         color = fill(value) if value else None
-        if color is None or sr.read_any("color") is not None or sr.read_any("-webkit-text-fill-color") is not None:
+        if color is None or sr.read_any("color", any_block=True) is not None \
+                or sr.read_any("-webkit-text-fill-color", any_block=True) is not None:
             continue
         sel = sr.rule.selector.strip()
         if _SIMPLE.fullmatch(sel):

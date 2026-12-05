@@ -22,7 +22,7 @@ _CLASS = re.compile(r"""(class|className)\s*=\s*["'{`][^"'}`]*?(?<![\w-])((?:[\w
 def scan_project(files):
     found = 0
     for site in value_sites(files):
-        if site.prop in ("text-align", "text-align-last") and re.search(r"\bjustify\b", site.full, re.I):
+        if site.prop in ("text-align", "text-align-last") and re.search(r"\bjustify\b(?!-)", site.full, re.I):
             found += 1
             if found > MOST:
                 return

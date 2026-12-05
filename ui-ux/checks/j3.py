@@ -6,7 +6,9 @@ margin there that is not zero and not auto (centering) is named. The parent
 sets the gap instead, with gap or a rule for its children (.list > .card,
 .stack > * + *). A rule that places a part among its siblings
 (:first-child, :last-child, :nth-child) is left out, and so is a -1px
-hairline overlap. Margins in inline style and Tailwind classes are not read.
+hairline overlap. A spacing utility (.mb-4) and a grid's negative margin
+(.row) are named too: by the line, the parent sets the gap. Margins in
+inline style and Tailwind classes are not read.
 """
 from __future__ import annotations
 
