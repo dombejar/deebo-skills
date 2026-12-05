@@ -3,12 +3,14 @@
 A page check. Reads the choices a person picks one of: radio buttons (one
 group by name, or role=radio inside a role=radiogroup), the visible role=option
 items of an open listbox, and a segmented control (buttons that share one row
-inside a role=group or role=toolbar, or buttons with aria-pressed that share a
-parent). A group of more than 4 is named, such as "6 choices in one group".
+inside a role=group that carry aria-pressed, aria-checked, aria-selected or
+role=radio, or buttons with aria-pressed that share a parent). A group of more than 4 is named, such as "6 choices in one group".
 The choices in view in the first screen (the window at load, no scrolling)
 are also added up across groups: more than 4 in two or more groups is named
 once, such as "7 choices in view" (one group alone is named by its own finding).
-It leaves out tabs (role=tab is navigation, not a choice), the options of a
+It leaves out tabs (role=tab is navigation, not a choice), a role=toolbar (its
+buttons are commands), buttons with no pressed or selected state, buttons that
+are only numbers (page numbers), groups inside a nav, the options of a
 select (hidden until it is opened), checkboxes (each is its own yes or no),
 closed menus and listboxes, and links in a nav. A radio hidden behind its
 styled label is read by its label.
@@ -84,17 +86,20 @@ CHOICES = r"""() => {
     rows.sort((a, b) => b.els.length - a.els.length);
     return rows.length ? rows[0].els : [];
   };
+  const STATE = (e) => e.hasAttribute('aria-pressed') || e.hasAttribute('aria-checked')
+    || e.hasAttribute('aria-selected') || e.getAttribute('role') === 'radio';
+  const numeric = (e) => /^\s*\d+\s*$/.test(e.innerText || e.getAttribute('aria-label') || '');
   const seen = new Set();
-  for (const g of document.querySelectorAll('[role=group], [role=toolbar]')) {
-    if (!shown(g)) continue;
-    const els = rowOf([...g.querySelectorAll(BTN)].filter(e => visible(e) && !e.closest('[role=tab]')));
+  for (const g of document.querySelectorAll('[role=group]')) {
+    if (!shown(g) || g.closest('nav, [role=navigation]')) continue;
+    const els = rowOf([...g.querySelectorAll(BTN)].filter(e => visible(e) && !e.closest('[role=tab]') && STATE(e) && !numeric(e)));
     if (els.length < 2) continue;
     els.forEach(e => seen.add(e));
     add('segmented control ' + name(g), els);
   }
   const byParent = new Map();
   for (const el of document.querySelectorAll('[aria-pressed]')) {
-    if (seen.has(el) || !el.matches(BTN) || !visible(el)) continue;
+    if (seen.has(el) || !el.matches(BTN) || !visible(el) || numeric(el) || el.closest('nav, [role=navigation]')) continue;
     const p = el.parentElement;
     if (!byParent.has(p)) byParent.set(p, []);
     byParent.get(p).push(el);

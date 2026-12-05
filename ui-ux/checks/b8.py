@@ -7,8 +7,8 @@ The most side-by-side boxes found anywhere on the page is the count. It names
 two or more panes at 839 ("2 panes at 839 wide"), and fewer than two at 840
 when the page shows two or more at 1440 ("1 pane at 840 wide; 2 at 1440"). A
 page with one pane at every width is not a two-pane page and passes. It
-leaves out boxes in a dialog and boxes off the screen. A row of tall cards
-at least 200 px wide counts as panes, which a page of cards may trip. The
+leaves out boxes in a dialog and boxes off the screen. Two tall
+cards of one class in a row would count as two panes. The
 window is put back to 1440 x 900 after.
 """
 from __future__ import annotations
@@ -33,7 +33,11 @@ PANES = r"""() => {
   };
   let best = 0;
   for (const parent of document.querySelectorAll('body, body *')) {
-    const kids = [...parent.children].filter(big).map(k => k.getBoundingClientRect());
+    let els = [...parent.children].filter(big);
+    const mark = (k) => k.matches('main, aside, nav, [role=main], [role=complementary], [role=navigation], [role=region]');
+    const sig = (k) => k.tagName + '.' + k.className;
+    if (els.length > 3 || (els.length > 2 && els.every(k => sig(k) === sig(els[0])))) els = els.filter(mark);
+    const kids = els.map(k => k.getBoundingClientRect());
     if (kids.length < 2) continue;
     // The most boxes that sit in one row: each beside the others, heights overlapping.
     for (const a of kids) {
