@@ -1,0 +1,2 @@
+[{"do": "goto", "url": "settings.html", "caption": "Open settings"},
+ {"do": "click", "role": "button", "name": "Dark", "caption": "Press Dark"}]

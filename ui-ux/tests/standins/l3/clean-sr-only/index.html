@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Hidden words for a screen reader</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+a { color: #aaa; display: inline-block; padding: 20px; }
+</style></head>
+<body><main>
+<a href="#fb"><span class="sr-only">Follow us on Facebook</span><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#555"/></svg></a>
+<p>Normal text</p>
+</main></body></html>
