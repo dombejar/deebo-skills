@@ -91,7 +91,7 @@ def test_each_line_has_bad_and_clean_standins_named_in_the_finding(line):
 
 
 WRITES_AT_LOAD = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up board</title></head><body>
-<ul id="notes"></ul><script>fetch('made-up-write', {method: 'POST', body: 'made-up'}).catch(() => {});
+<h1>Made-up board</h1><ul id="notes"></ul><script>fetch('made-up-write', {method: 'POST', body: 'made-up'}).catch(() => {});
 fetch('data.json').then(r => r.json()).then(d => { document.getElementById('notes').textContent = d.n; }).catch(() => {});</script>
 </body></html>"""
 
