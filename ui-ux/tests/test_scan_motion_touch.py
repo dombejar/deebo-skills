@@ -26,7 +26,7 @@ from uiux_core import load_lines  # noqa: E402
 
 LINES = load_lines()
 GROUP = [r for r in LINES.values() if r["group"] in "GHI" and "Scan" in r["kinds"]]
-BUILT_BEFORE = {"I2"}  # ticket 180 built I2; it sets no HOUSE and fails as before
+BUILT_BEFORE = {"I2"}  # ticket 180 built I2 and its stand-ins; it now sets HOUSE and warns
 
 
 def run(*args):
@@ -74,7 +74,8 @@ def test_the_house_rule_on_its_own_words():
     assert house_result("H4") == "fail"    # R alone: read in full, and 0.97 and 100 to 160 ms
     assert house_result("H1") == "fail"    # R and C, and 44
     assert house_result("H5") == "warn"    # C and E: a part was not checked
-    assert house_result("I2") == "warn"    # C, but no number (its check sets no HOUSE, so it fails)
+    assert house_result("I2") == "warn"    # C, but no number
+    assert module("i2").HOUSE == "warn"
     assert house_result("I12") == "warn"   # F: found once, not checked
     assert house_result("F1") == "warn"    # H: a house number
     assert house_result("C3") == "warn"    # R and H: a house line, though R and a number

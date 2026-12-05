@@ -57,7 +57,22 @@ def _pressed(sel: str) -> bool:
 
 
 def _norm(sel: str) -> str:
-    return " ".join(sel.replace(":active", "").split())
+    """One selector with its pseudo-classes taken out (:active, :hover,
+    :not(...)), so `.card .btn:not(:disabled):active` reads `.card .btn`.
+    Pseudo-elements (::after) stay."""
+    sel = NOT.sub("", sel)
+    sel = re.sub(r"(?<!:):[\w-]+(?:\([^)]*\))?", "", sel)
+    return " ".join(sel.split())
+
+
+def _bases(sel: str) -> list[str]:
+    """Where a pressed part's transition may sit: the whole selector without
+    pseudo-classes, and its last compound alone (`.card .btn` and `.btn`)."""
+    out = []
+    for part in sel.split(","):
+        whole = _norm(part)
+        out += [whole, re.split(r"[\s>+~]+", whole)[-1]]
+    return [b for b in dict.fromkeys(out) if b]
 
 
 def scan_project(files):
@@ -95,7 +110,7 @@ def scan_project(files):
             seen.add((sel, "scale"))
             yield Finding(LINE, FAIL, {"file": path, "line": n}, f"{sel} scale({_num(scale)})", LIMIT)
         base = _norm(r.selector)
-        group = [r] + [b for s in base.split(",") for b in by_part.get(_norm(s), [])]
+        group = [r] + [b for s in _bases(r.selector) for b in by_part.get(s, [])]
         named = [d for g in group for name, d, _, _ in transitions(g)
                  if name in ("transform", "all", "scale")]
         times = [d for d in named if d is not None]
@@ -125,7 +140,8 @@ def scan_project(files):
     selectors = [r.selector for _, _, r in pressed]
     for path, text in markup:
         for tag in tags(text, sorted(set(re.findall(r"<([A-Za-z][\w-]*)", text)))):
-            is_button = tag.name == "button"   # a <Button> component sets its own look
+            # <button> or <BUTTON>; a <Button> component sets its own look.
+            is_button = tag.name.lower() == "button" and tag.name != "Button"
             role = (tag.attr("role") or "").strip("'\" ").lower() == "button"
             if not (is_button or role) or tag.attr("disabled") is not None:
                 continue

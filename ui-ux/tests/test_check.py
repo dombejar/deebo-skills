@@ -293,8 +293,8 @@ def test_a_redirecting_page_spoils_no_other_page(tmp_path, site, serve):
 
 def test_scan_runs_with_no_browser():
     res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "bad", no_browser=True)
-    assert res.returncode == 1, res.stdout + res.stderr
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
 
 
 def test_probe_with_no_browser_is_not_measured_and_the_scan_still_runs():
@@ -302,7 +302,7 @@ def test_probe_with_no_browser_is_not_measured_and_the_scan_still_runs():
     res = run("--app", "phone", "--line", "I2", "--line", "H1", "--project", folder, "--page", folder / "index.html",
               no_browser=True)
     assert res.returncode == 1, res.stdout + res.stderr
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
     nm = findings(res.stdout, "H1 not measured")
     assert nm and "playwright" in nm[0].lower(), res.stdout
     f = feel(res.stdout)
@@ -313,10 +313,10 @@ def test_probe_with_no_browser_is_not_measured_and_the_scan_still_runs():
 
 def test_other_kind_of_app_is_named_in_the_first_line():
     res = run("--app", "phon", "--line", "I2", "--project", STANDINS / "i2" / "bad")
-    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.returncode == 0, res.stdout + res.stderr
     first = res.stdout.splitlines()[0]
     assert '"phon"' in first and "only the lines that fit All" in first, first
-    assert findings(res.stdout, "I2 fail")  # I2 fits All
+    assert findings(res.stdout, "I2 warn")  # I2 fits All
 
 
 @pytest.mark.browser
@@ -360,7 +360,7 @@ def test_transition_all_in_every_written_form_and_not_in_comments(tmp_path):
         encoding="utf-8")
     (tmp_path / "b.js").write_text("const s = {\n  transition: `0.3s all`,\n};\n", encoding="utf-8")
     res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
-    places = sorted(ln.split(": ")[1] for ln in findings(res.stdout, "I2 fail"))
+    places = sorted(ln.split(": ")[1] for ln in findings(res.stdout, "I2 warn"))
     assert places == ["a.css:1", "a.css:3", "b.js:2"], res.stdout
 
 
@@ -371,20 +371,20 @@ def test_tailwind_class_in_markup_is_found_and_a_style_sheet_rule_is_not(tmp_pat
     (tmp_path / "tw.css").write_text(".transition-all { transition-property: opacity; }\n",
                                      encoding="utf-8")
     res = run("--app", "phone", "--line", "I2", "--project", tmp_path)
-    hits = findings(res.stdout, "I2 fail")
+    hits = findings(res.stdout, "I2 warn")
     assert len(hits) == 1 and "index.html:3" in hits[0], res.stdout
 
 
 def test_json_finding_shape():
     res = run("--app", "phone", "--line", "I2", "--project", STANDINS / "i2" / "bad", "--json")
-    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.returncode == 0, res.stdout + res.stderr
     data = json.loads(res.stdout)
     assert data["project_file"] is None
-    assert data["feel"].startswith("Feel: fail | scan yes | probe no")
+    assert data["feel"].startswith("Feel: warn | scan yes | probe no")
     i2 = data["lines"]["I2"]
-    assert i2["result"] == "fail"
+    assert i2["result"] == "warn"   # I2's text has no number, so the house rule makes it warn
     (f,) = i2["findings"]
-    assert f["result"] == "fail"
+    assert f["result"] == "warn"
     assert f["part"] == {"file": "style.css", "line": 4}
     assert f["value"] == "transition: all 200ms ease"
     assert f["limit"]
@@ -417,7 +417,7 @@ def test_a_broken_check_or_one_with_no_files_is_not_measured_and_the_rest_run(tm
     })
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
     assert res.returncode == 1, res.stdout + res.stderr
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
     c12 = findings(res.stdout, "C12 not measured")
     assert c12 and "does not load" in c12[0], res.stdout
     c13 = findings(res.stdout, "C13 not measured")
@@ -430,11 +430,11 @@ def test_a_probe_that_imports_playwright_at_the_top_does_not_break_the_scan(tmp_
     })
     folder = STANDINS / "i2" / "bad"
     res = run("--checks-dir", checks, "--app", "phone", "--project", folder, no_browser=True)
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
     assert "C17" not in res.stdout  # a probe line is not loaded for a scan
     res = run("--checks-dir", checks, "--app", "phone", "--project", folder,
               "--page", folder / "index.html", no_browser=True)
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
     assert findings(res.stdout, "C17 not measured"), res.stdout
 
 
@@ -460,7 +460,7 @@ def test_a_check_no_line_names_is_left_out_and_said(tmp_path):
     checks = made_up_checks(tmp_path, {"zz_helper.py": "X = 1\n"})
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
     assert "zz_helper.py" in res.stdout and "no line" in res.stdout
-    assert findings(res.stdout, "I2 fail"), res.stdout
+    assert findings(res.stdout, "I2 warn"), res.stdout
 
 
 @pytest.mark.browser
@@ -538,12 +538,12 @@ def test_a_bad_finding_makes_its_line_not_measured_and_the_rest_run(tmp_path):
     })
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
     assert res.returncode == 1, res.stdout + res.stderr
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout
     for line, why in (("C12", "warn"), ("C13", "not a Finding"), ("C16", "I2"), ("C19", "part")):
         nm = findings(res.stdout, f"{line} not measured")
         assert nm and why in nm[0], res.stdout
     f = feel(res.stdout)
-    assert f["fail"] == 1 and f["nm"] == 4
+    assert f["fail"] == 0 and f["warned"] == "warn 1 (I2)" and f["nm"] == 4
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad", "--json")
     data = json.loads(res.stdout)
     assert data["lines"]["C19"]["result"] == "not measured"
@@ -612,7 +612,7 @@ def test_a_check_that_calls_exit_does_not_stop_the_run(tmp_path):
         "c13.py": "import sys\nFILES = ('.css',)\ndef scan_file(path, text):\n    sys.exit(3)\n    yield\n",
     })
     res = run("--checks-dir", checks, "--app", "phone", "--project", STANDINS / "i2" / "bad")
-    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 fail")), res.stdout + res.stderr
+    assert any("style.css:4" in ln for ln in findings(res.stdout, "I2 warn")), res.stdout + res.stderr
     nm = findings(res.stdout, "C13 not measured")
     assert nm and "SystemExit" in nm[0], res.stdout
     assert "Feel:" in res.stdout

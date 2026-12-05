@@ -52,7 +52,9 @@ WORDS = {
 PART_WORDS = {"icon", "item", "label", "link", "text", "title", "arrow", "caret", "chevron", "badge"}
 NOT_PRESS = re.compile(r":not\([^)]*\)")
 # Tailwind classes that only look like a role word: backdrop-blur, select-none.
-UTILITY = re.compile(r"^(?:backdrop|select|overflow|overscroll|pointer|touch|scroll|transition|duration|ease|delay)(?:-|$)")
+UTILITY = re.compile(r"^(?:backdrop-(?:blur|brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia|filter)"
+                     r"|select-(?:none|text|all|auto)$|overflow-|overscroll-|pointer-events-|touch-|scroll-"
+                     r"|transition(?:-|$)|duration-|ease-|delay-)")
 
 
 def _pieces(name: str) -> list[str]:
@@ -67,6 +69,9 @@ def _role(subject: str):
     # Drop pseudo-classes (.modal:hover) and Tailwind variants (md:...) before reading the pieces.
     names = [re.sub(r"::?[\w-]+(?:\([^)]*\))?", " ", w) for w in words]
     pieces = [p for w in names for p in _pieces(w)]
+    # "side nav" in two pieces (.side-nav, .sideNav) is one word, a side menu.
+    pieces = ["sidenav" if a == "side" and b in ("nav", "menu", "bar") else a
+              for a, b in zip(pieces, pieces[1:] + [""])]
     if not pieces or pieces[-1] in PART_WORDS:
         return ELSE
     for role in ROLES[1:]:
