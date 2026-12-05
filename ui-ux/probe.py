@@ -178,14 +178,16 @@ def probe_version(checks_dir=None) -> str:
 
 def project_inputs() -> dict:
     """What the probe checks read from the project file while they measure:
-    the controls safe to tap, and the design file with its scales. A result
-    file keeps it, so a reader with other values is refused."""
-    from uiux_core import design_path, safe_to_tap
+    the controls safe to tap, the design file with its scales, and the jobs
+    line A14 replays. A result file keeps it, so a reader with other values
+    is refused."""
+    from uiux_core import design_path, jobs, safe_to_tap
     design = design_path()
     digest = None
     if design is not None and Path(design).is_file():
         digest = hashlib.sha256(Path(design).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
-    return {"safe_to_tap": sorted(safe_to_tap()), "design_file": digest}
+    replayed = [{"name": j.name, "steps": j.steps, "taps": j.taps} for j in jobs() or []]
+    return {"safe_to_tap": sorted(safe_to_tap()), "design_file": digest, "jobs": replayed}
 
 
 def save_result(path, app: str, pages: list[str], state: bool, lines: list[str],

@@ -139,7 +139,7 @@ def _file(tmp_path, **change) -> Path:
                                                                    "element": 'button#x "x"'},
                           "value": "30 x 30 px", "limit": "44 x 44 px", "note": ""}],
             "failed_loads": [], "made": "2026-12-05T00:00:00Z",
-            "project": {"safe_to_tap": [], "design_file": None}}
+            "project": {"safe_to_tap": [], "design_file": None, "jobs": []}}
     data.update(change)
     f = tmp_path / "result.json"
     f.write_text(json.dumps(data), encoding="utf-8")
@@ -303,3 +303,16 @@ def test_the_house_rule_of_a_probe_check_applies_when_the_file_is_read(tmp_path)
 def test_a_result_file_with_a_part_of_the_wrong_kind_is_refused(tmp_path, change):
     res = run("--result", _file(tmp_path, **change))
     assert res.returncode == 2 and "not a result file" in res.stderr and "Traceback" not in res.stderr, res.stderr
+
+
+def test_the_jobs_the_probe_replays_must_match(tmp_path):
+    """Line A14 replays the project's jobs while the probe measures, so the reader cannot add them."""
+    (tmp_path / "buy.json").write_text(json.dumps({"steps": [{"do": "click", "role": "button", "name": "Add"}]}),
+                                       encoding="utf-8")
+    pf = _project_file(tmp_path, {"jobs": [{"name": "Buy socks", "steps": "buy.json", "taps": 1}]})
+    res = run("--result", _file(tmp_path), "--project-file", pf)
+    assert res.returncode == 2 and "The probe reads them while it measures" in res.stderr, res.stderr
+    same = {"safe_to_tap": [], "design_file": None,
+            "jobs": [{"name": "Buy socks", "steps": [{"do": "click", "role": "button", "name": "Add"}], "taps": 1}]}
+    res = run("--result", _file(tmp_path, project=same), "--project-file", pf)
+    assert res.returncode == 1 and "H1 fail:" in res.stdout, res.stdout + res.stderr
