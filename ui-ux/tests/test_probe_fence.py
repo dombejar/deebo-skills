@@ -5,6 +5,7 @@ but GETs."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -145,3 +146,29 @@ def test_press_alone_blocks_writes_and_skips_a_risky_part(server):
     assert ("GET", "/api/seen?wipe-down") not in calls, calls
     assert ("GET", "/api/seen?keep-down") in calls, calls
     assert [c for c in calls if c[0] not in ("GET", "HEAD")] == [], calls
+
+
+# A check that acts on the page itself (taps, presses, hovers, types, focuses, sends a form
+# or presses a key) must call block_writes. A check that acts only through a shared helper
+# is fenced by the helper, and each helper must call block_writes itself.
+ACTS = re.compile(r"\.(hover|click|tap|dblclick|fill|type|check|select_option|dispatch_event|focus|submit)\("
+                  r"|\bmouse\.|\btouchscreen\.|\bkeyboard\.|(?<![\w.])tap\(")
+HELPERS = {"probelib": ("explore", "press", "tab"), "probe_kit": ("tap_findings",)}
+
+
+def test_every_shared_helper_that_acts_blocks_writes():
+    sys.path.insert(0, str(HERE.parent))
+    import inspect
+    import probe_kit
+    import probelib
+    mods = {"probelib": probelib, "probe_kit": probe_kit}
+    for mod, names in HELPERS.items():
+        for name in names:
+            assert "block_writes(page)" in inspect.getsource(getattr(mods[mod], name)), (mod, name)
+
+
+def test_every_check_that_acts_on_the_page_blocks_writes():
+    unfenced = [f.name for f in sorted((HERE.parent / "checks").glob("*.py"))
+                if ACTS.search(f.read_text(encoding="utf-8"))
+                and "block_writes(page)" not in f.read_text(encoding="utf-8")]
+    assert unfenced == [], unfenced

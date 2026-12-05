@@ -471,7 +471,9 @@ def find_focused(page, key: str):
 
 
 def tab(page, back: bool = False) -> dict | None:
-    """Presses Tab (Shift+Tab with back) and returns the part that took the focus."""
+    """Presses Tab (Shift+Tab with back) and returns the part that took the focus.
+    Writes are blocked first (block_writes): a focus handler may save."""
+    block_writes(page)
     page.keyboard.press("Shift+Tab" if back else "Tab")
     return focused(page)
 
