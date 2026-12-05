@@ -1042,6 +1042,8 @@ def raw_colors(site: Site, named: dict) -> list:
 
 # --- rules with their variables, and shadows (ticket 204) -----------------------------------------
 
+ICON_FONT = re.compile(r"icon|awesome|glyph|symbol", re.I)   # an icon font's family name (K10, K11)
+
 @dataclass
 class StyleRule:
     """One CSS rule a project types, with what its variables read through to."""

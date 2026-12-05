@@ -3,8 +3,8 @@
 The scan reads each CSS font-family a rule sets, each variable read through,
 and takes its first family: the face the project chose. The rest of the list
 are fallbacks. Generic families (sans-serif, system-ui and the like) and the
-system stacks (-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Ubuntu
-and the like) are left out. So is a face for code (a rule for code, pre, kbd
+system stacks (-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Ubuntu,
+SF Pro and the like) are left out. So is a face for code (a rule for code, pre, kbd
 or samp, a class for code or highlighting, or a list that ends in
 monospace) and an icon font (a name with icon, awesome, glyph or symbol in
 it, or a rule on ::before or ::after). A variable cut of a face ("Inter
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from scanlib import house_result, split_list, style_rules
+from scanlib import ICON_FONT, house_result, split_list, style_rules
 from uiux_core import FAIL, Finding
 
 LINE = "K10"
@@ -27,10 +27,11 @@ GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"
            "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "inherit", "initial", "unset", "revert",
            "-apple-system", "blinkmacsystemfont", "segoe ui", "roboto", "helvetica neue", "arial", "helvetica",
            "noto sans", "apple color emoji", "segoe ui emoji", "segoe ui symbol", "noto color emoji",
-           "liberation sans", "ubuntu", "cantarell", "oxygen", "oxygen-sans", "fira sans", "droid sans"}
+           "liberation sans", "ubuntu", "cantarell", "oxygen", "oxygen-sans", "fira sans", "droid sans",
+           "sf pro", "sf pro text", "sf pro display", "sf pro rounded", "sf compact", "sf compact text",
+           "sf compact display"}
 _CODE = re.compile(r"(^|[\s>+~,(])(code|pre|kbd|samp)\b|\.[\w-]*(code|hljs|highlight|prism|mono|syntax)[\w-]*"
                    r"|::?(before|after)\b", re.I)
-_ICON = re.compile(r"icon|awesome|glyph|symbol", re.I)
 _CUT = re.compile(r"\s+(var|variable|vf)$", re.I)
 
 
@@ -41,7 +42,7 @@ def first_face(value: str):
         return None
     for n in names:
         if n and n.lower() not in GENERIC and "var(" not in n:
-            return None if _ICON.search(n) else _CUT.sub("", n)
+            return None if ICON_FONT.search(n) else _CUT.sub("", n)
     return None
 
 

@@ -253,3 +253,47 @@ def test_k9_judges_a_tracking_class_even_when_the_css_defines_it():
 def test_a_current_color_shadow_is_read():
     assert [(l.y, l.blur, l.color) for l in shadow_layers("0 4px 20px currentColor")] == [(4, 20, None)]
     assert len(_values("M2", [("a.css", ".a{box-shadow:0 4px 20px currentColor}")])) == 1
+
+
+# --- the coordinator's fix round: false warns on ordinary pages ---------------------------------
+
+def test_k11_still_names_a_thin_weight_on_text_beside_an_icon_font():
+    css = ".fa-thin{font-family:'Font Awesome 6 Pro';font-weight:100}.lede{font-family:Inter;font-weight:200}"
+    assert _values("K11", [("a.css", css)]) == ["font-weight 200: a thin weight"]
+
+
+def test_k11_reads_the_icon_font_from_another_rule_for_the_same_part():
+    css = ".mi{font-family:'Material Symbols Rounded'}\n.mi{font-weight:100}"
+    assert _values("K11", [("a.css", css)]) == []
+
+
+def test_m3_a_hard_line_is_left_out_but_a_blurred_upward_shadow_is_named():
+    hard = ".a{box-shadow:0 2px 4px #0f172a33}.f{box-shadow:0 -1px 0 #e5e7eb}"
+    soft = ".a{box-shadow:0 2px 4px #0f172a33}.f{box-shadow:0 -2px 6px #0f172a33}"
+    assert _values("M3", [("a.css", hard)]) == []
+    assert len(_values("M3", [("a.css", soft)])) == 1
+
+
+@pytest.mark.parametrize("cls,named", [
+    ("text-white", False), ("md:text-slate-50", False), ("text-[#fff]", False), ("!text-black", False),
+    ("text-red-500/80", False), ("hover:text-white", True), ("text-sm", True), ("text-center", True),
+    ("text-[14px]", True),
+])
+def test_l16_a_tailwind_text_color_class_is_the_text_color(cls, named):
+    files = [("a.css", ".badge{background:#1d4ed8}"), ("i.html", f'<span class="badge {cls}">New</span>')]
+    assert bool(_values("L16", files)) is named
+
+
+def test_r1_a_backdrop_or_shadow_variable_is_not_a_surface_but_a_black_surface_is():
+    css = ".dark{--modal-backdrop-bg:#000;--overlay-bg:#000;--scrim-background:#000;--shadow-bg:#000;--card-bg:#000}"
+    assert _values("R1", [("a.css", css)]) == ["--card-bg: #000 in the dark theme"]
+
+
+def test_k10_sf_pro_is_a_system_face():
+    css = '.a{font-family:"SF Pro Text"}.b{font-family:"SF Compact Display"}.c{font-family:Inter}.d{font-family:Lora}'
+    assert _values("K10", [("a.css", css)]) == []
+
+
+def test_j3_a_full_bleed_break_out_is_left_out_but_a_plain_margin_is_named():
+    css = ".bleed{margin-inline:calc(50% - 50vw)}.card{margin-bottom:16px}"
+    assert _values("J3", [("a.css", css)]) == [".card sets its own margin-bottom: 16px"]

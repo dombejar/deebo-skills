@@ -6,7 +6,8 @@ margin there that is not zero and not auto (centering) is named. The parent
 sets the gap instead, with gap or a rule for its children (.list > .card,
 .stack > * + *). A rule that places a part among its siblings
 (:first-child, :last-child, :nth-child) is left out, and so is a -1px
-hairline overlap. A spacing utility (.mb-4) and a grid's negative margin
+hairline overlap, and a full-bleed break-out (calc(50% - 50vw), a calc
+with vw in it). A spacing utility (.mb-4) and a grid's negative margin
 (.row) are named too: by the line, the parent sets the gap. Margins in
 inline style and Tailwind classes are not read.
 """
@@ -23,11 +24,14 @@ MOST = 12
 _MARGIN = re.compile(r"margin(-(top|right|bottom|left|block|inline)(-(start|end))?)?")
 _OWN = re.compile(r"\.[\w-]+(::?[\w-]+(\([^()]*\))?)*")
 _AMONG = re.compile(r":(first|last|nth|only)-", re.I)
+_BLEED = re.compile(r"calc\([^;]*vw", re.I)   # calc(50% - 50vw): a full-bleed break-out
 _LENGTH = re.compile(r"(?<![\w.#-])(-?\d*\.?\d+)(px|rem|em|%|vh|vw)?(?![\w%-])", re.I)
 
 
 def _gap(value: str) -> bool:
-    """True when the margin holds a length that is not zero and not a -1px hairline."""
+    """True when the margin holds a length that is not zero, not a -1px hairline and not full-bleed."""
+    if _BLEED.search(value):
+        return False
     for m in _LENGTH.finditer(value):
         n = float(m.group(1))
         if n and not (n == -1 and (m.group(2) or "").lower() == "px"):

@@ -5,7 +5,8 @@ through, layer by layer. The first layer that drops sets the way: down or
 up, and left or right when it moves sideways. A later layer that falls up
 when the first falls down (or down when it falls up), or to the other side,
 is named. A layer with no sideways move agrees with any side. Left out: an
-inset layer and a layer with no drop (a glow or a ring).
+inset layer, a layer with no drop (a glow or a ring) and a layer with no
+blur (a hard line, such as a border drawn with a shadow).
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ def scan_project(files):
         if (site.path, site.line) in seen:
             continue
         for layer in layers:
-            if layer.inset or not layer.y:
+            if layer.inset or not layer.y or not layer.blur:
                 continue
             ys, xs = (layer.y > 0) - (layer.y < 0), (layer.x > 0) - (layer.x < 0)
             if first is None:

@@ -8,13 +8,15 @@ is named: about three, with one to spare. A weight of 700 or more on reading
 text is named: a rule whose part (the last part of its selector) is body,
 p, article, main or blockquote, or a class whose last word is prose or
 article. A heading or a link inside reading text is not reading text.
-bolder and lighter are left out, as they depend on the parent. Inline styles and Tailwind classes are not read.
+bolder and lighter are left out, as they depend on the parent. So is an
+icon font (a font-family with icon, awesome, glyph or symbol in it, as K10
+reads it) and a rule on ::before or ::after: their weights pick glyphs, not text. Inline styles and Tailwind classes are not read.
 """
 from __future__ import annotations
 
 import re
 
-from scanlib import house_result, style_rules
+from scanlib import ICON_FONT, house_result, style_rules
 from uiux_core import FAIL, Finding
 
 LINE = "K11"
@@ -25,6 +27,7 @@ HEAVY = 700
 MOST = 12
 _READING_TAGS = {"body", "p", "article", "main", "blockquote"}
 _READING_WORDS = {"prose", "article"}
+_GLYPH = re.compile(r"::?(before|after)\b", re.I)
 
 
 def reading(compound: str) -> bool:
@@ -54,7 +57,7 @@ def scan_project(files):
     for sr in style_rules(files):
         value = sr.read("font-weight")
         w = weight(value) if value is not None else None
-        if w is None:
+        if w is None or _GLYPH.search(sr.rule.selector) or ICON_FONT.search(sr.read_any("font-family") or ""):
             continue
         part = {"file": sr.path, "line": sr.line_of("font-weight")}
         hits = []

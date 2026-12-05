@@ -9,11 +9,11 @@ see-through fill, a gradient or picture alone, a light neutral fill (white
 or a pale grey, for which the page's own text color is chosen), a hover,
 focus or pressed rule (the part's resting rule sets its text color), a
 pseudo-element such as ::before, and a part that holds no text (hr, img, svg, video, canvas, iframe,
-a range or a scrollbar). For a fill set on one class or id (.tag-late,
+a range, a scrollbar, or a class word such as video, player or media). For a fill set on one class or id (.tag-late,
 #t0), the markup is read too: when every part that carries it also carries
-a class or id whose rule sets a text color, or holds no text of its own, it
-is left out. A project with no markup for it keeps the finding. Inline
-styles and Tailwind classes are not read.
+a class or id whose rule sets a text color, or a Tailwind text color class
+(text-white, text-slate-50), or holds no text of its own, it is left out. A project with no markup for it keeps the finding. Inline
+styles and other Tailwind classes are not read.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ MOST = 12
 _NO_TEXT = re.compile(r"(^|[\s>+~,])(hr|img|svg|video|canvas|iframe|picture)\b|::?(before|after|-webkit-|-moz-|"
                       r"placeholder|backdrop|marker)", re.I)
 _NO_TEXT_WORDS = {"scrollbar", "range", "thumb", "track", "divider", "separator", "skeleton", "overlay", "backdrop",
-                  "scrim"}
+                  "scrim", "video", "player", "media"}
 
 
 def _holds_no_text(selector: str) -> bool:
@@ -58,6 +58,10 @@ def fill(value: str):
 
 
 _SIMPLE = re.compile(r"[.#][\w-]+")
+# A Tailwind class for the text color (text-white, md:text-slate-50, text-[#fff]), not a size or alignment. A state
+# variant (hover:text-white) is the color in that state only, so it does not count.
+_TW_TEXT = re.compile(r"\.(?:(?:sm|md|lg|xl|2xl|dark|print):)*!?text-(?:white|black|current|inherit|transparent"
+                      r"|[a-z]+-\d{2,3}(?:/\d+)?|\[(?:#|rgba?\(|hsla?\(|color:|var\()[^\]]*\])")
 
 
 def _parts(files):
@@ -98,7 +102,8 @@ def scan_project(files):
         sel = sr.rule.selector.strip()
         if _SIMPLE.fullmatch(sel):
             carry = [(marks, text) for marks, text in parts if sel in marks]
-            if carry and all((marks - {sel}) & inked or not text for marks, text in carry):
+            if carry and all((marks - {sel}) & inked or any(_TW_TEXT.fullmatch(m) for m in marks) or not text
+                              for marks, text in carry):
                 continue   # every part with this fill takes its text color from another class, or holds no text
         found += 1
         if found > MOST:

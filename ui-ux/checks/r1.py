@@ -6,7 +6,8 @@ dark), and rules whose selector names a dark theme (.dark, .dark-mode,
 A selector that names the dark theme only inside :not() is not the dark
 theme. A background there that is black (each of red, green and blue under
 10, fully opaque) is named, and so is a variable defined there for a surface
-(its name holds bg, background, surface, canvas or paper) that is black. In
+(its name holds bg, background, surface, canvas or paper) that is black. A
+name with backdrop, overlay, scrim or shadow in it is not a surface. In
 markup, the Tailwind class dark:bg-black is named, alone or after a screen
 size; a see-through black (dark:bg-black/50) and a state (dark:hover:) are
 left out. Text, borders
@@ -26,6 +27,7 @@ LIMIT = "a dark grey surface, not black"
 MOST = 12
 _DARK_SELECTOR = re.compile(r"\.(dark|dark-mode|theme-dark)(?![\w-])|\[data-(theme|mode|color-scheme)=['\"]?dark", re.I)
 _SURFACE = re.compile(r"^--[\w-]*(bg|background|surface|canvas|paper)[\w-]*$", re.I)
+_NOT_SURFACE = re.compile(r"backdrop|overlay|scrim|shadow", re.I)
 _SIZES = r"(?:(?:sm|md|lg|xl|2xl):)*"
 _TW = re.compile(r"""(class|className)\s*=\s*["'{`][^"'}`]*?(?<![\w:/-])(""" + _SIZES + r"dark:" + _SIZES
                  + r"""bg-black)(?![\w/-])""")
@@ -57,7 +59,7 @@ def scan_project(files):
                 break
         for prop, value, pos in sr.rule.decls():
             name = sr.text[pos:pos + len(prop)]
-            if prop.startswith("--") and _SURFACE.match(name) and black(value):
+            if prop.startswith("--") and _SURFACE.match(name) and not _NOT_SURFACE.search(name) and black(value):
                 hits.append((prop, f"{name}: {black(value)} in the dark theme"))
         for prop, text in hits:
             found += 1
