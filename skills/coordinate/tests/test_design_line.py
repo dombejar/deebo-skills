@@ -39,6 +39,23 @@ A1: yes
 A2: yes
 A3: no, new, home: the strong button is bigger, not a different style
 """
+BRIEF = """# Design review brief
+
+Size: phone, 375x812. Every picture is taken at this size.
+Design file: /proj/design/tokens.json
+Dom check: not the Tower
+
+## Questions
+
+A1: Does each screen have one job that a new person could name?
+A2: Does each screen have one main button, and at most two strong buttons?
+A3: Does the strong button stand out by its style, not by its size?
+T7: Scored on ten rules of use, does every rule score 3 or more? (report-only)
+"""
+VERDICT += "T7: yes\n"
+GOOD = GOOD.replace("2/3 yes", "3/4 yes")
+TOWER_BRIEF = BRIEF.replace("Dom check: not the Tower", "Dom check: the four questions below, DC1 to DC4") + (
+    "\n## Dom check\n\nDC1: one?\nDC2: two?\nDC3: three?\nDC4: four?\n")
 PERSON = re.compile(r"\bDom\b")
 
 
@@ -55,24 +72,28 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self._d.cleanup()
 
-    def check(self, text, verdict=None, where="auto"):
-        f = self.run_dir / "reports" / "t-7.md"
+    def check(self, text, verdict=None, where="auto", brief=BRIEF, rules=RULES, folder="reports"):
+        f = self.run_dir / folder / "t-7.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(text, encoding="utf-8")
-        args = [sys.executable, str(RUN), "report", "--file", str(f), "--rules", str(RULES)]
+        args = [sys.executable, str(RUN), "report", "--file", str(f), "--rules", str(rules)]
         if verdict is not None:
-            v = self.run_dir / "design" / "t-7.txt" if where == "auto" else self.run_dir / "elsewhere.txt"
+            v = self.run_dir / "design" / "t-7.txt" if where == "auto" else self.run_dir / "elsewhere" / "t-7.txt"
             v.parent.mkdir(exist_ok=True)
             v.write_text(verdict, encoding="utf-8")
+            if brief is not None:
+                v.with_name("t-7.brief.md").write_text(brief, encoding="utf-8")
             if where != "auto":
                 args += ["--design", str(v)]
         return subprocess.run(args, capture_output=True, text=True)
 
-    def assertOk(self, text, verdict=None, where="auto"):
-        r = self.check(text, verdict, where)
+    def assertOk(self, text, verdict=None, where="auto", **kw):
+        r = self.check(text, verdict, where, **kw)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "report ok"), r.stderr)
+        return r
 
-    def assertRefused(self, text, *words, verdict=None, where="auto"):
-        r = self.check(text, verdict, where)
+    def assertRefused(self, text, *words, verdict=None, where="auto", **kw):
+        r = self.check(text, verdict, where, **kw)
         self.assertNotEqual(r.returncode, 0, text)
         for w in words:
             self.assertIn(w, r.stderr)
@@ -111,7 +132,7 @@ class Verdict(Base):
         self.assertRefused(only, "A3", verdict=VERDICT)
 
     def test_a_builder_who_drops_a_new_no_is_refused(self):
-        self.assertRefused(report("Design: 375x812 | design file follows | 2/3 yes\nDom check: not the Tower\n"),
+        self.assertRefused(report("Design: 375x812 | design file follows | 3/4 yes\nDom check: not the Tower\n"),
                            "A3", verdict=VERDICT)
 
     def test_the_coordinator_may_rule_a_new_no_older(self):
@@ -125,20 +146,95 @@ class Verdict(Base):
         self.assertRefused(report(), "design file", verdict=VERDICT.replace("follows", "does not follow: colors"))
 
     def test_the_count_must_match_the_reviewer(self):
-        self.assertRefused(report(GOOD.replace("2/3 yes", "3/3 yes")), "2/3", verdict=VERDICT)
+        self.assertRefused(report(GOOD.replace("3/4 yes", "4/4 yes")), "3/4", verdict=VERDICT)
 
     def test_a_tower_verdict_needs_its_dom_check(self):
         tower = VERDICT + "DC1: yes\nDC2: yes\nDC3: no, new, the page: the log is cramped\nDC4: yes\n"
-        self.assertRefused(report(), "Dom check", verdict=tower)
-        self.assertRefused(report(GOOD.replace("not the Tower", "4/4 yes")), "DC3", verdict=tower)
-        self.assertRefused(report(GOOD.replace("not the Tower", "3/4 yes; DC3 no (the page, older)")), "DC3", verdict=tower)
-        self.assertOk(report(GOOD.replace("not the Tower", "3/4 yes; DC3 no (the page, new)")), verdict=tower)
+        b = TOWER_BRIEF
+        self.assertRefused(report(), "Dom check", verdict=tower, brief=b)
+        self.assertRefused(report(GOOD.replace("not the Tower", "4/4 yes")), "DC3", verdict=tower, brief=b)
+        self.assertRefused(report(GOOD.replace("not the Tower", "3/4 yes; DC3 no (the page, older)")), "DC3",
+                           verdict=tower, brief=b)
+        self.assertOk(report(GOOD.replace("not the Tower", "3/4 yes; DC3 no (the page, new)")), verdict=tower, brief=b)
 
     def test_an_app_screen_verdict_has_no_dom_check(self):
         self.assertRefused(report(GOOD.replace("not the Tower", "4/4 yes")), "not the Tower", verdict=VERDICT)
 
     def test_a_verdict_line_the_check_cannot_read_is_refused(self):
         self.assertRefused(report(), "verdict", verdict=VERDICT + "A9 is fine I think\n")
+
+    def test_an_older_mark_with_no_verdict_is_refused(self):
+        moved = report(GOOD.replace("(home, new, ticket #12)", "(home, older)"))
+        self.assertRefused(moved, "A3", "verdict")
+        self.assertRefused(report(GOOD.replace("(home, new, ticket #12)", "(home, report-only)")), "verdict")
+        self.assertOk(report())  # an honest new mark needs no verdict to pass
+
+    def test_a_report_in_an_old_folder_still_finds_its_verdict(self):
+        moved = report(GOOD.replace("(home, new, ticket #12)", "(home, older)"))
+        self.assertRefused(moved, "reviewer marked it new", verdict=VERDICT, folder="reports/old")
+
+    def test_an_id_named_twice_is_refused(self):
+        twice = report(GOOD.replace("(home, new, ticket #12)", "(home, new, ticket #12); A3 no (home, older)"))
+        self.assertRefused(twice, "A3", "twice", verdict=VERDICT)
+        self.assertRefused(twice, "A3", "twice")
+
+    def test_a_screen_name_with_brackets_is_read(self):
+        self.assertOk(report(GOOD.replace("(home, new, ticket #12)", "(home (sheet), new, ticket #12)")), verdict=VERDICT)
+
+    def test_the_times_sign_is_taken_for_the_size(self):
+        self.assertOk(report(GOOD.replace("375x812", "375\u00d7812")), verdict=VERDICT)
+
+    def test_the_verdict_must_answer_every_question_in_the_brief(self):
+        short = "\n".join(l for l in VERDICT.splitlines() if not l.startswith("A2:")) + "\n"
+        self.assertRefused(report(GOOD.replace("3/4 yes", "2/3 yes")), "A2", verdict=short)
+        extra = VERDICT + "Z9: yes\n"
+        self.assertRefused(report(), "Z9", verdict=extra)
+
+    def test_a_verdict_needs_its_brief(self):
+        self.assertRefused(report(), "brief", verdict=VERDICT, brief=None)
+
+    def test_the_verdict_size_must_be_the_brief_size(self):
+        desk = VERDICT.replace("375x812", "1440x900")
+        self.assertRefused(report(GOOD.replace("375x812", "1440x900")), "375x812", verdict=desk)
+
+    def test_the_design_file_answer_must_fit_the_brief(self):
+        none = VERDICT.replace("design file: follows", "design file: none")
+        self.assertRefused(report(GOOD.replace("design file follows", "no design file")), "design file", verdict=none)
+        no_file = BRIEF.replace("Design file: /proj/design/tokens.json", "Design file: none")
+        self.assertRefused(report(), "design file", verdict=VERDICT, brief=no_file)
+
+    def test_report_only_fits_only_a_question_marked_so(self):
+        only = VERDICT.replace("A3: no, new,", "A3: no, report-only,")
+        self.assertRefused(report(GOOD.replace("(home, new, ticket #12)", "(home, report-only)")), "report-only", verdict=only)
+        t7 = VERDICT.replace("T7: yes", "T7: no, report-only, home: scores 2 on one rule")
+        self.assertOk(report(GOOD.replace("3/4 yes; A3 no (home, new, ticket #12)",
+                                          "2/4 yes; A3 no (home, new, ticket #12); T7 no (home, report-only)")), verdict=t7)
+
+    def test_dom_check_questions_must_match_the_brief(self):
+        tower = VERDICT + "DC1: yes\nDC2: yes\nDC3: yes\nDC4: yes\n"
+        self.assertRefused(report(GOOD.replace("not the Tower", "4/4 yes")), "DC1", verdict=tower)  # brief has none
+        self.assertRefused(report(), "DC1", verdict=VERDICT, brief=TOWER_BRIEF)  # brief has them, verdict none
+        self.assertRefused(report(GOOD.replace("not the Tower", "3/4 yes")), "4/4", verdict=tower, brief=TOWER_BRIEF)
+
+    def test_off_means_off_not_a_word_that_starts_with_it(self):
+        self.assertRefused(report(GOOD.replace("not the Tower", "offline")), "Dom check", verdict=VERDICT)
+
+    def test_a_ruling_before_its_answer_or_a_repeated_answer_is_refused(self):
+        early = VERDICT.replace("A1: yes", "ruled: A3 older: shared header\nA1: yes")
+        self.assertRefused(report(), "ruled", verdict=early)
+        again = VERDICT + "A3: yes\n"
+        self.assertRefused(report(), "A3", "twice", verdict=again)
+
+    def test_a_reviewer_may_write_a_heading_a_capital_or_a_full_stop(self):
+        loose = "# Verdict\n" + VERDICT.replace("A1: yes", "A1: Yes.").replace("A3: no, new", "A3: No, New")
+        self.assertOk(report(), verdict=loose)
+
+    def test_an_old_rules_copy_passes_with_a_note(self):
+        old = RULES.read_text(encoding="utf-8").replace("the picture size, such as 375x812", "\"9/9 yes\"")
+        rules = self.run_dir / "OLD-RULES.md"
+        rules.write_text(old, encoding="utf-8")
+        r = self.assertOk(report("Design: 9/9 yes\nDom check: off\n"), rules=rules)
+        self.assertIn("not checked", r.stderr)
 
 
 class Template(unittest.TestCase):
