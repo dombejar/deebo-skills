@@ -47,6 +47,22 @@ def _light(value: str) -> float | None:
     return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
 
 
+def _many_hues(values: list[str], spread: float = 60) -> bool:
+    """True when the colored steps' hues lie more than `spread` degrees apart."""
+    import colorsys
+    hues = []
+    for v in values:
+        m = _HEX.fullmatch(v.strip())
+        if not m:
+            continue
+        h = m.group(1)
+        h = "".join(c * 2 for c in h) if len(h) == 3 else h
+        hue, light, sat = colorsys.rgb_to_hls(*(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+        if sat >= 0.25 and 0.1 < light < 0.9:
+            hues.append(hue * 360)
+    return any(min(abs(a - b), 360 - abs(a - b)) > spread for a in hues for b in hues)
+
+
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for rule in css_rules(path, text):
@@ -59,8 +75,8 @@ def scan_file(path: str, text: str):
             if light is not None:
                 ramps.setdefault(m.group(1), []).append((int(m.group(2)), light, value.strip(), pos))
         for name, steps in ramps.items():
-            if len(steps) < MIN_STEPS:
-                continue
+            if len(steps) < MIN_STEPS or _many_hues([s[2] for s in steps]):
+                continue  # too short, or a set of different colors (a chart's series), not a ramp
             steps.sort()
             way = 1 if steps[-1][1] > steps[0][1] else -1
             for (n0, l0, v0, _), (n1, l1, v1, pos) in zip(steps, steps[1:]):
@@ -89,16 +105,17 @@ JOBS = r"""() => {
     let c = L.border(el);
     if (el.tagName === 'HR' && !c) c = L.rgba(getComputedStyle(el).backgroundColor);
     if (!c || c[3] === 0) continue;
+    c = [c[0], c[1], c[2], c[3] * L.opacity(el)];  // a faded rule is quieter
     if (isControl) keep('control', el, c, around);
     else if (!el.matches('button, [role=button], a')) keep('quiet', el, c, around);
   }
   for (const el of L.controls().slice(0, 24)) {
     const around = L.bg(el, false);
     if (!around) continue;
+    const rest = getComputedStyle(el).boxShadow;
     el.focus({preventScroll: true});
-    const cs = getComputedStyle(el);
-    if (document.activeElement === el && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1)
-      keep('ring', el, L.rgba(cs.outlineColor), around);
+    const drawn = document.activeElement === el ? L.ring(el, rest) : null;
+    if (drawn) keep('ring', el, drawn, around);
     el.blur();
   }
   return best;

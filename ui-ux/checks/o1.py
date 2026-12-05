@@ -4,8 +4,8 @@ Reads the stroke weight of the icons in each file, as one screen: the
 stroke-width (or JSX strokeWidth) of each <svg> icon and the shapes in it,
 of each icon component such as <Search strokeWidth={1.5} />, and of CSS rules
 for icons. Two or more weights in one file are named at the first that
-differs. An <svg> wider or taller than 48 is a picture or a chart, not an
-icon. A weight held in a variable cannot be read and is left out. The 24
+differs. An <svg> drawn wider or taller than 48, or with a viewBox that is not
+square and no size, is a picture or a chart, not an icon. A weight held in a variable cannot be read and is left out. The 24
 square is not checked.
 """
 from __future__ import annotations
@@ -44,14 +44,16 @@ def _stroke(tag) -> float | None:
 
 
 def _size(tag) -> float:
-    """The larger of an <svg>'s width, height and viewBox size; 0 when none is set."""
+    """The larger of an <svg>'s width and height; with neither set, its
+    viewBox size, or 0 for a square viewBox (an icon drawn on a 256 grid is
+    still an icon)."""
     sizes = [w for w in (_weight(tag.attr("width")), _weight(tag.attr("height"))) if w is not None]
-    box = tag.attr("viewBox")
-    if box:
-        nums = re.findall(r"-?\d*\.?\d+", box)
-        if len(nums) == 4:
-            sizes += [float(nums[2]), float(nums[3])]
-    return max(sizes, default=0)
+    if sizes:
+        return max(sizes)
+    nums = re.findall(r"-?\d*\.?\d+", tag.attr("viewBox") or "")
+    if len(nums) == 4 and float(nums[2]) != float(nums[3]):
+        return max(float(nums[2]), float(nums[3]))
+    return 0
 
 
 def _svg_spans(text: str) -> list[tuple[int, int, bool]]:

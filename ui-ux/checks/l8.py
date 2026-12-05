@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from probelib import looks, rest_point
 from scanlib import house_result
-from uiux_core import FAIL, Finding
+from uiux_core import FAIL, NOT_MEASURED, Finding
 
 LINE = "L8"
 HOUSE = house_result(LINE)
@@ -36,6 +36,7 @@ def measure(page, run):
     names = page.evaluate(BUTTONS, MOST)
     away = rest_point(page)
     if away is None:
+        yield Finding(LINE, NOT_MEASURED, {"page": run.label}, note="no spot on the page to rest the pointer away from the buttons")
         return
     for i, name in enumerate(names):
         el = page.query_selector(f'[data-uiux-l8="{i}"]')

@@ -25,7 +25,7 @@ CARDS = r"""() => {
     if (el.matches('button, input, select, textarea, a, [role=button]') || !L.shown(el)) continue;
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     if (r.width < 100 || r.height < 48 || L.rgba(cs.backgroundColor)[3] < 0.9) continue;
-    if (!(L.raw(el) > 0 || cs.boxShadow !== 'none' || L.border(el))) continue;
+    if (!(L.raw(el) > 0 || L.shadowed(cs) || L.border(el))) continue;
     const own = L.bg(el), under = L.bg(el, false);
     if (!own || !under) continue;
     const d = (L.light(own) - L.light(under)) * 100;

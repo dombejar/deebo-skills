@@ -36,6 +36,7 @@ LOUDNESS = r"""() => {
     let c = L.border(el);
     if (el.tagName === 'HR' && !c) c = L.rgba(getComputedStyle(el).backgroundColor);
     if (!c || c[3] === 0) continue;
+    c = [c[0], c[1], c[2], c[3] * L.opacity(el)];  // a faded rule is quieter
     const r = L.contrast(L.over(c, around), around);
     if (r > act.ratio) lines.push({name: L.name(el), ratio: r});
   }

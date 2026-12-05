@@ -1,7 +1,8 @@
 """Line O8: a picture keeps a set shape and fills it. Its size is on the scale.
 
 The scan reads the CSS: a rule for pictures (img, picture, video, or a
-class with img, image, photo, picture, avatar or thumb) that sets both a
+class whose last word is img, image, photo, picture, video, avatar or
+thumb, so not a wrapper such as .video-wrapper) that sets both a
 width and a height with no object-fit and no aspect-ratio can stretch the
 picture, and is named. The probe reads each picture on the page: a picture
 that did not load is named, and so is one drawn at another shape than its
@@ -22,14 +23,34 @@ FILES = STYLE_FILES
 STRETCH = 0.02   # a shape this close to the picture's own is the same
 EVEN = 0.5
 MOST = 8
-_PICTURE = re.compile(r"img|image|photo|picture|video|avatar|thumb", re.I)
+PICTURE_TAGS = {"img", "picture", "video"}
+PICTURE_WORDS = {"img", "image", "photo", "picture", "video", "avatar", "thumb", "thumbnail"}
+
+
+def is_picture(selector: str) -> bool:
+    """True when the part a selector picks is a picture: its last part is an
+    img, picture or video, or a class whose last word is a picture word
+    (.avatar, .card__image), not a wrapper of one (.video-wrapper,
+    .avatar-group). A pseudo-element (a slider's thumb) is never a picture."""
+    for one in selector.split(","):
+        last = re.split(r"[\s>+~]+", one.strip())[-1]
+        if not last or "::" in last:
+            continue
+        tag = re.match(r"[a-zA-Z][\w-]*", last)
+        if tag and tag.group(0).lower() in PICTURE_TAGS:
+            return True
+        for cls in re.findall(r"\.([\w-]+)", last):
+            words = [w for w in re.split(r"[-_]+", cls.split("--")[0].lower()) if w]
+            if words and words[-1] in PICTURE_WORDS:
+                return True
+    return False
 _SIZE = re.compile(r"^\d*\.?\d+(px|rem|em)$")
 
 
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for rule in css_rules(path, text):
-        if rule.is_at or not _PICTURE.search(rule.selector):
+        if rule.is_at or not is_picture(rule.selector):
             continue
         w, h = rule.get("width"), rule.get("height")
         if not (w and h and _SIZE.match(w) and _SIZE.match(h)):

@@ -315,3 +315,17 @@ def test_a_page_dark_in_both_modes_is_read_once(tmp_path):
                  "<body><p id='note'>Your changes are saved.</p></body></html>\n", encoding="utf-8")
     hit = rows(run("--app", "phone", "--line", "R5", "--page", f).stdout, "R5 fail:")
     assert len(hit) == 1 and "in light, 2.51 to 1" in hit[0], hit
+
+
+def test_a_picture_rule_is_the_picture_itself_not_its_wrapper():
+    o8 = module("o8")
+    for sel in ["img", ".card img", ".avatar", ".card__image", ".avatar--lg", "a > .thumb", ".x, video"]:
+        assert o8.is_picture(sel), sel
+    for sel in [".video-wrapper", ".avatar-group", ".photo-container", "input[type=range]::-webkit-slider-thumb", ".imgs-list"]:
+        assert not o8.is_picture(sel), sel
+
+
+def test_a_chart_series_palette_is_not_a_ramp():
+    l7 = module("l7")
+    css = ":root { --series-1: #e41a1c; --series-2: #377eb8; --series-3: #4daf4a; --series-4: #984ea3; --series-5: #ff7f00; }"
+    assert not list(l7.scan_file("t.css", css))

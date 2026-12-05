@@ -492,7 +492,7 @@ LOOKS = r"""(() => {
     let n = el.tagName.toLowerCase();
     if (el.id) n += '#' + el.id;
     else if (el.classList && el.classList.length) n += '.' + [...el.classList].filter(c => !c.startsWith('uiux-')).slice(0, 2).join('.');
-    const t = (el.getAttribute('aria-label') || el.getAttribute('alt') || el.innerText || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    const t = String(el.getAttribute('aria-label') || el.getAttribute('alt') || el.innerText || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 30);
     return t ? n + ' "' + t + '"' : n;
   };
   // The four corners in px, as drawn: [top-left, top-right, bottom-right, bottom-left].
@@ -507,11 +507,36 @@ LOOKS = r"""(() => {
     return raw.map(v => Math.round(v * f * 10) / 10);
   };
   L.raw = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  // Each shadow: {x, y, blur, spread, color, inset}; a see-through or empty one is left out.
+  L.shadows = (cs) => {
+    if (!cs.boxShadow || cs.boxShadow === 'none') return [];
+    const out = [];
+    for (const s of cs.boxShadow.split(/,(?![^(]*\))/)) {
+      const m = s.match(/(rgba?\([^)]*\)|#[0-9a-f]{3,8}\b|[a-z]+(?=\s|$))/i);
+      const color = L.rgba(m ? m[1] : 'black');
+      const nums = (s.replace(/rgba?\([^)]*\)/g, '').match(/-?\d*\.?\d+px|(?<![#\w.])0(?![\w.])/g) || []).map(parseFloat);
+      const [x = 0, y = 0, blur = 0, spread = 0] = nums;
+      if (color[3] === 0 || (!x && !y && !blur && !spread)) continue;
+      out.push({x, y, blur, spread, color, inset: /inset/.test(s)});
+    }
+    return out;
+  };
+  // A shadow that lifts the part: an offset or a blur. A ring (spread only) is an edge, not a lift.
+  L.shadowed = (cs) => L.shadows(cs).some(s => !s.inset && (s.x || s.y || s.blur));
+  // The focus ring as drawn: a seen outline, or else the outermost shadow ring that focus added.
+  L.ring = (el, restShadow) => {
+    const cs = getComputedStyle(el);
+    const oc = L.rgba(cs.outlineColor);
+    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1 && oc[3] > 0) return oc;
+    if (cs.boxShadow === restShadow) return null;
+    const rings = L.shadows(cs).filter(s => !s.inset && !s.blur && !s.x && !s.y && s.spread >= 1);
+    return rings.length ? rings.sort((a, b) => b.spread - a.spread)[0].color : null;
+  };
   // A part whose box can be seen: a fill, a border, a shadow, or a picture.
   L.boxed = (el) => {
     const cs = getComputedStyle(el);
     if (['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME'].includes(el.tagName)) return true;
-    if (L.rgba(cs.backgroundColor)[3] > 0 || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
+    if (L.rgba(cs.backgroundColor)[3] > 0 || cs.backgroundImage !== 'none' || L.shadows(cs).some(s => !s.inset)) return true;
     return ['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(cs['border' + s + 'Width']) > 0
       && cs['border' + s + 'Style'] !== 'none' && L.rgba(cs['border' + s + 'Color'])[3] > 0);
   };
@@ -546,10 +571,18 @@ LOOKS = r"""(() => {
       if (!el || seen.has(el) || !n.textContent.trim()) continue;
       if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION'].includes(el.tagName)) continue;
       seen.add(el);
-      if (el.closest('[aria-hidden="true"]') || !L.shown(el)) continue;
+      if (el.closest('[aria-hidden="true"]') || !L.shown(el) || L.clipped(el)) continue;
       out.push(el);
     }
     return out;
+  };
+  // Shown to a screen reader only: in a box 2 px or less that hides what overflows it.
+  L.clipped = (el) => {
+    for (let e = el; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      if ((r.width <= 2 || r.height <= 2) && (cs.overflow !== 'visible' || cs.clip !== 'auto')) return true;
+    }
+    return false;
   };
   L.controls = () => [...document.querySelectorAll(
     'button, [role=button], input:not([type=hidden]), select, textarea, [role=checkbox], [role=switch], [role=tab]')]
@@ -586,7 +619,8 @@ _TEXT_PARTS = r"""(max) => {
       x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
     }
     if (x1 <= x0) return;
-    const cs = getComputedStyle(el), c = L.rgba(cs.color);
+    const cs = getComputedStyle(el), fill = cs.webkitTextFillColor, c = L.rgba(fill && fill !== cs.color ? fill : cs.color);
+    if (c[3] === 0) return;  // see-through words, as in gradient text: their color is a picture
     out.push({name: L.name(el), color: [c[0], c[1], c[2], c[3] * L.opacity(el)],
               size: parseFloat(cs.fontSize), weight: parseInt(cs.fontWeight) || 400,
               disabled: !!el.closest(':disabled, [aria-disabled="true"]'),

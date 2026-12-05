@@ -23,7 +23,7 @@ FLAT = r"""(apart) => {
     if (++n > 2000 || out.length >= 40) break;
     if (el.matches('button, input, select, textarea, a, [role=button], img, video') || !L.shown(el)) continue;
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-    if (r.width < 120 || r.height < 64 || L.raw(el) <= 0 || cs.boxShadow !== 'none' || L.border(el)) continue;
+    if (r.width < 120 || r.height < 64 || L.raw(el) <= 0 || L.shadowed(cs) || L.border(el)) continue;
     if (L.rgba(cs.backgroundColor)[3] < 0.9) continue;
     const own = L.bg(el), under = L.bg(el, false);
     if (!own || !under) continue;

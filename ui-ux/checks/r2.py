@@ -25,7 +25,7 @@ SURFACES = r"""() => {
   for (const el of document.querySelectorAll('body *')) {
     if (++n > 2000 || out.length >= 40) break;
     const cs = getComputedStyle(el);
-    const raised = cs.boxShadow !== 'none' || el.matches('dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]');
+    const raised = L.shadowed(cs) || el.matches('dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]');
     if (!raised || L.rgba(cs.backgroundColor)[3] < 0.9 || !L.shown(el)) continue;
     const own = L.bg(el);
     if (!own) continue;

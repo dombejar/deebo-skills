@@ -22,7 +22,7 @@ RAISED = r"""() => {
   for (const el of document.querySelectorAll('body *')) {
     if (++n > 2000 || out.length >= 40) break;
     const cs = getComputedStyle(el);
-    if (cs.boxShadow === 'none' || L.rgba(cs.backgroundColor)[3] < 0.9 || !L.shown(el)) continue;
+    if (!L.shadowed(cs) || L.rgba(cs.backgroundColor)[3] < 0.9 || !L.shown(el)) continue;
     if (el.matches('button, a, input, select, textarea, label, [role=button], [role=tab], [role=switch]')) continue;
     const own = L.bg(el), under = L.bg(el, false);
     if (!own || !under) continue;

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from probelib import looks, rest_point
 from scanlib import house_result
-from uiux_core import FAIL, Finding
+from uiux_core import FAIL, NOT_MEASURED, Finding
 
 LINE = "M8"
 HOUSE = house_result(LINE)
@@ -19,7 +19,7 @@ BUTTONS = r"""(most) => {
   document.querySelectorAll('[data-uiux-m8]').forEach(e => e.removeAttribute('data-uiux-m8'));
   for (const el of document.querySelectorAll('button, [role=button], input[type=submit], input[type=button], a.button, a.btn')) {
     if (out.length >= most) break;
-    if (el.disabled || !L.shown(el) || getComputedStyle(el).boxShadow === 'none') continue;
+    if (el.disabled || !L.shown(el) || !L.shadowed(getComputedStyle(el))) continue;
     el.setAttribute('data-uiux-m8', String(out.length));
     out.push(L.name(el));
   }
@@ -42,6 +42,7 @@ def measure(page, run):
     looks(page)
     away = rest_point(page)
     if away is None:
+        yield Finding(LINE, NOT_MEASURED, {"page": run.label}, note="no spot on the page to rest the pointer away from the buttons")
         return
     for i, name in enumerate(page.evaluate(BUTTONS, MOST)):
         el = page.query_selector(f'[data-uiux-m8="{i}"]')

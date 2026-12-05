@@ -32,10 +32,11 @@ EDGES = r"""() => {
     if (!edges.length) continue;
     const best = edges.map(([k, c]) => [k, c, L.contrast(c, around)]).sort((x, y) => y[2] - x[2])[0];
     const rec = {name: L.name(el), edge: best[0], hex: L.hex(best[1]), around: L.hex(around), ratio: best[2], ring: null};
+    const rest = getComputedStyle(el).boxShadow;
     el.focus({preventScroll: true});
-    const cs = getComputedStyle(el);
-    if (document.activeElement === el && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1) {
-      const ring = L.over(L.rgba(cs.outlineColor), around);
+    const drawn = document.activeElement === el ? L.ring(el, rest) : null;
+    if (drawn) {
+      const ring = L.over(drawn, around);
       rec.ring = {hex: L.hex(ring), ratio: L.contrast(ring, around)};
     }
     el.blur();
