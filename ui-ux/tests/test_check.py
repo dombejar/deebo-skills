@@ -197,7 +197,8 @@ def test_list_names_each_check_by_its_line():
 def test_every_scan_or_probe_line_names_its_check_by_its_number():
     recs = [json.loads(r) for r in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines() if r]
     held = [r for r in recs if {"Scan", "Probe"} & set(r["kinds"])]
-    assert len(held) == 172
+    # 172 less 7 that ticket 201 moved: T4 and T5 to Report check; E3, L18, M1, M5 and M13 to Eye.
+    assert len(held) == 165
     assert all(r.get("check") == r["id"].lower() for r in held)
     assert not [r for r in recs if "check" in r and r not in held]
 
