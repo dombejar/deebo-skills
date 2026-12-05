@@ -1135,6 +1135,9 @@ def shadow_layers(value: str) -> list:
         written, color = (found[0] if found else ("", None))
         if written:
             rest = rest.replace(written, " ")
+        elif re.search(r"\bcurrentcolor\b", rest, re.I):
+            written = re.search(r"\bcurrentcolor\b", rest, re.I).group(0)   # the text color: no color named here
+            rest = re.sub(r"\bcurrentcolor\b", " ", rest, flags=re.I)
         inset = bool(re.search(r"\binset\b", rest, re.I))
         rest = re.sub(r"\binset\b", " ", rest, flags=re.I)
         if _MATH.search(rest) or "var(" in rest.lower():
@@ -1155,10 +1158,10 @@ def shadow_layers(value: str) -> list:
 
 def typed_shadows(files):
     """(site, layers) for each box-shadow a project types, once, at the place its numbers are
-    typed: a rule's own value, or a variable's definition. A rule that only names a variable
-    is read at the definition."""
+    typed: a variable's definition (its own value, each variable in it read through), or a
+    rule's own layers. A layer a rule takes from a variable is read at the definition."""
     for site in value_sites(files):
         if site.prop == "box-shadow" and re.search(r"\d", site.text):
-            layers = shadow_layers(site.full)
+            layers = shadow_layers(site.full if site.defined else site.text)
             if layers:
                 yield site, layers

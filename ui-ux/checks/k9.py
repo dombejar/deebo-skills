@@ -97,7 +97,8 @@ def scan_project(files):
             cls = tag.classes()
             if "uppercase" not in [c.split(":")[-1] for c in cls]:
                 continue
-            if "letter-spacing" in (tag.attr("style") or "").lower() or spaced & set(cls):
+            others = {c for c in cls if not c.split(":")[-1].startswith("tracking-")}   # a tracking class is judged
+            if "letter-spacing" in (tag.attr("style") or "").lower() or spaced & others:
                 continue   # spaced by an inline style or by another class's CSS rule
             em, other = None, False
             for c in cls:

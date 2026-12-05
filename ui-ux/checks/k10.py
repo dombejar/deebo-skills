@@ -21,7 +21,8 @@ from uiux_core import FAIL, Finding
 
 LINE = "K10"
 HOUSE = house_result(LINE)
-MOST = 2
+FACES = 2   # the line's limit
+MOST = 4    # findings at most
 GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif",
            "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "inherit", "initial", "unset", "revert",
            "-apple-system", "blinkmacsystemfont", "segoe ui", "roboto", "helvetica neue", "arial", "helvetica",
@@ -46,15 +47,17 @@ def first_face(value: str):
 
 def scan_project(files):
     faces: dict[str, str] = {}
+    named: set[str] = set()
     found = 0
     for sr in style_rules(files):
         value = sr.read("font-family")
         if value is None or _CODE.search(sr.rule.selector):
             continue
         face = first_face(value)
-        if face is None or face.lower() in faces:
+        if face is None or face.lower() in faces or face.lower() in named:
             continue
-        if len(faces) >= 2:
+        if len(faces) >= FACES:
+            named.add(face.lower())
             found += 1
             if found > MOST:
                 return

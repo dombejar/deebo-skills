@@ -6,8 +6,9 @@ The scan reads each CSS rule for a kind of part this line names, by the last
 part of its selector: the tag dialog or button, role=dialog, or a class
 whose first word is dialog or modal, drawer, menu, dropdown or popover,
 toast, snackbar or notice, topbar or navbar (also app-bar and top-bar),
-button or btn, or card. A class for a piece of a part (card__title,
-menu-item) is not the part. A rule with a hover, focus or pressed state
+button or btn, or card. A class is read by its last word when that names a
+kind (.card-btn is a button), else by its first word. A class for a piece
+of a part (card__title, menu-item, navbar-brand) is not the part. A rule with a hover, focus or pressed state
 anywhere in its selector is left out: the line sets the part's resting
 height. The part's height is its shadow's longest drop (the y offset), each
 variable read through; a ring with no drop is left out. Only the order is
@@ -37,7 +38,8 @@ WHOLE = {"app-bar": "top bar", "top-bar": "top bar", "app_bar": "top bar", "top_
 TAGS = {"dialog": "dialog", "button": "button"}
 PIECES = {"item", "items", "link", "icon", "label", "title", "header", "body", "footer", "text", "content", "wrap",
           "wrapper", "group", "list", "container", "inner", "image", "img", "media", "divider", "trigger", "toggle",
-          "close", "action", "actions", "grid", "row", "col", "section", "subtitle", "caption", "badge", "arrow"}
+          "close", "action", "actions", "grid", "row", "col", "section", "subtitle", "caption", "badge", "arrow",
+          "brand", "nav", "tab", "tabs", "bar", "field", "input", "logo", "search", "avatar", "toggler", "collapse"}
 _STATE = re.compile(r":(hover|focus|focus-visible|focus-within|active|checked)\b", re.I)
 
 
@@ -57,6 +59,8 @@ def kind_of(compound: str):
         if base in WHOLE:
             return WHOLE[base]
         words = [w for w in re.split(r"[-_]", base) if w]
+        if len(words) > 1 and words[-1] in FIRST:
+            return FIRST[words[-1]]   # .card-btn is a button in a card
         if words and words[0] in FIRST and not (len(words) > 1 and words[-1] in PIECES):
             return FIRST[words[0]]
     return None

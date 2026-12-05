@@ -212,3 +212,44 @@ def test_small_nits_m2_hairline_m4_tint_k13_justify_all():
     assert _values("M2", [("a.css", ".a{box-shadow:.5px -.5px 0 #0f172a}")]) == []
     assert _values("M4", [("a.css", ".a{box-shadow:0 2px 4px hsl(220 10% 10% / .2)}")]) == []
     assert _values("K13", [("a.css", ".a{text-align:justify-all}")]) == []
+
+
+# --- review round 2 ------------------------------------------------------------
+
+@pytest.mark.parametrize("compound,kind", [
+    (".card-btn", "button"), (".menu-button", "button"), (".modal-btn", "button"),
+    (".navbar-brand", None), (".navbar-nav", None), (".btn-primary", "button"),
+])
+def test_m7_names_a_part_by_its_last_word_when_that_is_a_kind(compound, kind):
+    assert load("m7").kind_of(compound) == kind
+
+
+def test_m7_a_button_inside_a_card_is_a_button():
+    assert _values("M7", [("a.css", ".card-btn{box-shadow:0 6px 12px #0f172a33}.button{box-shadow:0 2px 4px #0f172a33}")]) == []
+
+
+def test_k10_names_each_third_face_once():
+    css = ".a{font-family:Inter}.b{font-family:Lora}.c{font-family:Oswald}.d{font-family:Oswald}.e{font-family:Lobster}"
+    assert _values("K10", [("a.css", css)]) == ['a third typeface "Oswald", after Inter and Lora',
+                                                'a third typeface "Lobster", after Inter and Lora']
+
+
+def test_k13_names_a_justify_in_a_variable_once():
+    files = [("a.css", ":root{--align:justify}\n.a{text-align:var(--align)}\n.b{text-align:var(--align)}\n")]
+    assert len(_values("K13", files)) == 1
+
+
+def test_a_shadow_from_a_variable_is_not_named_again_where_a_rule_adds_a_layer():
+    files = [("a.css", ":root{--sh:0 4px 20px #000}\n.a{box-shadow:var(--sh), 0 2px 4px #0f172a33}\n")]
+    assert [(s.line, len(l)) for s, l in scanlib.typed_shadows(files)] == [(1, 1), (2, 1)]
+    assert len(_values("M2", files)) == 1 and len(_values("M4", files)) == 1
+
+
+def test_k9_judges_a_tracking_class_even_when_the_css_defines_it():
+    files = [("a.css", ".tracking-tight{letter-spacing:-.025em}"), ("i.html", '<p class="uppercase tracking-tight">HI</p>')]
+    assert _values("K9", files) == ["class uppercase with letter-spacing -0.025 em"]
+
+
+def test_a_current_color_shadow_is_read():
+    assert [(l.y, l.blur, l.color) for l in shadow_layers("0 4px 20px currentColor")] == [(4, 20, None)]
+    assert len(_values("M2", [("a.css", ".a{box-shadow:0 4px 20px currentColor}")])) == 1

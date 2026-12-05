@@ -1,7 +1,8 @@
 """Line K13: reading text is set left, never spread to both edges.
 
-The scan reads each text-align a project types: in CSS, each variable read
-through, and in inline style. A value of justify is named, and so is the
+The scan reads each text-align a project types: in CSS and in inline
+style, at the place the value is typed (a variable's definition, not each
+rule that names it). A value of justify is named, and so is the
 Tailwind class text-justify in markup. Other alignments, such as center for
 a heading, are left to the reviewer.
 """
@@ -22,7 +23,7 @@ _CLASS = re.compile(r"""(class|className)\s*=\s*["'{`][^"'}`]*?(?<![\w-])((?:[\w
 def scan_project(files):
     found = 0
     for site in value_sites(files):
-        if site.prop in ("text-align", "text-align-last") and re.search(r"\bjustify\b(?!-)", site.full, re.I):
+        if site.prop in ("text-align", "text-align-last") and re.search(r"\bjustify\b(?!-)", site.text, re.I):
             found += 1
             if found > MOST:
                 return

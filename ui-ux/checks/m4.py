@@ -3,7 +3,9 @@
 The scan reads each box-shadow a project types in CSS, each variable read
 through, layer by layer. A layer whose color has no hue (black, or a dark
 grey whose red, green and blue are within 2 of each other) is named. Left
-out: a layer that names no color (it takes the text color), a light grey or
+out: a layer that names no color (it takes the text color), a rule's own
+layer whose color is a variable (it is read where the variable holds a whole
+shadow), a light grey or
 white layer (a highlight), an inset layer, and a layer with a length the
 scan cannot read. Which hue is under the shadow is not read.
 """
