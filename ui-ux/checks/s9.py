@@ -2,7 +2,8 @@
 
 The scan reads the tables in pages and components. A table whose widest row
 holds one or two cells is named (a table with role="presentation" is layout,
-and left out; so is one whose rows are made in code, such as cols.map). A table's toolbar is a role="toolbar" part, or a part whose class
+and left out; so is one whose cells are made by code between them, such as
+cols.map; code inside a cell, such as {r.name}, still counts). A table's toolbar is a role="toolbar" part, or a part whose class
 names a toolbar or actions, that ends just before the table or starts just
 after it. Its actions are the buttons and links in it, not counting those in a
 menu or a <details> that folds them away. More than five is named.
@@ -27,11 +28,13 @@ FOLDED = re.compile(r"<details\b.*?</details\s*>|<menu\b.*?</menu\s*>|<(\w+)\b[^
 
 
 def _width(table) -> int:
-    """The cells in the widest row, or 0 when a row's cells come from code ({cols.map(...)}): not counted."""
+    """The cells in the widest row, or 0 when code between a row's cells makes them ({cols.map(...)}):
+    not counted. Code inside a cell ({r.name}) does not change how many cells there are."""
     best = 0
     for row in elements(table.inner, ["tr"]):
-        if re.search(r"\{", re.sub(r"<[^>]*>", " ", row.inner)):
-            return 0
+        between = re.sub(r"<(th|td)\b.*?</\1\s*>", " ", row.inner, flags=re.S | re.I)   # cells, code in them and all
+        if re.search(r"\{", re.sub(r"<[^>]*>", " ", between)):
+            return 0   # code between the cells, such as cols.map, makes them
         n = 0
         for cell in elements(row.inner, ["th", "td"]):
             span = cell.tag.attr("colspan", "colSpan")
