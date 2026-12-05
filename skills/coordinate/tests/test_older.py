@@ -28,7 +28,7 @@ Standards+Spec: pass
 Codex: pass
 Browser: 3 PASS, 0 FAIL
 """
-TAIL = """Design: 9/9 yes
+TAIL = """Design: 375x812 | no design file | 9/9 yes
 Dom check: off
 Acceptance:
 - one criterion, ran a check, saw it pass
