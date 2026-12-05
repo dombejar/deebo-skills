@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "div#saved", "value": "opacity 900ms (a toast)", "limit": "at most 400 ms"}

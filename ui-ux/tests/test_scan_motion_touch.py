@@ -26,6 +26,7 @@ from uiux_core import load_lines  # noqa: E402
 
 LINES = load_lines()
 GROUP = [r for r in LINES.values() if r["group"] in "GHI" and "Scan" in r["kinds"]]
+PROBED = {"H4", "I1", "I3", "I8", "I10", "G6"}   # probe halves: ticket 190, and G6 from ticket 189
 BUILT_BEFORE = {"I2"}  # ticket 180 built I2 and its stand-ins; it now sets HOUSE and warns
 
 
@@ -48,18 +49,16 @@ def test_the_group_is_sixteen_scan_lines():
     assert {g: len(v) for g, v in by.items()} == {"G": 3, "H": 4, "I": 9}, by
 
 
-# Lines whose probe half is built too: G6 by ticket 189.
-PROBE_BUILT = {"G6"}
-
-
 @pytest.mark.parametrize("rec", GROUP, ids=lambda r: r["id"])
 def test_the_data_file_names_the_check_and_the_check_is_a_scan(rec):
     name = rec["id"].lower()
     assert rec["check"] == name
     mod = module(name)
     assert hasattr(mod, "scan_file") or hasattr(mod, "scan_project"), name
-    if rec["id"] not in PROBE_BUILT:
-        assert not hasattr(mod, "measure"), "the probe half comes later"
+    if "Probe" not in rec["kinds"]:
+        assert not hasattr(mod, "measure"), name
+    elif rec["id"] in PROBED:
+        assert hasattr(mod, "measure"), "ticket 190 gave this line its probe half"
     assert getattr(mod, "LINE", rec["id"]) == rec["id"]
 
 
@@ -150,8 +149,8 @@ def test_every_check_runs_on_every_standin_without_breaking():
 
 
 @pytest.mark.browser
-def test_a_scan_and_probe_line_has_its_scan_half_only(tmp_path):
-    page = tmp_path / "index.html"
-    page.write_text("<!doctype html><title>t</title><p>Sample page.</p>\n", encoding="utf-8")
-    res = run("--app", "phone", "--line", "I1", "--page", page)
-    assert "I1 not measured" in res.stdout and "holds no probe yet" in res.stdout, res.stdout + res.stderr
+def test_a_scan_and_probe_line_runs_both_halves():
+    folder = STANDINS / "i1" / "clean-page"
+    res = run("--app", "phone", "--line", "I1", "--project", folder, "--page", folder / "index.html")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "I1 pass" in res.stdout and "Feel: pass | scan yes | probe yes" in res.stdout, res.stdout
