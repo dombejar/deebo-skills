@@ -629,21 +629,33 @@ def test_a_check_that_calls_exit_does_not_stop_the_run(tmp_path):
 
 
 @pytest.mark.browser
+def unbuilt_line(kind: str) -> str:
+    """The first line of this one kind (Scan or Probe) that has no check file yet."""
+    for raw in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines():
+        if raw.strip():
+            rec = json.loads(raw)
+            if rec["kinds"] == [kind] and not (CHECKS / f"{rec['id'].lower()}.py").exists():
+                return rec["id"]
+    raise AssertionError(f"every {kind} line has a check: pick another made-up line")
+
+
 def test_other_checks_change_nothing_in_these_tests(tmp_path):
     """A later builder's checks must not break these tests. Copy checks/, add a
     made-up scan and a made-up probe that fail on everything, and run this file again."""
     extra = tmp_path / "checks"
     shutil.copytree(CHECKS, extra, ignore=shutil.ignore_patterns("__pycache__"))
-    (extra / "k10.py").write_text(
+    # The made-up lines are ones no check is built for yet, so a real check is never replaced.
+    scan, probe = unbuilt_line("Scan"), unbuilt_line("Probe")
+    (extra / f"{scan.lower()}.py").write_text(
         "from uiux_core import FAIL, Finding\n"
         "FILES = ('.css', '.html', '.js', '.txt')\n"
         "def scan_file(path, text):\n"
-        "    yield Finding('K10', FAIL, {'file': path, 'line': 1}, 'made up', 'made up')\n",
+        f"    yield Finding('{scan}', FAIL, {{'file': path, 'line': 1}}, 'made up', 'made up')\n",
         encoding="utf-8")
-    (extra / "b9.py").write_text(
+    (extra / f"{probe.lower()}.py").write_text(
         "from uiux_core import FAIL, Finding\n"
         "def measure(page, run):\n"
-        "    yield Finding('B9', FAIL, {'page': run.label, 'element': 'body'}, 'made up', 'made up')\n",
+        f"    yield Finding('{probe}', FAIL, {{'page': run.label, 'element': 'body'}}, 'made up', 'made up')\n",
         encoding="utf-8")
     env = {**os.environ, EXTRA_CHECKS_ENV: str(extra)}
     # The stand-in rule is left out: the made-up checks have no stand-ins on purpose.
