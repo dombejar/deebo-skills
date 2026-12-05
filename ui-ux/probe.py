@@ -2,8 +2,19 @@
 hands it to each probe check.
 
 All the page code is here, so moving the probe onto the walkthrough skill
-later changes this file only. Playwright is imported inside run_probes, never
-at the top: the scan must run on a machine with no browser.
+later changes this file only.
+
+A project's own click tests use this same file (ticket 195). At the point a
+click test wants checked, it saves its cookies and storage and runs:
+
+  python ui-ux/probe.py --app phone --page <url> --state <storage.json> --out <result.json>
+
+The probe opens the page again at that address, with that storage, runs the
+probe checks, and saves a result file. `check.py --result <result.json>`
+reads it and gives the verdict a probe run on the page gives. A result file
+names the probe that made it; one from an older probe is refused.
+
+Playwright is imported inside run_probes, never at the top: the scan must run on a machine with no browser.
 
 Each check gets a fresh browser context and page of its own, so one check
 cannot disturb the next. It gets the real Playwright page: it may tap, wait
@@ -12,8 +23,15 @@ page.route() and reload, all inside its own file.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+if __name__ == "__main__":   # run on its own by a click test, with python -I
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from uiux_core import NOT_MEASURED, Finding, collect
 
@@ -24,6 +42,8 @@ SIZES = {
     "desk": {"viewport": {"width": 1440, "height": 900}},
 }
 LOAD_TIMEOUT_MS = 30_000
+HERE = Path(__file__).resolve().parent
+RESULT_FORMAT = 1   # the shape of a result file; raise it when the shape changes
 
 # A page with nothing on it is a failed load, not a clean page.
 HAS_CONTENT = """() => {
@@ -58,9 +78,10 @@ def _not_measured(checks, pages, why: str) -> list[Finding]:
     return [Finding(c.line, NOT_MEASURED, {"page": p}, note=why) for p in pages for c in checks]
 
 
-def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[str]]:
-    """checks: loaded checks with a probe part. Returns the findings and one
-    note per page that failed to load."""
+def run_probes(pages: list[str], app: str, checks, state: str | None = None) -> tuple[list[Finding], list[str]]:
+    """checks: loaded checks with a probe part. state: a storage file (cookies
+    and localStorage, as Playwright saves it) each page opens with. Returns
+    the findings and one note per page that failed to load."""
     if not pages or not checks:
         return [], []
     try:
@@ -81,7 +102,7 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
                 for label in pages:
                     run = Run(label, page_url(label), app)
                     for c in checks:
-                        found, why = _probe_one(browser, run, c)
+                        found, why = _probe_one(browser, run, c, state)
                         findings += found
                         if why and not any(f.startswith(f"failed load: {label}:") for f in failed):
                             failed.append(f"failed load: {label}: {why}")
@@ -92,9 +113,10 @@ def run_probes(pages: list[str], app: str, checks) -> tuple[list[Finding], list[
     return findings, failed
 
 
-def _probe_one(browser, run: Run, check) -> tuple[list[Finding], str]:
+def _probe_one(browser, run: Run, check, state: str | None = None) -> tuple[list[Finding], str]:
     """One check on one page, in a context of its own. Returns (findings, why the load failed)."""
-    context = browser.new_context(**SIZES.get(run.app, SIZES["desk"]))
+    extra = {"storage_state": state} if state else {}
+    context = browser.new_context(**SIZES.get(run.app, SIZES["desk"]), **extra)
     try:
         page = context.new_page()
         try:
@@ -129,3 +151,97 @@ def _load(page, url: str) -> str:
     if not has_content:
         return "the page has nothing on it"
     return ""
+
+
+# --- Result files: the probe run from a project's own click tests ---------------
+
+class ResultError(Exception):
+    """A result file that cannot be read as this probe's own."""
+
+
+def probe_files() -> list[Path]:
+    """The files whose words make the probe: this file, its helpers, the list
+    and every check. A change to any of them makes a new probe."""
+    names = ["probe.py", "probelib.py", "probe_kit.py", "uiux_core.py", "lines.jsonl"]
+    return [HERE / n for n in names if (HERE / n).is_file()] + sorted((HERE / "checks").glob("*.py"))
+
+
+def probe_version() -> str:
+    """This probe's name: the first 12 hex digits of a hash over its files."""
+    h = hashlib.sha256()
+    for f in probe_files():
+        h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()[:12]
+
+
+def save_result(path, app: str, pages: list[str], state: bool, lines: list[str],
+                unready: list[Finding], findings: list[Finding], failed: list[str]) -> None:
+    """Writes what the probe found, before the project file or the house rule
+    moves any fail to warn: the check that reads it applies them."""
+    data = {"probe": {"format": RESULT_FORMAT, "version": probe_version()}, "app": app, "pages": pages,
+            "state": state, "lines": lines, "unready": [f.as_dict() for f in unready],
+            "findings": [f.as_dict() for f in findings], "failed_loads": failed,
+            "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    Path(path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def read_result(path) -> dict:
+    """A result file made by this probe, with its findings as Finding objects.
+    Raises ResultError, saying why, for a missing or broken file, or one made
+    by an older probe."""
+    p = Path(path)
+    if not p.is_file():
+        raise ResultError(f"no result file at {path}")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        made_by = data.get("probe") if isinstance(data, dict) else None
+    except (OSError, ValueError) as exc:
+        raise ResultError(f"{p.name} is not a result file: {exc}") from None
+    if not isinstance(data, dict) or "findings" not in data:
+        raise ResultError(f"{p.name} is not a result file: it holds no findings")
+    again = "Run the click test again, so this probe makes the file."
+    fmt = made_by.get("format") if isinstance(made_by, dict) else None
+    if not isinstance(fmt, int) or fmt < RESULT_FORMAT:
+        raise ResultError(f"{p.name} comes from an older probe: its result format is "
+                          f"{fmt if fmt is not None else 'none'}, "
+                          f"and this probe ({probe_version()}) reads format {RESULT_FORMAT}. {again}")
+    if fmt > RESULT_FORMAT:
+        raise ResultError(f"{p.name} comes from a newer probe (result format {fmt}); "
+                          f"this probe ({probe_version()}) reads format {RESULT_FORMAT}. Update this copy of ui-ux.")
+    if made_by.get("version") != probe_version():
+        raise ResultError(f"{p.name} comes from an older probe, or another copy of it: it was made by probe "
+                          f"{made_by.get('version')}, and this is probe {probe_version()}. "
+                          f"Its checks differ, so its verdict could too. {again}")
+    try:
+        data["unready"] = [Finding(**f) for f in data.get("unready", [])]
+        data["findings"] = [Finding(**f) for f in data["findings"]]
+    except TypeError as exc:
+        raise ResultError(f"{p.name} is not a result file: a finding is not whole ({exc})") from None
+    return data
+
+
+def main(argv=None) -> int:
+    """The probe on its own, as a click test runs it: probe the pages and save
+    a result file. The same as check.py --page ... --save <file>."""
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(description="Probe pages, as a click test does, and save a result file.")
+    ap.add_argument("--app", help="the kind of app: phone or desk")
+    ap.add_argument("--page", action="append", default=[], required=True, help="a page to probe; repeat for more")
+    ap.add_argument("--state", help="a storage file the click test saved (cookies and localStorage)")
+    ap.add_argument("--out", required=True, help="the result file to write")
+    ap.add_argument("--line", action="append", default=[], help="probe only this line; repeat for more")
+    ap.add_argument("--project-file", help="the project file to read")
+    args = ap.parse_args(argv)
+    sys.path.insert(0, str(HERE))
+    import check
+    fwd = [a for page in args.page for a in ("--page", page)] + ["--save", args.out]
+    fwd += [a for line in args.line for a in ("--line", line)]
+    for flag, value in (("--app", args.app), ("--state", args.state), ("--project-file", args.project_file)):
+        if value:
+            fwd += [flag, value]
+    return check.main(fwd)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

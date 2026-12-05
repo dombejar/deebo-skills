@@ -70,6 +70,21 @@ The last line starts with `Feel:`. It goes in a builder's report (line T6). Spli
 
 Exit code: 0 for pass, near or warn, 1 for any fail or not measured, 2 when the command refuses.
 
+### From a project's own click tests
+
+A project's own click tests can use the same probe, so they need no rewrite. The click test reaches the state it wants, such as signed in. It saves the browser's storage, then runs `probe.py` on the page it reached:
+
+```
+python -I ui-ux/probe.py --app phone --page <url> --state <storage.json> --out <result.json>
+python ui-ux/check.py --result <result.json>
+```
+
+`--state` is a Playwright storage file: cookies and local storage. In Playwright for JavaScript it comes from `context.storageState({path})`. The probe opens the page again at its URL with that storage, so state held only in the page's memory is lost. `probe.py` takes `--line` and `--project-file` too, and its exit code is the check's. `check.py --page ... --save <file>` does the same.
+
+`check.py --result` reads the file and gives the verdict a probe run on that page gives. The project file and the house rule apply when the file is read. It can run with `--project`, for the scan. It refuses `--page` with `--result`, another `--app`, and a `--line` the file did not probe.
+
+A result file names the probe that made it: a format number and a version. The version is a hash of the probe's files and its checks. A file from an older probe is refused, and the refusal says so: its checks differ, so its verdict could too. Run the click test again to make a new file. `tests/clicktest/` holds a stand-in click test in Node's test runner.
+
 ## The project file
 
 A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks what the project is. The command reads it from the `--project` folder, or from `--project-file <path>`. Every field is optional, and paths are relative to the file:
