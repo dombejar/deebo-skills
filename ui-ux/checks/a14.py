@@ -15,14 +15,17 @@ Steps: goto (a url, from the page), click, tap, fill, press, expect, wait
 and gone, found by role and name, by text, or by selector, as in the
 walkthrough.
 
-It asks ticket 189's guard before each tap: a step on a part that sends,
-pays or deletes is not done, and the job is "not measured: risky control";
-a project lists such a part in safe_to_tap when the tap is safe. Requests
-that would change something are stopped (probelib.block_writes).
+It asks ticket 189's guard before each tap, and before Enter or Space on
+the part in focus (Enter in a field of a form with an action sends it): a
+step on a part that sends, pays or deletes is not done, and the job is "not
+measured: risky control"; a project lists such a part in safe_to_tap when
+the tap is safe. A goto that leaves the app's own site is not done. A tap
+step on a desk page, which has no touch, is done as a click. Requests that
+would change something are stopped (probelib.block_writes).
 """
 from __future__ import annotations
 
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import probelib
 from probe_kit import risky_finding
@@ -33,6 +36,17 @@ LINE = "A14"
 HOUSE = house_result(LINE)
 STEP_MS = 5000
 TAPS = ("click", "tap")
+SEND_KEYS = ("Enter", "NumpadEnter", "Space", " ")
+
+# A key that acts on the part in focus: Enter in a field of a form with an action sends it.
+SENDS_FORM = r"""(el) => {
+  const form = el.form || el.closest('form');
+  return !!(form && form.getAttribute('action') && el.matches('input, select'));
+}"""
+
+
+def _taps(n: int) -> str:
+    return f"{n} tap" if n == 1 else f"{n} taps"
 
 
 def _locate(page, step):
@@ -65,6 +79,19 @@ def _do(page, step) -> str:
     return ""
 
 
+def _key_risk(page, step):
+    """(the part in focus, why the key must not be pressed on it), or None."""
+    if step.get("key") not in SEND_KEYS:
+        return None
+    focus = page.locator(":focus").first
+    if focus.count() == 0:
+        return None
+    name, why = probelib.guard(focus)
+    if not why and step["key"] in ("Enter", "NumpadEnter") and focus.evaluate(SENDS_FORM):
+        why = "Enter in it sends a form with an action"
+    return (name, why) if why else None
+
+
 def measure(page, run):
     found = jobs()
     if not found:
@@ -93,7 +120,8 @@ def measure(page, run):
                     stopped = True
                     break
                 try:
-                    (loc.tap if step["do"] == "tap" else loc.click)(timeout=STEP_MS)
+                    # A tap step on a desk page, which has no touch, is a click: one tap either way.
+                    (loc.tap if step["do"] == "tap" and run.app == "phone" else loc.click)(timeout=STEP_MS)
                 except Exception:
                     yield Finding(LINE, NOT_MEASURED, part, note=f"step {i} ({step['do']}) could not tap {name}")
                     stopped = True
@@ -101,6 +129,18 @@ def measure(page, run):
                 taps += 1
                 probelib.settle(page)
             else:
+                if step["do"] == "goto":
+                    to = urlsplit(urljoin(page.url, step.get("url", "")))
+                    if (to.scheme, to.netloc) != (urlsplit(home).scheme, urlsplit(home).netloc):
+                        yield Finding(LINE, NOT_MEASURED, part, note=f"step {i} (goto) leaves the app's own site")
+                        stopped = True
+                        break
+                if step["do"] == "press":
+                    risk = _key_risk(page, step)
+                    if risk:
+                        yield risky_finding(LINE, run, {"name": f"{risk[0]} (job {job.name}, step {i})", "risky": risk[1]})
+                        stopped = True
+                        break
                 why = _do(page, step)
                 if why:
                     yield Finding(LINE, NOT_MEASURED, part, note=f"step {i} ({step['do']}) could not be done: {why}")
@@ -109,7 +149,7 @@ def measure(page, run):
         if stopped:
             continue
         if job.taps is None:
-            yield Finding(LINE, NOT_MEASURED, part, note=f"no spec count; the click test counts {taps} taps")
+            yield Finding(LINE, NOT_MEASURED, part, note=f"no spec count; the click test counts {_taps(taps)}")
         else:
-            yield Finding(LINE, FAIL if taps > job.taps else PASS, part, f"{taps} taps, spec {job.taps}",
-                          f"at most {job.taps} taps, as the spec counts")
+            yield Finding(LINE, FAIL if taps > job.taps else PASS, part, f"{_taps(taps)}, spec {job.taps}",
+                          f"at most {_taps(job.taps)}, as the spec counts")

@@ -3,10 +3,12 @@
 A page check. Types the start of an answer into each text field (up to 8 a
 page), a key at a time, and waits a moment with the field still in focus. A
 field that shows an error while the person is still in it is named, with
-what showed: the field set aria-invalid, an error text came up (in a part
-the field names with aria-describedby or aria-errormessage, or a part near
-the field with role alert, or a class or id that says error or invalid), or
-the field's border or outline turned red.
+what showed: the field set aria-invalid, an error text came up, or the
+field's border or outline turned red. An error text is in a part marked as
+an error (role alert, or a class or id that says error or invalid) that the
+field names with aria-describedby or aria-errormessage, or that sits near
+it. A live counter or a search status that changes as the person types is
+not an error.
 
 The start of an answer is "ab" for an email or a web address, "12" for a
 phone number, "1" for a number and "a" for other text: each is too short to
@@ -64,7 +66,10 @@ LOOK = r"""(key) => {
     return r.width > 0 && r.height > 0;
   };
   const texts = new Set();
-  const add = (e) => { if (e && e !== el && shown(e)) { const t = (e.innerText || '').trim().replace(/\s+/g, ' '); if (t) texts.add(t.slice(0, 60)); } };
+  // Only a part marked as an error counts: role alert, or a class or id that says
+  // error or invalid. A live counter ("1 / 200") or a search status is not an error.
+  const isError = (e) => e.matches('[role=alert]') || /error|invalid/i.test((e.getAttribute('class') || '') + ' ' + e.id);
+  const add = (e) => { if (e && e !== el && isError(e) && shown(e)) { const t = (e.innerText || '').trim().replace(/\s+/g, ' '); if (t) texts.add(t.slice(0, 60)); } };
   for (const attr of ['aria-describedby', 'aria-errormessage'])
     for (const id of (el.getAttribute(attr) || '').split(/\s+/)) if (id) add(document.getElementById(id));
   // Near the field: within the box that holds it and its label (up to 3 parents).
@@ -73,7 +78,7 @@ LOOK = r"""(key) => {
     if (box.querySelectorAll('input, select, textarea').length > 1) break;
     box = box.parentElement;
   }
-  if (box) for (const e of box.querySelectorAll('[role=alert], [aria-live], [class*=error i], [class*=invalid i], [id*=error i], [id*=invalid i]'))
+  if (box) for (const e of box.querySelectorAll('[role=alert], [class*=error i], [class*=invalid i], [id*=error i], [id*=invalid i]'))
     if (!e.contains(el)) add(e);
   const red = (c) => {
     const m = (c || '').match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);

@@ -2,8 +2,11 @@
 
 A page check, at phone size. Taps each part a person taps (as the H4 and I3
 checks do: buttons, summary, and parts that open something; links and submit
-buttons are left out). When a tap opens a sheet, it taps each part inside that
-sheet in turn. A tap inside a sheet that opens a new sheet while the first
+buttons are left out), those that say they open something (aria-haspopup,
+aria-controls, aria-expanded, summary) first. When a tap opens a sheet, it
+taps each part inside that sheet in turn: buttons, parts that open
+something, rows with a click handler, menu items, options, and links to a
+part of the same page. A tap inside a sheet that opens a new sheet while the first
 still shows is named, with both sheets and the part tapped.
 
 A sheet: a shown box that covers at least half the screen's width and a fifth
@@ -17,8 +20,10 @@ in place is not named.
 
 It asks ticket 189's guard before each tap: a part that sends, pays or
 deletes is not tapped, and is "not measured: risky control". Requests that
-would change something are stopped (probelib.block_writes). It taps at most
-12 parts a page, 6 inside each sheet, and stops after 40 seconds.
+would change something are stopped (probelib.block_writes). It reads the
+first 40 parts of a page and taps at most 12, 6 inside each sheet, and
+stops after 40 seconds. A sheet opened only by a row with a click handler,
+outside any sheet, is missed.
 """
 from __future__ import annotations
 
@@ -33,6 +38,7 @@ LINE = "A7"
 HOUSE = house_result(LINE)
 LIMIT = "one sheet at a time"
 MAX_INSIDE = 6
+SCAN_PARTS = 40   # parts read on a page, before the openers are put first
 
 # Marks each sheet now showing with data-uiux-sheet=<tag> and returns their names.
 # tag "base" marks the boxes showing at load; they are never counted.
@@ -96,7 +102,8 @@ STILL = r"""([first, second]) => {
 
 # Marks the parts a person taps inside the sheets tagged `tag`, as data-uiux-in.
 INSIDE = r"""([tag, max]) => {
-  const q = 'button, [role=button], input[type=button], summary, [aria-expanded], [aria-haspopup]';
+  const q = 'button, [role=button], input[type=button], summary, [aria-expanded], [aria-haspopup], '
+    + '[aria-controls], [onclick], [role=menuitem], [role=option], a[href^="#"]';
   const out = [];
   for (const sheet of document.querySelectorAll('[data-uiux-sheet="' + tag + '"]')) {
     for (const el of sheet.querySelectorAll(q)) {
@@ -115,11 +122,22 @@ INSIDE = r"""([tag, max]) => {
 }"""
 
 
+# The keys of the marked parts that say they open something, in page order.
+OPENERS = r"""() => [...document.querySelectorAll('[data-uiux-n]')]
+  .filter(el => el.matches('[aria-haspopup], [aria-controls], [aria-expanded], summary'))
+  .map(el => el.getAttribute('data-uiux-n'))"""
+
+
 def _fresh(page, home: str) -> list[dict]:
+    """Opens the page again; returns the parts to tap, those that say they
+    open something first, at most probelib.MAX_PARTS."""
     page.goto(home, wait_until="load")
     probelib.settle(page)
     page.evaluate(SHEETS, "base")
-    return probelib.parts(page)
+    found = probelib.parts(page, SCAN_PARTS)
+    first = set(page.evaluate(OPENERS))
+    found.sort(key=lambda p: p["key"] not in first)
+    return found[:probelib.MAX_PARTS]
 
 
 def _open(page, run, key: str) -> list[dict]:

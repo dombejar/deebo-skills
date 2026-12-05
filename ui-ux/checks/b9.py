@@ -2,7 +2,8 @@
 
 A page check. Follows up to 3 links that lead to another screen of the same
 app (the lowest on the page first, so there is a scroll place to keep), then
-goes back. Before each, it scrolls the link to the middle of the screen. It
+goes back. Before each, it scrolls the link to the middle of the screen at
+once (not smoothly), and reads the scroll place only once it stops moving. It
 names a back that lands on another screen, or on the same screen more than
 8 px from where the person was.
 
@@ -52,6 +53,18 @@ LINKS = r"""(max) => {
 }"""
 
 
+STILL_JS = r"""async () => {
+  // Waits until the scroll place stops moving (a smooth scroll, or the browser putting it back).
+  let last = -1;
+  for (let i = 0; i < 30; i++) {
+    if (scrollY === last) return scrollY;
+    last = scrollY;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return scrollY;
+}"""
+
+
 def _fresh(page, home: str) -> None:
     page.goto(home, wait_until="load")
     probelib.settle(page)
@@ -74,9 +87,9 @@ def measure(page, run):
         if why:
             yield risky_finding(LINE, run, {"name": name, "risky": why})
             continue
-        loc.evaluate("(a) => a.scrollIntoView({block: 'center'})")
+        loc.evaluate("(a) => a.scrollIntoView({block: 'center', behavior: 'instant'})")
         probelib.settle(page)
-        where, was = page.url, page.evaluate("scrollY")
+        where, was = page.url, page.evaluate(STILL_JS)
         if not probelib.touch(loc, run):
             continue
         try:
@@ -92,7 +105,7 @@ def measure(page, run):
             pass
         probelib.settle(page)
         page.wait_for_timeout(WAIT_MS)
-        back, now = page.url, page.evaluate("scrollY")
+        back, now = page.url, page.evaluate(STILL_JS)
         part = {"page": run.label, "element": name}
         if back.split("#")[0] != where.split("#")[0]:
             yield Finding(LINE, FAIL, part, f"back from {went} went to {back}", LIMIT)

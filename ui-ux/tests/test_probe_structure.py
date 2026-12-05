@@ -247,3 +247,28 @@ def test_back_to_a_list_at_a_new_scroll_place_is_named():
 def test_back_that_keeps_the_scroll_place_passes():
     res = run("--app", "phone", "--line", "B9", "--page", STANDINS / "b9" / "clean" / "index.html")
     assert res.returncode == 0 and not lines_of(res.stdout, "B9 warn"), res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_tap_step_on_desk_is_a_click_and_one_tap_is_said_in_the_singular(tmp_path):
+    f = page(tmp_path, SHOP)
+    pf = project_file(tmp_path, {"jobs": [{"name": "Add socks", "steps": "walk/add.json", "taps": 1}]},
+                      {"walk/add.json": {"steps": [{"do": "tap", "role": "button", "name": "Add socks"}]}})
+    res = run("--app", "desk", "--line", "A14", "--page", f, "--project-file", pf)
+    passed = lines_of(res.stdout, "A14 pass")
+    assert passed and "1 tap, spec 1 (limit: at most 1 tap," in passed[0], res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_enter_in_a_form_with_an_action_and_a_goto_off_the_site_are_not_done(tmp_path):
+    f = page(tmp_path, '<form action="/send"><label for="q">Name</label><input id="q"></form>')
+    pf = project_file(tmp_path, {"jobs": [
+        {"name": "Send a name", "steps": "walk/send.json", "taps": 1},
+        {"name": "Leave", "steps": "walk/leave.json", "taps": 1},
+    ]}, {"walk/send.json": {"steps": [{"do": "fill", "role": "textbox", "name": "Name", "value": "Sam"},
+                                      {"do": "press", "key": "Enter"}]},
+         "walk/leave.json": {"steps": [{"do": "goto", "url": "https://example.com/"}]}})
+    res = run("--app", "phone", "--line", "A14", "--page", f, "--project-file", pf)
+    nm = lines_of(res.stdout, "A14 not measured")
+    assert any("input#q" in ln and "Enter in it sends a form with an action" in ln for ln in nm), res.stdout + res.stderr
+    assert any("Leave" in ln and "step 1 (goto) leaves the app's own site" in ln for ln in nm), res.stdout
