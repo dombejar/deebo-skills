@@ -1,0 +1,12 @@
+body {
+  font-weight: 400;
+}
+h1 {
+  font-weight: 700;
+}
+.button {
+  font-weight: 600;
+}
+.list li {
+  font-weight: normal;
+}

@@ -1,0 +1,24 @@
+body {
+  font-weight: 400;
+}
+h1 {
+  font-weight: 700;
+}
+.fa-thin {
+  font-family: "Font Awesome 6 Pro";
+  font-weight: 100;
+}
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 100;
+}
+.fa-solid {
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+}
+.icon::before {
+  font-weight: 300;
+}
+.note::after {
+  font-weight: 200;
+}

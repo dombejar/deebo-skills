@@ -1,0 +1,9 @@
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.33);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 33%);
+}
+.hero-overlay-text {
+  background: rgba(0, 0, 0, 0.8);
+}
