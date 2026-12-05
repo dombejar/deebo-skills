@@ -114,6 +114,8 @@ python ui-ux/review.py --project <folder> [--app phone|desk] [--shot <png>]... [
 
 - The size is the walkthrough's own phone or desk size, read from `skills/walkthrough/walkthrough.py`. Each `--shot` must be a PNG at that width, or 2 or 3 times it.
 - The brief names the project file's design file and reference pictures, so the reviewer gets them.
+- The design file question (T3) is asked only when there is a design file, and the reference pictures question (A20) only when there are reference pictures. A question the pictures cannot settle is marked (report-only).
+- Write the brief to `<run folder>/design/<ticket id>.brief.md`. The reviewer writes its verdict beside it, `<ticket id>.txt`, and `run.py report` checks the verdict against the brief.
 - The questions are the project's own list when the project file names one: each line that ends with `?`, as Q1, Q2 and on. Otherwise they come from `questions.jsonl`, the house list: one question for each Eye line that fits the kind of app. The house list names no person.
 - `--tower` adds the four Dom check questions, DC1 to DC4, for a ticket that changes the Tower. A ticket that changes an app's screen gets none.
 

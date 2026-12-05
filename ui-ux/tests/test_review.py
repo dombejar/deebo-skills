@@ -103,6 +103,14 @@ def test_the_lint_fails_on_a_bad_question(tmp_path):
         assert any(want in p for p in probs), (want, probs)
 
 
+def test_the_lint_reports_a_line_id_that_is_not_text(tmp_path):
+    f = tmp_path / "questions.jsonl"
+    f.write_text("".join(json.dumps(q) + "\n" for q in rows(QUESTIONS)) + json.dumps({"line": ["A1"], "question": "Is it?"}) + "\n",
+                 encoding="utf-8")
+    probs = lint.lint_questions_file(f, LINES)
+    assert any("not text" in p for p in probs), probs
+
+
 def test_the_lint_command_reads_the_question_list(tmp_path):
     r = subprocess.run([sys.executable, str(UI / "lint.py")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
@@ -187,7 +195,31 @@ def test_a_project_with_none_gets_the_house_list_for_its_kind(tmp_path):
     desk = run("--app", "desk").stdout
     assert "S3:" in desk and "B1:" not in desk
     fits = {r["id"]: r["fits"] for r in rows(LINES)}
-    assert len(re.findall(r"^[A-Z]\d+: ", phone, re.M)) == sum(1 for q in rows(QUESTIONS) if fits[q["line"]] in ("All", "Phone"))
+    # no design file and no reference pictures, so T3 and A20 are left out
+    want = sum(1 for q in rows(QUESTIONS) if fits[q["line"]] in ("All", "Phone") and q["line"] not in ("T3", "A20"))
+    assert len(re.findall(r"^[A-Z]\d+: ", phone.split("## Questions")[1], re.M)) == want
+
+
+def test_the_design_file_question_is_asked_only_when_there_is_a_design_file(tmp_path):
+    assert "\nT3: " not in run("--app", "phone").stdout
+    d = project(tmp_path, app="phone", design_file="design/tokens.json")
+    assert "\nT3: Does the screen follow the project's design file?" in run("--project", d).stdout
+
+
+def test_the_pictures_question_is_asked_only_when_there_are_reference_pictures(tmp_path):
+    assert "\nA20: " not in run("--app", "phone").stdout
+    d = project(tmp_path, app="phone", pictures=["refs/home.png"])
+    assert "\nA20: " in run("--project", d).stdout
+
+
+def test_a_question_the_pictures_cannot_answer_is_report_only():
+    desk = run("--app", "desk").stdout
+    assert re.search(r"^S10: .+\(report-only\)$", desk, re.M), desk
+
+
+def test_the_verdict_example_gives_one_answer_a_line():
+    out = run("--app", "phone").stdout
+    assert "(or:" not in out and "<new, older or report-only>" not in out
 
 
 def test_a_question_file_with_no_question_is_refused(tmp_path):

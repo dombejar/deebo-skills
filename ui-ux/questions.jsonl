@@ -7,7 +7,7 @@
 {"line": "A12", "question": "Are there at most 4 choices in view at one step, and at most 4 items in a group?"}
 {"line": "A13", "question": "Does the screen work like other apps a person already knows?"}
 {"line": "A15", "question": "Does every screen have a way on, with no dead end?"}
-{"line": "A20", "question": "Did you get the project's reference pictures, and does the screen fit with them?"}
+{"line": "A20", "question": "Does the screen fit with the project's reference pictures?"}
 {"line": "A21", "question": "Does the eye land on the main action first, and does it still win when the screen is blurred?"}
 {"line": "A22", "question": "Do only a few parts stand out, rather than everything?"}
 {"line": "A23", "question": "Do the options stay in view, so a person does not have to remember them?"}
@@ -28,7 +28,7 @@
 {"line": "D3", "question": "Does each error say what happened and how to fix it, without blaming the person?"}
 {"line": "D4", "question": "Is each thing called by one name on every screen?"}
 {"line": "D5", "question": "Does each empty screen say why it is empty and offer the next step?"}
-{"line": "E1", "question": "Is there a picture of each screen's states (empty, sparse, dense, failed), and does loading have a shape of its own?"}
+{"line": "E1", "question": "Does each state of the screen (empty, sparse, dense, failed) look designed, and does loading have a shape of its own?"}
 {"line": "E3", "question": "Does the screen hold up with worst-case data: very long names, 0, 1, a large count and emoji?"}
 {"line": "F2", "question": "Does the result show at once for fast work, and does work over 10 seconds show how far it is and a way to stop?"}
 {"line": "F6", "question": "Is the loading shape the size of the real content?"}
@@ -62,7 +62,7 @@
 {"line": "S3", "question": "Does a deep edit of a row open a side panel rather than a dialog?"}
 {"line": "S6", "question": "Does a work table use pages with the controls at the bottom, rather than endless scroll?"}
 {"line": "S7", "question": "Do numbers align right, under a header that aligns right?"}
-{"line": "S10", "question": "Is there a picture at 1280, 1440 and 1920 wide, and does the screen hold up at each?"}
-{"line": "T3", "question": "Did you get the project's design file, and does the screen follow it?"}
+{"line": "S10", "question": "Is there a picture at 1280, 1440 and 1920 wide, and does the screen hold up at each?", "report_only": true}
+{"line": "T3", "question": "Does the screen follow the project's design file?"}
 {"line": "T7", "question": "Scored on ten rules of use, 0 to 4 each, does every rule score 3 or more, with no issue ranked P0 or P1?", "report_only": true}
 {"line": "T8", "question": "Does every part of the screen look deliberate, as if the builder could say why?"}

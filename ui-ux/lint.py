@@ -202,7 +202,10 @@ def lint_questions_file(path: Path, lines_path: Path = DEFAULT) -> list[str]:
             probs.append(f"line {n}: not a JSON object")
             continue
         lid = q.get("line")
-        name = lid if isinstance(lid, str) else f"line {n}"
+        if not isinstance(lid, str):
+            probs.append(f"line {n}: the line id is not text")
+            continue
+        name = lid
         extra = sorted(set(q) - set(QUESTION_FIELDS))
         if extra:
             probs.append(f"{name}: unknown field {', '.join(map(ascii, extra))}")

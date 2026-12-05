@@ -104,7 +104,7 @@ class DesignLine(Base):
         self.assertOk(report())
         self.assertOk(report("Design: 1440x900 | no design file | 60/60 yes\nDom check: not the Tower\n"))
         self.assertOk(report("Design: 375x812 | design file does not follow (spacing off the scale) | 59/60 yes;"
-                             " J12 no (list, older)\nDom check: 4/4 yes\n"))
+                             " J12 no (list, new)\nDom check: 4/4 yes\n"))
 
     def test_a_design_line_with_no_size_is_refused(self):
         self.assertRefused(report("Design: 9/9 yes\nDom check: off\n"), "Design", "375x812")
@@ -235,6 +235,21 @@ class Verdict(Base):
         rules.write_text(old, encoding="utf-8")
         r = self.assertOk(report("Design: 9/9 yes\nDom check: off\n"), rules=rules)
         self.assertIn("not checked", r.stderr)
+
+
+class FromReviewPy(Base):
+    def test_a_brief_from_review_py_is_read(self):
+        brief = self.run_dir / "design" / "t-7.brief.md"
+        brief.parent.mkdir()
+        made = subprocess.run([sys.executable, str(COORD.parent.parent / "ui-ux" / "review.py"), "--app", "phone",
+                               "--out", str(brief)], capture_output=True, text=True)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        ids = re.findall(r"^([A-Z]{1,2}\d+): ", brief.read_text(encoding="utf-8").split("## Questions")[1], re.M)
+        verdict = "size: 375x812\ndesign file: none\n" + "".join("%s: yes\n" % k for k in ids)
+        line = "Design: 375x812 | no design file | %d/%d yes\nDom check: not the Tower\n" % (len(ids), len(ids))
+        self.assertOk(report(line), verdict=verdict, brief=None)
+        short = "Design: 375x812 | no design file | %d/%d yes\nDom check: not the Tower\n" % (len(ids) - 1, len(ids) - 1)
+        self.assertRefused(report(short), ids[-1], verdict="\n".join(verdict.splitlines()[:-1]) + "\n", brief=None)
 
 
 class Template(unittest.TestCase):

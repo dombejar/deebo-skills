@@ -329,47 +329,116 @@ def feel_problems(value):
     return problems
 
 
-DESIGN_LINE = re.compile(r"(\d{2,4})x(\d{2,4}) \| (design file follows|design file does not follow \(.+?\)|no design file)"
+DESIGN_LINE = re.compile(r"(\d{2,4})[x×](\d{2,4}) \| (design file follows|design file does not follow \(.+?\)|no design file)"
                          r" \| (\d+)/(\d+) yes(?=$|[;,(\s])", re.S)
-VERDICT_LINE = re.compile(r"(?:size: (\d{2,4}x\d{2,4})|design file: (follows|does not follow: .+|none)"
-                          r"|([A-Z]{1,2}\d+): (yes|no, (new|older|report-only), .+)"
-                          r"|ruled: ([A-Z]{1,2}\d+) (older|report-only|new): .+)")
+DOM_OFF = re.compile(r"(?:not the Tower|off)(?=$|[;,.\s])")
+MARK_WORDS = ("new", "older", "report-only")
+QID = r"[A-Z]{1,2}\d+"
+VERDICT_LINE = re.compile(r"(?:size: (\d{2,4})[x×](\d{2,4})|design file: (follows|does not follow: .+|none)"
+                          r"|(%s): (yes|no, (new|older|report-only)(?:, .+)?)"
+                          r"|ruled: (%s) (older|report-only|new): .+)" % (QID, QID), re.I)
+BRIEF_QUESTION = re.compile(r"(%s): .*?( \(report-only\))?" % QID)
 
 
 def read_verdict(text):
     """The design reviewer's verdict file (ticket 196): size, design file, and each answer with its mark, after
-    any ruling by the coordinator. Raises ValueError on a line it cannot read."""
-    v = {"size": None, "design": None, "answers": {}}
+    any ruling by the coordinator. A heading, a capital or a full stop at the end is fine.
+    Raises ValueError on a line it cannot read, an answer given twice, or a ruling before its answer."""
+    v = {"size": None, "design": None, "answers": {}, "brief": None}
     for n, line in enumerate(text.splitlines(), 1):
         line = line.strip()
-        if not line:
+        if not line or line.startswith("#"):
             continue
-        m = VERDICT_LINE.fullmatch(line)
+        m = VERDICT_LINE.fullmatch(line.rstrip("."))
         if not m:
             raise ValueError("the design verdict's line %d is not one the reviewer writes: %r" % (n, line[:80]))
         if m.group(1):
-            v["size"] = m.group(1)
-        elif m.group(2):
-            v["design"] = m.group(2).split(":")[0]
+            v["size"] = "%sx%s" % (m.group(1), m.group(2))
         elif m.group(3):
-            v["answers"][m.group(3)] = m.group(5) or "yes"
-        elif m.group(6) in v["answers"] and v["answers"][m.group(6)] != "yes":
-            v["answers"][m.group(6)] = m.group(7)
+            v["design"] = m.group(3).split(":")[0].lower()
+        elif m.group(4):
+            qid = m.group(4).upper()
+            if qid in v["answers"]:
+                raise ValueError("the design verdict answers %s twice (line %d)" % (qid, n))
+            v["answers"][qid] = (m.group(6) or "yes").lower()
+        else:
+            qid = m.group(7).upper()
+            if qid not in v["answers"]:
+                raise ValueError("the design verdict's line %d, ruled: %s, comes before the reviewer's answer to %s"
+                                 % (n, qid, qid))
+            if v["answers"][qid] == "yes":
+                raise ValueError("the design verdict's line %d rules %s, but the reviewer answered it yes" % (n, qid))
+            v["answers"][qid] = m.group(8).lower()
     return v
 
 
-def _marks(value, qid):
-    """The marks in brackets after "<id> no" in a report line, or None when the id is not there."""
-    m = re.search(r"(?<![\w-])%s no \(([^()]*)\)" % re.escape(qid), value)
-    return None if m is None else [w.strip() for w in m.group(1).split(",")]
+def read_brief(text):
+    """The design review brief review.py wrote: its size, whether it names a design file, and its questions."""
+    size = re.search(r"^Size: \w+, (\d{2,4})[x×](\d{2,4})", text, re.M)
+    design = re.search(r"^Design file: (.+?)\s*$", text, re.M)
+    asks = text.split("\n## Questions", 1)
+    if not size or not design or len(asks) < 2:
+        raise ValueError("the design brief is not one review.py writes: it needs its Size, Design file and Questions lines")
+    ids, report_only = [], set()
+    for line in asks[1].splitlines():
+        m = BRIEF_QUESTION.fullmatch(line.strip())
+        if m:
+            ids.append(m.group(1))
+            if m.group(2):
+                report_only.add(m.group(1))
+    return {"size": "%sx%s" % size.groups(), "design": design.group(1).lower() != "none", "ids": ids,
+            "report_only": report_only}
+
+
+def brief_problems(verdict, brief):
+    """The verdict must answer the brief it was given: the same size, design file and questions."""
+    problems = []
+    if verdict["size"] != brief["size"]:
+        problems.append("the reviewer's verdict says size %s, but its brief says %s" % (verdict["size"] or "nothing", brief["size"]))
+    if verdict["design"] is None:
+        problems.append("the reviewer's verdict has no design file line")
+    elif (verdict["design"] == "none") == brief["design"]:
+        problems.append("the reviewer's verdict says design file %s, but its brief %s" % (
+            verdict["design"], "names one" if brief["design"] else "has no design file"))
+    missing = [k for k in brief["ids"] if k not in verdict["answers"]]
+    extra = [k for k in verdict["answers"] if k not in brief["ids"]]
+    if missing:
+        problems.append("the reviewer's verdict does not answer %s" % ", ".join(missing))
+    if extra:
+        problems.append("the reviewer's verdict answers %s, which its brief does not ask" % ", ".join(extra))
+    wrong = [k for k, mark in verdict["answers"].items() if mark == "report-only" and k not in brief["report_only"]]
+    if wrong:
+        problems.append("%s is marked report-only, but its brief does not mark that question (report-only)" % ", ".join(wrong))
+    return problems
+
+
+def _no_items(value):
+    """Each "<id> no (...)" in a report line, as (id, its marks). A screen name may hold brackets of its own."""
+    out = []
+    for m in re.finditer(r"(?<![\w-])(%s) no \(" % QID, value):
+        depth, parts, part = 1, [], ""
+        for ch in value[m.end():]:
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0:
+                break
+            if ch == "," and depth == 1:
+                parts.append(part)
+                part = ""
+            else:
+                part += ch
+        parts.append(part)
+        out.append((m.group(1), [w.strip().lower() for w in parts if w.strip().lower() in MARK_WORDS]))
+    return out
 
 
 def design_problems(design, dom, verdict=None):
     """The Design and Dom check lines of a screen change (ticket 196). Design names the picture size, whether the
     screen follows the design file, and the yes count. With the reviewer's verdict, the lines must carry its size,
-    its design file answer, its counts, and each new "no" as new: only the reviewer or the coordinator moves a mark."""
+    its design file answer, its counts, and each new "no" as new: only the reviewer or the coordinator moves a mark.
+    With no verdict, a mark other than new is refused: only the reviewer gives it."""
     problems = []
     first = (design or "").strip()
+    dom = (dom or "").strip()
     m = DESIGN_LINE.match(first)
     if not m:
         return ["Design must start with the picture size, whether the screen follows the design file, and the yes count, "
@@ -378,7 +447,20 @@ def design_problems(design, dom, verdict=None):
     size, follows, yes, asked = "%sx%s" % (m.group(1), m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))
     if yes > asked:
         problems.append("Design says %d/%d yes: more yes than questions" % (yes, asked))
+    items = {"Design": _no_items(first), "Dom check": _no_items(dom)}
+    named = {}
+    for line_name, found in items.items():
+        for qid, _ in found:
+            if qid in named:
+                problems.append("%s names %s twice" % (line_name, qid))
+            named[qid] = line_name
+    marks = {qid: got for found in items.values() for qid, got in found}
     if verdict is None:
+        for qid, got in marks.items():
+            moved = [w for w in got if w != "new"]
+            if moved:
+                problems.append("%s no is marked %s, but there is no design verdict: only the reviewer marks a no "
+                                "older or report-only, in <run folder>/design/<ticket id>.txt" % (qid, " ".join(moved)))
         return problems
     if verdict["size"] and verdict["size"] != size:
         problems.append("Design names %s, but the reviewer saw pictures at %s" % (size, verdict["size"]))
@@ -387,29 +469,35 @@ def design_problems(design, dom, verdict=None):
         problems.append("Design says the screen %s the design file, but the reviewer said %s"
                         % ({"follows": "follows", "none": "has no", "does not follow": "does not follow"}[said], verdict["design"]))
     for line_name, value, ids in (("Design", first, [k for k in verdict["answers"] if not k.startswith("DC")]),
-                                  ("Dom check", (dom or "").strip(), [k for k in verdict["answers"] if k.startswith("DC")])):
+                                  ("Dom check", dom, [k for k in verdict["answers"] if k.startswith("DC")])):
         if line_name == "Dom check":
-            if ids and value.startswith(("not the Tower", "off")):
-                problems.append("Dom check says %s, but the reviewer answered the Dom check questions" % value.split(";")[0])
+            off = DOM_OFF.match(value)
+            if ids and off:
+                problems.append("Dom check says %s, but the reviewer answered the Dom check questions" % off.group(0))
                 continue
             if not ids:
-                if not value.startswith(("not the Tower", "off")):
+                if not off:
                     problems.append("Dom check: the reviewer had no Dom check questions, so write \"not the Tower\"")
                 continue
         yes_n = sum(1 for k in ids if verdict["answers"][k] == "yes")
-        if line_name == "Design" and (yes, asked) != (yes_n, len(ids)):
-            problems.append("Design says %d/%d yes, but the reviewer answered %d/%d yes" % (yes, asked, yes_n, len(ids)))
+        count = (yes, asked) if line_name == "Design" else None
+        if line_name == "Dom check":
+            dc = re.match(r"(\d+)/(\d+) yes", value)
+            count = (int(dc.group(1)), int(dc.group(2))) if dc else None
+            if count is None:
+                problems.append("Dom check must start with the yes count, as \"%d/%d yes\"" % (yes_n, len(ids)))
+        if count is not None and count != (yes_n, len(ids)):
+            problems.append("%s says %d/%d yes, but the reviewer answered %d/%d yes" % (line_name, count[0], count[1], yes_n, len(ids)))
         for k in ids:
             mark = verdict["answers"][k]
             if mark == "yes":
                 continue
-            got = _marks(value, k)
+            got = marks.get(k) if named.get(k) == line_name else None
             if got is None:
                 problems.append("%s leaves out %s, which the reviewer marked no, %s" % (line_name, k, mark))
             elif mark not in got or (mark == "new" and ("older" in got or "report-only" in got)):
                 problems.append("%s marks %s %s, but the reviewer marked it %s. Only the reviewer or the coordinator "
-                                "can change that" % (line_name, k, " ".join(x for x in got if x in ("new", "older", "report-only"))
-                                                     or "with no mark", mark))
+                                "can change that" % (line_name, k, " ".join(got) or "with no mark", mark))
     return problems
 
 
@@ -469,6 +557,11 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     design_shape = next((s for s in shape.group(1).splitlines() if s.startswith("Design:")), "")
     if "picture size" in design_shape and dict(pairs).get("Design", "").strip():
         problems += design_problems(dict(pairs)["Design"], dict(pairs).get("Dom check"), verdict)
+        if verdict is not None and verdict.get("brief") is not None:
+            problems += brief_problems(verdict, verdict["brief"])
+    elif dict(pairs).get("Design", "").strip():
+        print("run.py: note: the Design and Dom check lines were not checked against the design verdict: this run's "
+              "rules copy is from before ticket 196", file=sys.stderr)
     if feature_map is not None:
         have = dict(pairs)
         if pulled_n:
@@ -1713,9 +1806,19 @@ def main(argv=None):
             verdict_file = Path(a.design) if a.design else None
             ticket = re.match(r"Ticket:\s*(\S+)", text)
             if verdict_file is None and ticket and re.fullmatch(r"[\w.#-]+", ticket.group(1)):
-                found = Path(a.file).resolve().parent.parent / "design" / (ticket.group(1) + ".txt")
-                verdict_file = found if found.is_file() else None
-            verdict = read_verdict(verdict_file.read_text(encoding="utf-8-sig")) if verdict_file else None
+                # reports/t-24.md, or a report moved to reports/old/: look a few folders up for design/<ticket>.txt
+                for up in Path(a.file).resolve().parents[1:4]:
+                    if (up / "design" / (ticket.group(1) + ".txt")).is_file():
+                        verdict_file = up / "design" / (ticket.group(1) + ".txt")
+                        break
+            verdict = None
+            if verdict_file:
+                verdict = read_verdict(verdict_file.read_text(encoding="utf-8-sig"))
+                brief_file = verdict_file.with_name(verdict_file.stem + ".brief.md")
+                if not brief_file.is_file():
+                    raise ValueError("the design verdict %s has no brief beside it: %s, as review.py --out wrote it"
+                                     % (verdict_file, brief_file.name))
+                verdict["brief"] = read_brief(brief_file.read_text(encoding="utf-8-sig"))
             problems = reg_problems + report_problems(
                 text, Path(a.rules), feature_map, diff, charts, registered, test_texts, verdict)
         except (OSError, ValueError) as e:

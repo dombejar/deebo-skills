@@ -11,6 +11,8 @@ pictures and the project's own question list. --app on the command line wins ove
   be a PNG at that width, or at 2 or 3 times it. A picture of each state and the frames of each motion go in.
 - Questions: the project's own list when it names one (each line that ends with "?", as Q1, Q2 ...).
   Otherwise the house list, ui-ux/questions.jsonl: one question for each Eye line that fits the kind of app.
+  The design file question (T3) is asked only when there is a design file, and the reference pictures
+  question (A20) only when there are reference pictures.
 - --tower: the ticket changes the Tower, so the four Dom check questions are added (DC1 to DC4).
 
 It writes nothing but the brief. Standard library only.
@@ -64,11 +66,16 @@ def _rows(path: Path) -> list:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def house_questions(app: str) -> list:
-    """(id, question, report only) for each Eye line that fits this kind of app."""
+NEEDS = {"T3": "design_file", "A20": "pictures"}  # a question about a file the reviewer has only when the project names it
+
+
+def house_questions(app: str, has=()) -> list:
+    """(id, question, report only) for each Eye line that fits this kind of app. A question in NEEDS is asked only
+    when the project has that file: has holds "design_file", "pictures" or both."""
     fits = {r["id"]: r["fits"] for r in _rows(LINES)}
     want = {"All", app.capitalize()}
-    return [(q["line"], q["question"], bool(q.get("report_only"))) for q in _rows(QUESTIONS) if fits.get(q["line"]) in want]
+    return [(q["line"], q["question"], bool(q.get("report_only"))) for q in _rows(QUESTIONS)
+            if fits.get(q["line"]) in want and NEEDS.get(q["line"], "") in ("",) + tuple(has)]
 
 
 def project_questions(path: Path) -> list:
@@ -116,11 +123,14 @@ def brief(app: str | None, project_dir: Path | None, project_file: str | None, s
     if proj and proj.questions:
         questions, source = project_questions(proj.questions), f"the project's own list, {proj.questions}"
     else:
-        questions, source = house_questions(kind), f"the house list for a {kind} app, from the Eye lines"
+        has = [k for k in ("design_file", "pictures") if proj and getattr(proj, k)]
+        questions, source = house_questions(kind, has), f"the house list for a {kind} app, from the Eye lines"
     size = f"{w}x{h}"
+    design = proj.design_file if proj and proj.design_file else None
+    first_no = next((qid for qid, _, _ in questions), "A1")
     out = ["# Design review brief", "",
            f"Size: {kind}, {size}. Every picture is taken at this size.",
-           f"Design file: {proj.design_file if proj and proj.design_file else 'none'}",
+           f"Design file: {design or 'none'}",
            "Reference pictures: " + (", ".join(str(p) for p in proj.pictures) if proj and proj.pictures else "none"),
            "Pictures of each state and frames of each motion: " + (", ".join(str(s) for s in shots) if shots else
                                                                    "the builder adds them"),
@@ -130,11 +140,14 @@ def brief(app: str | None, project_dir: Path | None, project_file: str | None, s
            "Mark each no new, older or report-only. New means this ticket's change caused it. Older means it comes "
            "from a part the ticket did not change. If you cannot tell, it is new. Report-only fits only a question "
            "marked (report-only).",
-           "Write your answers to the verdict file the builder names, one line each, and nothing else:", "",
+           "Write your answers to the verdict file the builder names, one line each, and nothing else.",
+           ("The design file line says follows, or does not follow: <what>." if design else
+            "There is no design file, so the design file line says none."),
+           "Each answer is yes, or no with its mark (new, older or report-only), the screen and one line. For example:", "",
            f"size: {size}",
-           "design file: follows   (or: design file: does not follow: <what>; or: design file: none)",
-           "<id>: yes",
-           "<id>: no, <new, older or report-only>, <screen>: <one line>", "",
+           "design file: follows" if design else "design file: none",
+           f"{first_no}: yes",
+           f"{first_no}: no, new, home: <one line>", "",
            "Only you or the coordinator may change a mark. The builder copies your marks to the report as they are.",
            "", "## Questions", ""]
     out += [f"{qid}: {text}" + (" (report-only)" if only else "") for qid, text, only in questions]
