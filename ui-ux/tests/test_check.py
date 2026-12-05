@@ -146,12 +146,19 @@ def clean_cases():
                 yield pytest.param(folder, part, app, id=f"{name}/{folder.name}/{part}/{app}", marks=marks)
 
 
+def page_project_file(folder: Path, part: str) -> tuple:
+    """A page stand-in that holds a project file (to name a design file and its scales) is run with it.
+    A scan finds the project file in its folder on its own."""
+    pf = folder / "ui-ux.json"
+    return ("--project-file", pf) if part == "probe" and pf.is_file() else ()
+
+
 @pytest.mark.parametrize("folder,exp", list(bad_cases()))
 def test_bad_standin_names_its_line_part_and_value(folder, exp, site):
     line = folder.parent.name.upper()
     result = exp.get("result", "fail")  # "warn" for a line whose check sets HOUSE = WARN
     where = ("--project", folder) if exp["kind"] == "scan" else ("--page", site(folder / "index.html"))
-    res = run("--app", exp["app"], "--line", line, *where)
+    res = run("--app", exp["app"], "--line", line, *where, *page_project_file(folder, exp["kind"]))
     assert res.returncode == (1 if result == "fail" else 0), res.stdout + res.stderr
     hits = findings(res.stdout, f"{line} {result}")
     assert any(exp["part"] in ln and exp["value"] in ln for ln in hits), res.stdout
@@ -165,7 +172,7 @@ def test_bad_standin_names_its_line_part_and_value(folder, exp, site):
 def test_clean_standin_gives_no_finding_and_a_passing_line(folder, part, app, site):
     line = folder.parent.name.upper()
     where = ("--project", folder) if part == "scan" else ("--page", site(folder / "index.html"))
-    res = run("--app", app, "--line", line, *where)
+    res = run("--app", app, "--line", line, *where, *page_project_file(folder, part))
     assert res.returncode == 0, res.stdout + res.stderr
     assert not [ln for ln in res.stdout.splitlines() if FINDING.match(ln)], res.stdout
     assert f"{line} pass" in res.stdout
