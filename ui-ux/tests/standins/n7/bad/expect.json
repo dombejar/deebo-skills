@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "button#go", "value": "::after ring corner 8 px, 4 px out", "result": "warn"}
