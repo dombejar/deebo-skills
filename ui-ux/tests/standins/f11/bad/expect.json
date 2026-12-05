@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "calls on load", "value": "3 calls in a row", "limit": "at most 2 in a row", "result": "warn"}

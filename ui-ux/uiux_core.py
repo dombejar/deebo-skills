@@ -93,6 +93,11 @@ def scale(name: str) -> list[float]:
     return list(_PROJECT.scales[name])
 
 
+def safe_to_tap() -> list[str]:
+    """The controls the project file says a probe may tap though they look risky."""
+    return list(getattr(_PROJECT, "safe_to_tap", []) or [])
+
+
 def judge(value: float, limit: float, near: float, higher_is_better: bool = True) -> str:
     """Pass at or past the limit; near when short of it by at most `near`; else fail."""
     short = (limit - value) if higher_is_better else (value - limit)
