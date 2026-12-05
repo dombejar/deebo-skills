@@ -17,7 +17,7 @@ SHAPES = "() => { " + NAME_JS + r"""
   if (!W) return [];
   return W.loaders.filter(L => L.shape && L.intervals.length && L.on === null && L.parentH !== null
                                && L.parent && L.parent.isConnected)
-    .map(L => ({name: uiuxName(L.el), shape: L.h, content: L.h + L.parent.offsetHeight - L.parentH}));
+    .map(L => ({name: uiuxName(L.el), shape: L.h, content: L.h + L.parent.getBoundingClientRect().height - L.parentH}));
 }"""
 
 

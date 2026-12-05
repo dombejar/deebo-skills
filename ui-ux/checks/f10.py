@@ -28,10 +28,12 @@ BACK = r"""
 def measure(page, run):
     settle(page)
     words = page.evaluate("() => (document.body.innerText || '').length")
+    if not words:
+        return  # no text to come back: a page of pictures only is left to the eye
     page.add_init_script(BACK % max(1, int(words * SHARE)))
     times = []
     for _ in range(RUNS):
-        page.goto(run.url, wait_until="load")
+        page.reload(wait_until="load")
         try:
             page.wait_for_function("() => window.__uiuxBack !== undefined", timeout=MOST_MS)
             times.append(page.evaluate("() => window.__uiuxBack"))

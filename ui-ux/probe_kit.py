@@ -33,7 +33,7 @@ function uiuxName(el) {
 TARGETS_JS = r"""
 function uiuxTargets() {
   const q = 'button, [role=button], input[type=button], input[type=submit]';
-  const risky = /\b(delete|remove|pay|purchase|place order|checkout|sign ?out|log ?out|unsubscribe)\b/i;
+  const risky = /\b(delete|remove|pay|purchase|order|checkout|sign ?out|log ?out|unsubscribe)\b/i;
   return [...document.querySelectorAll(q)].filter(el => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     const words = el.getAttribute('aria-label') || el.innerText || el.value || '';
@@ -61,7 +61,21 @@ SETTLE_JS = r"""
 # first and last changes after it.
 ARM_JS = r"""
 () => {
-  const rec = window.__uiuxTap = {start: null, first: null, last: null};
+  const rec = window.__uiuxTap = {start: null, first: null, last: null, open: 0};
+  if (!window.__uiuxWrapped) {
+    window.__uiuxWrapped = true;
+    const f = window.fetch;
+    if (f) window.fetch = function (...a) {
+      const r = window.__uiuxTap; if (r) r.open++;
+      return f.apply(this, a).finally(() => { if (window.__uiuxTap) window.__uiuxTap.open--; });
+    };
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (...a) {
+      const r = window.__uiuxTap; if (r) r.open++;
+      this.addEventListener('loadend', () => { if (window.__uiuxTap) window.__uiuxTap.open--; });
+      return send.apply(this, a);
+    };
+  }
   for (const type of ['pointerdown', 'touchstart', 'mousedown', 'click']) {
     addEventListener(type, e => { if (rec.start === null) rec.start = e.timeStamp; }, {capture: true});
   }
@@ -162,6 +176,8 @@ def time_tap(page, run, i: int, wait_ms: int, until: str = "first",
         return "no change", None
     if until == "finish":
         try:
+            # Wait for the requests the tap started, then for the page to go quiet.
+            page.wait_for_function("() => !window.__uiuxTap || window.__uiuxTap.open <= 0", timeout=MOST_MS)
             settle(page, quiet_ms)
             return "changed", max(0.0, page.evaluate(FINISH_JS))
         except Exception:
@@ -174,18 +190,22 @@ def fresh(page, run=None) -> None:
     With no run, uses the page as it is. With a run, opens run.url again
     (a tap before may have opened another page)."""
     if run is not None:
-        page.goto(run.url, wait_until="load")
+        if page.url != run.url:
+            page.goto(run.url, wait_until="load")  # a tap opened another page
+        page.reload(wait_until="load")  # a goto to a #fragment URL would not reload
     settle(page)
 
 
 def tap_findings(page, run, line: str, limit_ms: float, until: str = "first",
-                 pick=None, most: int = 8) -> list[Finding]:
+                 pick=None, most: int = 8):
     """Taps each button (or each one pick() keeps) three times, on a fresh page
-    each time, and judges the middle time against limit_ms."""
+    each time, and judges the middle time against limit_ms. Yields as it goes,
+    so a later error keeps the findings before it. A button with a run that
+    opened another page, or could not be tapped, is left out."""
     fresh(page)
-    out, first = [], True
+    first = True
     wait_ms = int(max(2000, limit_ms * 3))
-    quiet_ms = int(max(QUIET_MS, limit_ms * 2))
+    quiet_ms = int(max(QUIET_MS, limit_ms * 4))
     for i, name in enumerate(targets(page)[:most]):
         if pick is not None and not pick(name):
             continue
@@ -200,19 +220,18 @@ def tap_findings(page, run, line: str, limit_ms: float, until: str = "first",
             times.append(float("inf") if t is None else t)
             if times.count(float("inf")) * 2 > RUNS:
                 break  # the middle is already "no change"
-        if not times:
+        if what in ("navigated", "untapped") or not times:
             continue
         part = {"page": run.label, "element": name}
         mid = middle(times + [float("inf")] * (RUNS - len(times)))
         if mid == float("inf"):
             # It may act outside the page (a copy, a download, a new tab): say so, never pass or fail it.
-            out.append(Finding(line, NOT_MEASURED, part,
-                               note=f"no change on the page in {wait_ms} ms after the tap; check it by eye"))
+            yield Finding(line, NOT_MEASURED, part,
+                          note=f"no change on the page in {wait_ms} ms after the tap; check it by eye")
             continue
         result = judge_time(mid, limit_ms)
         if result != PASS:
-            out.append(Finding(line, result, part, runs_text(mid), f"{number(limit_ms)} ms"))
-    return out
+            yield Finding(line, result, part, runs_text(mid), f"{number(limit_ms)} ms")
 
 
 # Watches a page from its first moment, run as an init script before any of
@@ -260,6 +279,7 @@ WATCH_JS = r"""
   function tick() {
     const now = performance.now(), b = document.body;
     if (!b) return;
+    if (W.t0 === null && [...document.querySelectorAll('link[rel~=stylesheet]')].some(l => !l.sheet)) return;
     if (W.t0 === null && ((b.innerText || '').trim() || b.querySelector('img, svg, canvas, video, input, button'))) W.t0 = now;
     if (W.t0 === null) return;
     for (const el of b.querySelectorAll(LOADERS)) {
@@ -272,8 +292,8 @@ WATCH_JS = r"""
     for (const L of loaders.values()) {
       if (shown(L.el)) {
         if (L.on === null) L.on = now;
-        L.h = Math.max(L.h, L.el.offsetHeight);
-        if (L.parent && L.parent.isConnected) L.parentH = L.parent.offsetHeight;
+        L.h = Math.max(L.h, L.el.getBoundingClientRect().height);
+        if (L.parent && L.parent.isConnected) L.parentH = L.parent.getBoundingClientRect().height;
       } else if (L.on !== null) { L.intervals.push({on: L.on, off: now}); L.on = null; }
     }
     let n = 0;

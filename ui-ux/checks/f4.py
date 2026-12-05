@@ -30,7 +30,7 @@ def measure(page, run):
     times = []
     for i in range(RUNS):
         if i:
-            page.goto(run.url, wait_until="load")
+            page.reload(wait_until="load")
         t = first_paint(page)
         times.append(float("inf") if t is None else t)
     mid = middle(times)

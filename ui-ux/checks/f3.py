@@ -15,5 +15,11 @@ LIMIT_MS = 500
 SAVES = re.compile(r"\b(save|submit|send|update|apply|confirm|done|post|publish)\b", re.I)
 
 
+def says_save(name: str) -> bool:
+    """Its words say it saves. The name is tag#id "words": only the words count."""
+    words = name.split(' "', 1)[1] if ' "' in name else ""
+    return bool(SAVES.search(words))
+
+
 def measure(page, run):
-    return tap_findings(page, run, LINE, LIMIT_MS, until="finish", pick=SAVES.search)
+    return tap_findings(page, run, LINE, LIMIT_MS, until="finish", pick=says_save)

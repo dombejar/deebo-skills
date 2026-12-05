@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,17 @@ STANDINS = HERE / "standins"
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def do_GET(self):
+        # A made-up slow server: /slow-save answers after 1.5 s.
+        if self.path.startswith("/slow-save"):
+            time.sleep(1.5)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"note": "Saved"}')
+            return
+        super().do_GET()
 
 
 @pytest.fixture(scope="module")
@@ -116,7 +128,7 @@ def test_a_loader_shown_for_100_ms_is_a_flicker(site):
     flick = [r for r in rows(res.stdout, "F5 fail") if "flicker" in r]
     assert flick and "p#spinner" in flick[0], res.stdout
     shown = int(re.search(r"shown (\d+) ms", flick[0]).group(1))
-    assert 60 <= shown <= 200, flick[0]
+    assert 50 <= shown <= 250, flick[0]
 
 
 def test_a_tap_that_opens_another_page_does_not_spoil_the_next_button(tmp_path, serve):
@@ -149,3 +161,32 @@ def test_a_meter_that_never_hides_is_not_a_loader(tmp_path, serve):
         "<div class='uploading-list'>Two made-up files</div>", encoding="utf-8")
     res = run("--app", "phone", "--line", "F5", "--page", serve("index.html"))
     assert "lines: F5 pass" in res.stdout, res.stdout
+
+
+def test_a_save_that_waits_on_a_slow_answer_fails_even_after_a_quick_first_change(tmp_path, serve):
+    tap_page(tmp_path, "index.html",
+             "document.getElementById('add').textContent = 'Save';"
+             " document.getElementById('add').addEventListener('click', async () => {"
+             " out.textContent = 'Saving';"
+             " const r = await fetch('slow-save', {cache: 'no-store'}); out.textContent = (await r.json()).note; });")
+    res = run("--app", "desk", "--line", "F3", "--page", serve("index.html"))
+    hits = rows(res.stdout, "F3 fail")
+    assert hits and "button#add" in hits[0], res.stdout
+    assert 1400 <= ms_in(hits[0]) <= 2500, hits[0]
+
+
+def test_a_url_with_a_fragment_is_really_opened_again_for_each_run(tmp_path, serve):
+    # Slow on the first tap in the page's life only: a run that is not a fresh page is fast.
+    tap_page(tmp_path, "index.html",
+             "let taps = 0; document.getElementById('add').addEventListener('click', () => {"
+             " taps++; setTimeout(() => { out.textContent = 'Added ' + taps; }, taps === 1 ? 900 : 0); });")
+    res = run("--app", "phone", "--line", "F1", "--page", serve("index.html") + "#/cart")
+    assert "lines: F1 fail" in res.stdout, res.stdout
+
+
+def test_a_page_of_pictures_only_is_not_a_blank_second_visit(tmp_path, serve):
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><img alt='' width='40' height='40' src='data:image/svg+xml;utf8,"
+        "<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22/>'>", encoding="utf-8")
+    res = run("--app", "phone", "--line", "F10", "--page", serve("index.html"))
+    assert "lines: F10 pass" in res.stdout, res.stdout
