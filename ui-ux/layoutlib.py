@@ -121,9 +121,7 @@ LIB = r"""(() => {
     const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
     for (let el = walk.currentNode; el; el = walk.nextNode()) {
       if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG'].includes(el.tagName.toUpperCase())) continue;
-      let own = '';
-      for (const k of el.childNodes) if (k.nodeType === 3) own += k.textContent;
-      own = own.replace(/\s+/g, ' ').trim();
+      const own = ownText(el);
       if (!own || !shown(el)) continue;
       const box = (() => { let b = null; for (const k of el.childNodes) if (k.nodeType === 3) b = join(b, textBox(k)); return b; })();
       if (!box) continue;
@@ -134,7 +132,8 @@ LIB = r"""(() => {
       const lines = Math.max(1, Math.round((box.b - box.t) / (lh || size * 1.2)));  // line boxes, so exact
       const tag = el.tagName.toLowerCase();
       const role = el.getAttribute('role') || '';
-      const heading = /^h[1-6]$/.test(tag) || role === 'heading';
+      // Words in a heading count as the heading's, even inside a span in it.
+      const heading = !!el.closest('h1, h2, h3, h4, h5, h6, [role=heading]');
       const button = tag === 'button' || role === 'button' || (tag === 'input' && /^(button|submit|reset)$/.test(el.type))
         || !!el.closest('button, [role=button]');
       out.push({
@@ -148,7 +147,14 @@ LIB = r"""(() => {
     }
     return out;
   };
-  window.__lay = {shown, hasEdge, vbox, textBox, name, texts, lineHeight, join};
+  // The words an element holds of its own (its text nodes, not its children's).
+  const ownText = (el) => {
+    let own = '';
+    for (const k of el.childNodes) if (k.nodeType === 3) own += k.textContent;
+    return own.replace(/\s+/g, ' ').trim();
+  };
+  const drawn = (el) => DRAWN.has(el.tagName.toUpperCase());
+  window.__lay = {shown, hasEdge, vbox, textBox, name, texts, lineHeight, join, clear, drawn, ownText, DRAWN};
 })()"""
 
 

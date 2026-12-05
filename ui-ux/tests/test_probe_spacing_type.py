@@ -196,3 +196,14 @@ def test_text_cut_at_200_percent_is_named(tmp_path):
     hits = lines_of(res.stdout, "E6 fail")
     assert any("div#badge" in ln and "text cut at 200%" in ln for ln in hits), res.stdout
     assert not any("roomy" in ln for ln in hits), res.stdout
+
+
+@pytest.mark.browser
+def test_j4_leaves_out_checkboxes_and_reads_each_form_on_its_own(tmp_path):
+    f = page(tmp_path, '<form><label><input type="checkbox"> Gift wrap</label><label><input type="checkbox"> Card</label></form>'
+                       '<form><label for="a">Email</label><input id="a"></form>'
+                       '<form><label for="b">Code</label><input id="b"></form>',
+             "label { display: block; margin-bottom: 4px; } input { display: block; margin-bottom: 8px; }"
+             " input[type=checkbox] { display: inline; margin: 0 12px 0 0; } form { margin-bottom: 0; }")
+    res = run("--app", "phone", "--line", "J4", "--page", f)
+    assert res.returncode == 0 and "J4 pass" in res.stdout, res.stdout + res.stderr

@@ -10,6 +10,9 @@ Reads two things on each page:
   measured from one visible edge to the next (line J12; see layoutlib).
 A value counts as on the scale when it is within 0.5 px of a step. A gap
 or padding larger than the scale's largest step, and a 0, are left out.
+The line's "the smallest step is 4, and most gaps are on 8" is the design
+file's business: the check reads the scale the file gives and does not judge
+the scale itself.
 Parts that overlap, inline parts, parts placed with position absolute or
 fixed, and parts inside a block of running text are left out. The line's
 scan half is another ticket's.
