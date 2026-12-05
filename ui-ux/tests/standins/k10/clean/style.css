@@ -1,0 +1,15 @@
+body {
+  font-family: "Inter", system-ui, sans-serif;
+}
+h1 {
+  font-family: Georgia, serif;
+}
+.lead {
+  font-family: "Inter", sans-serif;
+}
+code {
+  font-family: "JetBrains Mono", monospace;
+}
+.mono {
+  font-family: ui-monospace, Menlo, monospace;
+}

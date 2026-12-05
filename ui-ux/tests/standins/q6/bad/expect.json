@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#tabs", "value": "the arrows do not move between tabs", "result": "warn"}

@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "tokens.css:5", "value": "--gray-4 #f2f2f2 is lighter than --gray-3 #ededed", "result": "warn"}

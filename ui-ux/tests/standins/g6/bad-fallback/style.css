@@ -1,0 +1,5 @@
+@font-face {
+  font-family: "Sample Sans";
+  src: url("sans.woff2") format("woff2");
+  font-display: swap;
+}

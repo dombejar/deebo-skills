@@ -1,0 +1,16 @@
+.list {
+  display: grid;
+  gap: 16px;
+}
+.card {
+  padding: 16px;
+}
+.page {
+  margin: 0 auto;
+}
+.stack > * + * {
+  margin-top: 8px;
+}
+.card:first-child {
+  margin-top: 0;
+}

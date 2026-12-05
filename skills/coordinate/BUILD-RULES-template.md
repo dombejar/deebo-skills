@@ -9,8 +9,9 @@ The coordinator fills in this section once.
 - Integration branch: `<name>`
 - Run folder: `<full path>`
 - Implement skill: `<SKILL.md path inside your worktree, or the full path of a user-level copy, or none>`
-- Tests: `<the commands to run, and the rule file, ticket or machine file that gives the test tiers>`
+- Tests: `<the commands to run, with the whole-tree command for tier 3>`. A script names each ticket's tier: see Test tiers.
 - Stay off: `<anything else builders in this run must not touch, or none>`
+- App model: `<the model the app calls. If the project's rules say the app calls no model, write none and where they say so, like this: none (CLAUDE.md)>`
 - Coordinate scripts: `<full path of skills/coordinate in the HQ repo>`
 - Routing table: the coordinator fills it in once per run. Each cell is `<model> <effort>`. Models: `haiku`, `sonnet`, `opus`, `fable`. Efforts: `low`, `medium`, `high`, `xhigh`, `max`. Code reads this table, so keep the format exact: one header row, one divider row, then one row per role, with the columns `Role | Floor | Default | Ceiling`. The values below are the starting example.
 
@@ -22,7 +23,7 @@ The coordinator fills in this section once.
 | helper | haiku low | sonnet low | sonnet medium |
 | coordinator-helper | haiku low | sonnet medium | opus high |
 
-`helper` is a reviewer or search helper a builder starts. `coordinator-helper` is a helper the coordinator starts with the Agent tool. Fable is above every ceiling: the coordinator may step up to it on its own judgement, one Fable session at a time, with a reason. `xhigh` and `max` need Dom's word.
+`helper` is a reviewer or search helper a builder starts. `coordinator-helper` is a helper the coordinator starts with the Agent tool. Fable is above every ceiling: the coordinator may step up to it on its own judgement, one Fable session at a time, with a reason. `xhigh` and `max` need the owner's word.
 
 ## Set-up
 
@@ -50,6 +51,26 @@ The coordinator fills in this section once.
 - Before you report, merge the tip of the integration branch into your branch, fix conflicts, and run the tests again.
 - Run each new test 3 times before you report. All 3 must pass. A click test waits for the element, never for a fixed sleep.
 - Send all test output to a file named with your ticket id. Read only the summary and the failures, never the whole output.
+
+## Test tiers
+
+A script names your ticket's test tier from its changed files. You do not choose it.
+
+1. After your last logic commit, save `git diff --name-only --no-renames <integration branch>...HEAD` to a scratch file, such as `t<id>-changed.txt`. `--no-renames` lists a renamed file under its old path and its new one, so a shared file renamed to a style file stays tier 3.
+2. Run `python <coordinate scripts>/tier.py --project <app folder> --diff t<id>-changed.txt --repo <your worktree>`. Its first line is `Tier: 1 (look)`, `Tier: 2 (one screen: <screen>)` or `Tier: 3 (frame or server)`.
+3. Put that first line at the start of the report's `Test:` line, then the tests you ran.
+
+Which file is which comes from the project file (`ui-ux.json`: `screens`, `look` and `shared`) and the app's `FEATURE-MAP.md`. The map and its `entries/<id>.json` files are click tests, so they do not raise the tier. A file the script does not know is tier 3. So is a change to two screens, a screen with no click test on the map, and an app with no project file or no map.
+
+- Tier 1, look: style files alone. Run the ticket's own click test, the check command, and pictures of every screen before and after.
+- Tier 2, one screen: one screen's own files, with or without style files. Run all of tier 1, and the click tests that open that screen. The script lists them, and prints the driver command that runs them.
+- Tier 3, frame or server: a shared script, a server file, or a file the script does not know. Run the whole tree, which needs the test slot.
+
+Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --before <the app at the integration tip> --after <the app on your branch> --out <scratch folder> --diff t<id>-changed.txt`. Each side is a running app's URL, or the folder that holds the screen pages, which the command serves. Each screen's `url` in the project file is read from there. It takes every screen the project file names, before and after, at the walkthrough's phone or desk size. It lists each screen as same or changed. A changed screen the diff does not touch is marked, because a style change can spoil a screen the ticket never named. Give the changed screens' pictures to the design reviewer.
+
+Pictures run on a stand-in app with made-up data only. Never point them at an app that holds real data.
+
+Every tier still gets both reviews, Standards+Spec and Codex. One house ruling let a past run skip the second review, and it covered that run only.
 
 ## Size
 
@@ -90,12 +111,18 @@ Start Codex only after your last logic commit. Run Codex (or its stand-in) again
 
 ## Screen changes
 
-- Design check: take real-size screenshots (1440 × 900) of each changed screen in its main states, and give them to ONE fresh reviewer that sees only the screenshots, panel C of `C:\Users\db122\HQ\research\2026-11-04-ui-ux-principles\ui-ux-reference.html`, and a short list of the screen parts this ticket changed. It answers the 9 questions yes or no, and marks each "no" new, older or report-only. New means this ticket's change caused the flaw. Older means the flaw comes from a part this ticket did not change. If it cannot tell, it marks the "no" new. Only a new "no" starts a fix round.
-- Report-only: a "no" on design check question 3 (repeated on every row) or design check question 7 (fits one screen). List it in the report. It starts no fix round and gets no ticket.
+- Design check: the reviewer sees the app at the size it is made for. Run `python <plugin folder>/ui-ux/review.py --project <app folder> --out <run folder>/design/<ticket id>.brief.md`, with `--app <phone or desk>` if the project file does not say. It prints the size: the walkthrough's own phone or desk size, such as 375x812 for a phone. Take a picture of each changed screen in each of its states at that size, and the frames of each motion, for example with the walkthrough's `--size phone --frames`. Run `review.py` again with a `--shot <picture>` for each: it refuses a picture at the wrong size.
+- Give the brief and the pictures to ONE fresh reviewer, with a short list of the screen parts this ticket changed. The brief names the project's design file and its reference pictures, and the reviewer gets those files too. It holds the question list: the project's own list when the project file names one, or else the house list, one question for each Eye line that fits the kind of app. The reviewer answers each question yes or no, says if the screen follows the design file, and marks each "no" new, older or report-only. New means this ticket's change caused the flaw. Older means the flaw comes from a part this ticket did not change. If it cannot tell, it marks the "no" new. Only a new "no" starts a fix round.
+- The reviewer writes its answers to `<run folder>/design/<ticket id>.txt`, in the shape the brief gives. The report check reads the brief beside it, and refuses a verdict that does not answer it. You never edit either file. Copy its size, its design file answer, its yes count and each "no" with its mark to the `Design:` line. Only the reviewer or the coordinator can change a "new" to "older": the coordinator adds a `ruled: <id> older: <reason>` line to the file. The report check refuses a report that moved a reviewer's "new".
+- Report-only: a "no" on a question the list marks (report-only). List it in the report. It starts no fix round and gets no ticket.
 - At the fix-round limit, file one ticket in the project's tracker for each new "no" that is left, with no real data in it. Name that ticket beside the "no" in the report. If you cannot file it, save your report as `stuck`, say why, and name any refused command. List an older "no" in the report and file nothing for it.
+- Check command: `python ui-ux/check.py` in the plugin. From your worktree, run `python <plugin folder>/ui-ux/check.py --app <phone or desk> --project <app folder> --page <each changed page>` after your last logic commit, and again after each fix round. Copy its last line, which starts `Feel:`, to the report's `Feel:` line as it printed.
+- A fail on the `Feel:` line starts a fix round. A fail in a file this ticket's diff does not touch is older. It is listed, starts no fix round, and does not block. Near, warn and not measured are listed, and start no fix round.
+- Older faults: run the check command again with `--json`, into a scratch file such as `t<id>-check.json`. Save `git diff --name-only --no-renames <integration branch>...HEAD` to another, such as `t<id>-changed.txt`. Then run `python <coordinate scripts>/run.py older mark --check <the json file> --diff <the changed-files file> --dir <run folder>/older --ticket <ticket id> --repo <your worktree>`, from your worktree. It takes the app folder from the check's own output. Copy its `Feel:` and `Older:` lines to the report as it printed them, from your last run. It marks each older line by adding ` | older (I2, H1)` to the `Feel:` line. The first time an older fault shows, it writes one ticket body in `<run folder>/older/`. Later runs name that ticket and write nothing. An `Older:` item ends `, new` until the coordinator files its ticket. You file nothing for it. The report check refuses a fail that is not marked older, and an older mark with no `Older:` line.
+- Filing an older fault is the coordinator's step. It runs `python <coordinate scripts>/run.py older list --dir <run folder>/older`, which prints one `gh issue create --title "..." --body-file <run folder>/older/<ticket>.md` command for each ticket not filed yet. It runs each command in the project's repo. Then it runs `python <coordinate scripts>/run.py older filed --dir <run folder>/older --id <ticket> --issue <the new issue's number>`, so later reports name the issue.
 - Click test: write a short Playwright script, named with your ticket id, that clicks through the new parts like a person (tap, click, keyboard) at 1440 × 900, and at 375 × 812 with a phone viewport meta when phone checks are on. It prints PASS or FAIL for each step, and ends with one total line: N PASS, M FAIL. A FAIL is a fix round. The click test is the Browser review. No other browser review runs. Put its total line in the `Browser:` line.
 - Phone checks: your brief says on or off. Off means no 375 × 812 click test and no Dom check, and the report says `Dom check: off`.
-- Dom check (when phone checks are on), in the same fresh reviewer as the design check: give it 375-wide phone screenshots and these four questions, answered yes or no with one line each. (1) In 5 seconds, can Dom say where the run is and whether he must act? (2) Is every word plain, with no term Dom would not know? (3) Does it look tidy and finished, so Dom would like it? (4) Can every picture and its words be read on the phone? It marks each "no" new or older, and each is handled as in the design check.
+- Dom check (when phone checks are on), only for a ticket that changes the Tower (the run's page: `skills/coordinate/page.py`, `kit.py` or `style.css`): add `--tower` to `review.py`, and give the same fresh reviewer 375-wide phone pictures of the Tower. With `--tower`, `review.py` takes a phone-width `--shot` even for a desk app. The brief then holds the four Dom check questions, DC1 to DC4, answered yes or no in the same verdict file. Each "no" is marked new or older, and handled as in the design check. A ticket that changes an app's screen, not the Tower, gets no Dom check questions, and the report says `Dom check: not the Tower`.
 
 ## Report
 
@@ -116,15 +143,17 @@ Keep the lines in this order. A list under a line starts each item with `- `. A 
 Ticket: <id and title>
 State: done | stuck (<reason>)
 Branch/commit: <branch> <sha>
-Test: <command> -> <last output line>
+Test: <the Tier line tier.py printed>; <command> -> <last output line>
 New tests: <count, and "each 3/3 pass"; or "none">
 Range reviewed: <worktree> <range>
 Merge conflict: <files fixed in any merge of the integration tip into this branch, by you or an earlier builder, or "none">
 Standards+Spec: <one line>
 Codex: <one line with the unresolved count; name the stand-in if one ran>
 Browser: <the click test's total line; screen changes only>
-Design: <"9/9 yes", or each "no" with its screen and new, older or report-only; the ticket filed for each new "no" left at the limit; any new "no" a fix round closed; screen changes only>
-Dom check: <"4/4 yes", or each "no" with its screen, new or older, any ticket as in Design, and any new "no" a fix round closed; "off" if phone checks are off; screen changes only>
+Feel: <the last line of the check command, as it printed; add " | older (<lines>)" for each failed line in a part this ticket did not change; screen changes only>
+Older: <the Older line run.py older mark printed: each older line, its file and line numbers, and its ticket; only when Feel marks older>
+Design: <the picture size, such as 375x812, then " | ", then "design file follows", "design file does not follow (what)" or "no design file", then " | ", then the yes count as "60/62 yes"; then each "no" as "A3 no (screen, new, older or report-only)", as the reviewer marked it; the ticket filed for each new "no" left at the limit; any new "no" a fix round closed; screen changes only>
+Dom check: <"4/4 yes", or each "no" as "DC3 no (screen, new or older)", any ticket as in Design, and any new "no" a fix round closed; "not the Tower" for a ticket that changes an app's screen; "off" if phone checks are off; screen changes only>
 Acceptance: <each criterion, with what you ran and what you saw>
 Severe: <each severe problem in four parts: what it is, how it breaks, the fix, what not to touch until fixed; or "none">
 Known limits: <list or "none">

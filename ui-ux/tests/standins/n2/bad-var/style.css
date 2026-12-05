@@ -1,0 +1,6 @@
+:root {
+  --corner: 10px;
+}
+.chip {
+  border-top-left-radius: var(--corner);
+}

@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#card", "value": "border #f3f4f6", "result": "warn"}

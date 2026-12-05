@@ -1,0 +1,10 @@
+/* .modal transition 700ms was too slow */
+.modal { transition: opacity 300ms ease-out; }
+.menu { transition: opacity 200ms; }
+.toast { transition: transform 400ms; }
+.btn:active { transition: transform 120ms; }
+.card { transition: transform 200ms, opacity 150ms; }
+.spinner { animation: spin 1s linear infinite; }
+.card.slow { transition: opacity 0ms; transition-delay: 600ms; }
+.fade { transition: opacity var(--t-slow); }
+.toast.hide { animation: out 400ms; }

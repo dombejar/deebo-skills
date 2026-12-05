@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q6 a vertical tab set</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<div role="tablist" id="tabs" aria-label="Made-up parts" aria-orientation="vertical"><button role="tab" id="t1" aria-selected="true" aria-controls="p1">First</button><button role="tab" id="t2" aria-selected="false" aria-controls="p2">Second</button><button role="tab" id="t3" aria-selected="false" aria-controls="p3">Third</button></div>
+<div role="tabpanel" id="p1">Made-up first part. <a href="#x">A link in the part</a></div><div role="tabpanel" id="p2" hidden>Made-up second part.</div><div role="tabpanel" id="p3" hidden>Made-up third part.</div><script>
+const tabs = [...document.querySelectorAll('[role=tab]')];
+const pick = (t) => { for (const x of tabs) { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1;
+  document.getElementById(x.getAttribute('aria-controls')).hidden = !on; } t.focus(); };
+tabs.forEach((t, i) => { t.tabIndex = i ? -1 : 0; t.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') pick(tabs[(i + 1) % tabs.length]);
+  if (e.key === 'ArrowUp') pick(tabs[(i - 1 + tabs.length) % tabs.length]); }); t.addEventListener('click', () => pick(t)); });
+</script>
+</body>
+</html>

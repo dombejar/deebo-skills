@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "--gap-odd: 10px", "result": "warn"}

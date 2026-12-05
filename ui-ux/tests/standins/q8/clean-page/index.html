@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q8 a told error</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<h1>Made-up form</h1>
+<form id="join" novalidate><label for="mail">Made-up email</label> <input id="mail" name="mail" aria-describedby="mail-error">
+<p id="mail-error" class="error" role="alert" hidden>Write an email.</p>
+<button id="go">Join</button></form>
+<script>document.getElementById('join').addEventListener('submit', e => { e.preventDefault(); const m = document.getElementById('mail'); if (!m.value) { document.getElementById('mail-error').hidden = false; m.setAttribute('aria-invalid', 'true'); } });</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "button \"Keep\" in dialog#confirm", "value": "of the dialog's width", "result": "warn"}

@@ -1,0 +1,13 @@
+@font-face {
+  font-family: "Sample Sans";
+  src: url("/fonts/sample-sans.woff2") format("woff2");
+  font-display: swap;
+}
+/* The matched fallback loads nothing, so it needs no font-display. */
+@font-face {
+  font-family: "Sample Sans Fallback";
+  src: local("Arial");
+  size-adjust: 104%;
+  ascent-override: 92%;
+}
+body { font-family: "Sample Sans", "Sample Sans Fallback", sans-serif; }

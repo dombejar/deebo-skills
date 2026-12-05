@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "form#signup", "value": "3 rows hold 2 or more fields: two columns", "result": "warn"}

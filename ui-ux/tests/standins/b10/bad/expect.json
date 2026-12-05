@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:5", "value": "viewport with no viewport-fit=cover", "result": "warn"}

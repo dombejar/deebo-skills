@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sample notes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+<main>
+  <h1>Sample notes</h1>
+  <p>A made-up app. It keeps every form, word and access line.</p>
+  <button type="button" class="btn btn-primary">Add a note</button>
+  <button type="button" class="btn">Share the list</button>
+  <button type="button" class="icon" aria-label="Close">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12"/></svg>
+  </button>
+  <label><input type="checkbox" role="switch" name="alerts"> Alerts</label>
+
+  <h2>Your details</h2>
+  <form action="/details" novalidate>
+    <label for="name">Name</label>
+    <input id="name" type="text" name="name" autocomplete="name" required aria-describedby="name-error">
+    <p id="name-error" class="error" role="alert"></p>
+    <label for="email">Email</label>
+    <input id="email" type="email" name="email" autocomplete="email">
+    <label for="phone">Phone (optional)</label>
+    <input id="phone" type="tel" name="phone" autocomplete="tel">
+    <label for="year">Year of birth</label>
+    <input id="year" type="text" inputmode="numeric" name="birth_year" autocomplete="bday-year">
+    <fieldset>
+      <legend>Size</legend>
+      <label><input type="radio" name="size" value="s"> Small</label>
+      <label><input type="radio" name="size" value="m"> Medium</label>
+      <label><input type="radio" name="size" value="l"> Large</label>
+    </fieldset>
+    <fieldset>
+      <legend>Sound</legend>
+      <div class="inline">
+        <label><input type="radio" name="sound" value="on"> On</label>
+        <label><input type="radio" name="sound" value="off"> Off</label>
+      </div>
+    </fieldset>
+    <label for="colour">Colour</label>
+    <select id="colour" name="colour">
+      <option value="red">Red</option>
+      <option value="orange">Orange</option>
+      <option value="yellow">Yellow</option>
+      <option value="green">Green</option>
+      <option value="blue">Blue</option>
+      <option value="violet">Violet</option>
+    </select>
+    <fieldset>
+      <legend>Tags (1 picked)</legend>
+      <label><input type="checkbox" name="tags" value="work"> Work</label>
+      <label><input type="checkbox" name="tags" value="home"> Home</label>
+    </fieldset>
+    <button type="submit" aria-disabled="true" aria-describedby="why">Save the details</button>
+    <p id="why">Fill in your name first.</p>
+  </form>
+
+  <button type="button" aria-describedby="tip">Key</button>
+  <div role="tooltip" id="tip">Keys change each year.</div>
+
+  <div class="sheet" role="dialog" aria-label="Filters">
+    <h2>Filters</h2>
+    <button type="button">Back</button>
+    <button type="button">Done</button>
+  </div>
+  <div role="alertdialog" aria-label="Delete note">
+    <p>Delete this note?</p>
+    <button type="button">Cancel</button>
+    <button type="button">Delete</button>
+  </div>
+  <p class="error" role="alert">The date is in the past. Pick a date after today.</p>
+</main>
+<nav class="tab-bar" aria-label="Sections">
+  <a href="#home">Home</a>
+  <a href="#search">Search</a>
+  <a href="#saved">Saved</a>
+  <a href="#me">Profile</a>
+</nav>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

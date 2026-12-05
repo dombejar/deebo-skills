@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "button#save", "value": "shadow 4 px at rest and 4 px on hover", "result": "warn"}

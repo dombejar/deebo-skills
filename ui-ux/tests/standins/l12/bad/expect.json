@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "span#late", "value": "#ff0000 and #00a300", "result": "warn"}

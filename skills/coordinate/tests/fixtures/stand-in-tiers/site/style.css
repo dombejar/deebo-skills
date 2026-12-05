@@ -1,0 +1,5 @@
+body { margin: 0; font-family: sans-serif; background: #ffffff; color: #1a1a1a; }
+header { padding: 16px; background: #2f5d8a; color: #ffffff; }
+main { padding: 16px; }
+.card { padding: 16px; border: 1px solid #c8c8c8; border-radius: 8px; }
+.note-page { margin-top: 8px; }

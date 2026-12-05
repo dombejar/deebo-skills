@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>A card scrolled off the edge of a carousel</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+main { padding: 0; }
+#strip { overflow: hidden; width: 360px; }
+#row { display: flex; gap: 10px; margin-left: -30px; }
+.slide { flex: none; width: 120px; height: 60px; background: #ddd; border-radius: 12px; }
+</style></head>
+<body><main>
+<div id="strip"><div id="row"><div class="slide">a</div><div class="slide">b</div></div></div>
+</main></body></html>

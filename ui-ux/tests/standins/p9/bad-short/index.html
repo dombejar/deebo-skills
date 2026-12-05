@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P9 gone too soon</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<button type="button" id="keep">Keep the note</button>
+<div id="spot"></div>
+<script>
+document.getElementById('keep').addEventListener('click', () => {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
+  t.innerHTML = 'Made-up note kept.' + ' <button type="button">Close</button>';
+  document.getElementById('spot').appendChild(t);
+  const b = t.querySelector('button'); if (b) b.addEventListener('click', () => t.remove());
+  setTimeout(() => t.remove(), 1500);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+:root {
+  --unit: 2px;
+  --r: 6px;
+}
+.card {
+  padding: calc(var(--unit) * 4);
+  border-radius: calc(var(--r) - 2px);
+}

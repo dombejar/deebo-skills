@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#box", "value": "shares a 8 px corner with span#new", "result": "warn"}

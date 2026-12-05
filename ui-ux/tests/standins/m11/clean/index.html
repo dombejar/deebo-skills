@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Named order</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+header { position: sticky; top: 0; z-index: 10; background: #fff; }
+#menu { position: absolute; z-index: 1; background: #fff; }
+#dim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 30; }
+#box { position: fixed; top: 80px; left: 24px; right: 24px; background: #fff; padding: 16px; z-index: 40; }
+#note { position: fixed; bottom: 16px; left: 16px; z-index: 50; background: #333; color: #fff; }
+#tip { position: absolute; z-index: 60; background: #333; color: #fff; }
+</style></head>
+<body><main>
+<header>Shop <ul id="menu" role="menu"><li role="menuitem">Orders</li></ul></header>
+<p>Order 1024</p>
+<div id="dim"></div>
+<div id="box" role="dialog" aria-label="Cancel the order">Cancel the order?</div>
+<div id="note" role="status">Saved</div>
+<div id="tip" role="tooltip">Cancel the order</div>
+</main></body></html>

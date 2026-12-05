@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A15 stand-in</title>
+</head>
+<body>
+<main><h1>Thank you</h1><p>A made-up page. It keeps line A15: its way on sits inside an open shadow root.</p><my-nav></my-nav></main>
+<script>
+customElements.define('my-nav', class extends HTMLElement {
+  constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<a href="/shop">Back to the shop</a> <button>Menu</button>'; }
+});
+</script>
+</body>
+</html>

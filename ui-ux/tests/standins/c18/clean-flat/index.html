@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C18 stand-in: fields in labels, errors after them</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+label { display: block; margin: 12px 0 4px; }
+input { display: block; font: inherit; padding: 8px; width: 280px; }
+.error { color: #900; display: block; }
+.summary { border: 2px solid #900; padding: 8px 12px; }
+button { font: inherit; padding: 8px 16px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sample shop</h1>
+<form id="news" novalidate>
+  <div class="summary" id="summary" tabindex="-1" role="alert" hidden><p>Enter your email to get the news.</p></div>
+  <label>Email <input name="email" type="email" aria-describedby="email-hint"></label>
+  <span id="email-hint">We send one letter a month.</span>
+  <span class="error" id="email-error" hidden>Enter your email, like name@example.com</span>
+  <button id="go">Continue</button>
+</form>
+</main>
+<script>
+document.getElementById('news').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = document.querySelector('input[name=email]'), ok = !!f.value.trim();
+  f.setAttribute('aria-invalid', ok ? 'false' : 'true');
+  document.getElementById('email-error').hidden = ok;
+  const s = document.getElementById('summary');
+  s.hidden = ok;
+  if (!ok) s.focus();
+});
+</script>
+</body>
+</html>

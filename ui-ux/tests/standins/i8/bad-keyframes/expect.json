@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:8", "value": "fade-out 300ms, not shorter than fade-in 200ms", "result": "warn"}

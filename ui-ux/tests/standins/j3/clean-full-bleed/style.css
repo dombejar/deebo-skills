@@ -1,0 +1,7 @@
+.full-bleed {
+  margin-inline: calc(50% - 50vw);
+}
+.hero {
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+}

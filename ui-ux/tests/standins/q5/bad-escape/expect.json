@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "input#pick", "value": "Escape does not close the list", "result": "warn"}

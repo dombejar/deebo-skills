@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "div#hello", "value": "an alert shows when the app starts", "result": "warn"}

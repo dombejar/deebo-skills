@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "p", "value": "body text 14 px", "limit": "16 px or more", "result": "warn"}

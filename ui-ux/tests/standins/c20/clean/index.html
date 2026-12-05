@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C20 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+.bar { display: flex; gap: 8px; max-width: 340px; margin-bottom: 16px; } .bar input, .bar button, .bar select { font-size: 16px; box-sizing: border-box; padding: 0 12px; } .bar input { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It keeps line C20: controls in a row are 40 px tall (one is 40.5, within 1 px). A lone small button in another row is left alone.</p>
+  <div class="bar"><input id="q" type="search" aria-label="Search" style="height:40px"><button style="height:40.5px">Search</button></div>
+  <div class="bar"><select aria-label="Sort" style="height:40px"><option>Newest</option></select><a class="btn" href="#" style="display:inline-flex;align-items:center;height:40px;padding:0 12px">Reset</a></div>
+  <div class="bar"><button style="height:28px">Small</button></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "span", "value": "line height 2", "limit": "1 to 1.35", "result": "warn"}

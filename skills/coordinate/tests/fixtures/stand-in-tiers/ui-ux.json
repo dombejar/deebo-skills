@@ -1,0 +1,10 @@
+{
+  "app": "phone",
+  "screens": {
+    "board": {"url": "index.html", "files": ["site/index.html", "site/board.js"]},
+    "note": {"url": "note.html", "files": ["site/note.html", "site/note.js"]},
+    "settings": {"url": "settings.html", "files": ["site/settings.html", "site/settings.js"]}
+  },
+  "look": ["site/*.css"],
+  "shared": ["site/frame.js", "server.py"]
+}

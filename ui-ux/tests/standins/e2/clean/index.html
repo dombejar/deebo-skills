@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E2 both states</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<p id="state" role="status">Loading the made-up notes</p><ul id="notes"></ul>
+<script>fetch('data.json').then(r => r.json()).then(d => { document.getElementById('state').textContent = '';
+  document.getElementById('notes').innerHTML = d.notes.map(n => '<li>' + n + '</li>').join(''); })
+.catch(() => { const s = document.getElementById('state'); s.setAttribute('role', 'alert'); s.textContent = 'Could not load the made-up notes. Try again.'; });</script>
+</body>
+</html>
