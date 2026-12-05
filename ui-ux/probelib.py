@@ -405,3 +405,74 @@ def motions(found: dict, press: bool = False):
     for step in found["steps"]:
         for e in timed(step["open"] + (step["press"] if press else [])):
             yield e, f"after tapping {step['part']['name']}"
+
+
+# --- keys and focus (ticket 193) ------------------------------------------------
+# What the keyboard checks share: press Tab and read where the focus went, name
+# a part as the other checks do, and say whether a part can be seen.
+
+# The most Tab presses a check makes on one page.
+MAX_TABS = 40
+
+# Names a part the way probe_kit names a button: tag#id or tag.class, then its words.
+KEY_NAME = r"""
+function uiuxKeyName(el) {
+  if (!el || !el.tagName) return '';
+  let name = el.tagName.toLowerCase();
+  if (el.id) name += '#' + el.id;
+  else if (el.classList && el.classList.length) name += '.' + [...el.classList].slice(0, 2).join('.');
+  const text = (el.getAttribute('aria-label') || el.innerText || el.value || '')
+    .trim().replace(/\s+/g, ' ').slice(0, 30);
+  return text ? name + ' "' + text + '"' : name;
+}
+function uiuxShown(el) {
+  if (!el || !el.isConnected) return false;
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    const s = getComputedStyle(up);
+    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+  }
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+"""
+
+FOCUSED = r"""() => {
+""" + KEY_NAME + r"""
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  if (!el.hasAttribute('data-uiux-f')) el.setAttribute('data-uiux-f', String(document.querySelectorAll('[data-uiux-f]').length + 1));
+  const r = el.getBoundingClientRect();
+  return {key: el.getAttribute('data-uiux-f'), name: uiuxKeyName(el), tag: el.tagName.toLowerCase(),
+          x: r.x, y: r.y, w: r.width, h: r.height};
+}"""
+
+
+def focused(page) -> dict | None:
+    """The part that has the focus: {key, name, tag, x, y, w, h}, or None on the page itself.
+    Each focused part gets a data-uiux-f key, so a check can find it again."""
+    return page.evaluate(FOCUSED)
+
+
+def find_focused(page, key: str):
+    """A focused part found again by its key, as a Playwright element, or None."""
+    return page.query_selector('[data-uiux-f="%s"]' % key)
+
+
+def tab(page, back: bool = False) -> dict | None:
+    """Presses Tab (Shift+Tab with back) and returns the part that took the focus."""
+    page.keyboard.press("Shift+Tab" if back else "Tab")
+    return focused(page)
+
+
+def tab_stops(page, most: int = MAX_TABS) -> list[dict]:
+    """Each part Tab stops on from the top of the page, in order, until the focus
+    comes back to a part it met before or leaves the page. At most `most` presses."""
+    page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); window.scrollTo(0, 0); }")
+    stops, seen = [], set()
+    for _ in range(most):
+        f = tab(page)
+        if f is None or f["key"] in seen:
+            break
+        seen.add(f["key"])
+        stops.append(f)
+    return stops
