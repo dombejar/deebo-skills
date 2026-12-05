@@ -104,6 +104,8 @@ The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS ru
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 
+The page checks for spacing and type (the Probe lines of groups J and K, and C21 and E6) share `layoutlib.py`. It reads each part's visible box and how each text is set. A gap is measured from one visible edge to the next, not from a hidden box, as line J12 says. A part's visible edge is its border box when it shows an edge: a border, a background, a shadow, or a part the browser draws. Otherwise it is the edge of what it holds that shows. Text's edge is its line box: each drawn line, as tall as its line height, as a design tool shows a text box. The body text size is the size most characters are set in, outside headings and buttons. J1 reads the project's "space" scale from its design file: with none, J1 is "not measured: no scale". A page stand-in folder may hold a `ui-ux.json` and its design file; the stand-in test passes it with `--project-file`.
+
 ## How to add a check
 
 Every line with a Scan or a Probe already names its check in `lines.jsonl`: line I2 names `i2`. To add a check, add two things. You edit no shared file.

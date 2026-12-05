@@ -1,0 +1,156 @@
+"""The page checks for spacing and type: the Probe lines of groups J and K,
+C21 and E6, with the reader they share (layoutlib.py).
+
+The stand-in tests in test_check.py run each check on its bad and clean
+pages. These tests hold the acceptance cases and what layoutlib must do.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+UIUX = HERE.parent
+CHECK = UIUX / "check.py"
+STANDINS = HERE / "standins"
+sys.path.insert(0, str(UIUX))
+
+import layoutlib  # noqa: E402
+from uiux_core import load_lines  # noqa: E402
+
+LINES = load_lines()
+GROUP = [r for r in LINES.values() if r["group"] in "JK" and "Probe" in r["kinds"]]
+OURS = sorted([r["id"] for r in GROUP] + ["C21", "E6"])
+
+
+def run(*args):
+    cmd = [sys.executable, "-I", str(CHECK), *map(str, args)]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+
+
+def lines_of(out: str, prefix: str) -> list[str]:
+    return [ln for ln in out.splitlines() if ln.startswith(prefix)]
+
+
+def page(folder: Path, body: str, style: str = "", name: str = "index.html") -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder / name
+    f.write_text("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+                 "<meta name='viewport' content='width=device-width, initial-scale=1'><title>t</title>"
+                 "<style>body { margin: 16px; font: 16px/24px sans-serif; } p { margin: 0 0 16px; }"
+                 f" {style}</style></head><body><main>{body}</main></body></html>\n", encoding="utf-8")
+    return f
+
+
+def design(folder: Path, scales: dict) -> Path:
+    (folder / "tokens.json").write_text(json.dumps({"scales": scales}), encoding="utf-8")
+    pf = folder / "ui-ux.json"
+    pf.write_text(json.dumps({"design_file": "tokens.json"}), encoding="utf-8")
+    return pf
+
+
+# --- What the ticket covers --------------------------------------------------------
+
+def test_the_group_is_twenty_three_probe_lines_and_each_has_its_check():
+    by = {g: [r["id"] for r in GROUP if r["group"] == g] for g in "JK"}
+    assert {g: len(v) for g, v in by.items()} == {"J": 13, "K": 10}, by
+    for line in OURS:
+        assert (UIUX / "checks" / f"{line.lower()}.py").is_file(), line
+        assert LINES[line]["check"] == line.lower()
+
+
+@pytest.mark.parametrize("line", OURS)
+def test_each_line_has_a_bad_and_a_clean_page(line):
+    folder = STANDINS / line.lower()
+    bads = list(folder.glob("bad*/expect.json"))
+    assert bads, folder
+    assert all(json.loads(b.read_text(encoding="utf-8"))["kind"] == "probe" for b in bads)
+    assert [p for p in folder.glob("clean*") if (p / "index.html").is_file()], folder
+
+
+# --- The reader, in a browser ----------------------------------------------------------
+
+@pytest.fixture
+def browser_page():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        yield browser.new_page(viewport={"width": 375, "height": 812})
+        browser.close()
+
+
+@pytest.mark.browser
+def test_a_text_edge_is_its_line_box_and_a_hidden_box_is_not_an_edge(tmp_path, browser_page):
+    f = page(tmp_path, '<h1 id="t" style="font-size: 32px; line-height: 40px; margin: 0">Shop</h1>'
+                       '<div id="wrap" style="padding: 20px 0 0"><p id="p" style="margin: 0">Socks</p></div>')
+    browser_page.goto(f.as_uri())
+    layoutlib.load(browser_page)
+    box = lambda sel: browser_page.evaluate(f"window.__lay.vbox(document.querySelector('{sel}'))")  # noqa: E731
+    h1, wrap, p = box("#t"), box("#wrap"), box("#p")
+    assert h1["b"] - h1["t"] == pytest.approx(40, abs=0.01)     # the line box, not the glyphs
+    assert p["b"] - p["t"] == pytest.approx(24, abs=0.01)
+    assert wrap == p                                            # a wrapper with no edge shows only what it holds
+    assert layoutlib.gap(h1, p) == pytest.approx(20, abs=0.01)  # measured from the text, through the padding
+
+
+@pytest.mark.browser
+def test_an_edge_is_a_border_a_background_a_shadow_or_a_drawn_part(tmp_path, browser_page):
+    f = page(tmp_path, '<div id="line" style="border: 1px solid #999">a</div>'
+                       '<div id="fill" style="background: #eee">b</div>'
+                       '<div id="shade" style="box-shadow: 0 1px 2px #0004">c</div>'
+                       '<div id="none" style="padding: 8px">d</div><input id="field">')
+    browser_page.goto(f.as_uri())
+    layoutlib.load(browser_page)
+    got = browser_page.evaluate("['line', 'fill', 'shade', 'none', 'field'].map("
+                                "id => window.__lay.hasEdge(document.getElementById(id)))")
+    assert got == [True, True, True, False, True]
+
+
+@pytest.mark.browser
+def test_texts_reads_size_line_height_and_body_size(tmp_path, browser_page):
+    f = page(tmp_path, '<h1 style="font-size: 32px; line-height: 1.25">Shop</h1>'
+                       '<p>' + "Socks and shirts for every day of the week, made to last. " * 3 + '</p>'
+                       '<p style="font-size: 12px">Small print.</p><button>Buy</button>')
+    browser_page.goto(f.as_uri())
+    found = layoutlib.texts(browser_page)
+    by = {t["element"].split(" ")[0]: t for t in found}
+    assert by["h1"]["heading"] and by["h1"]["ratio"] == pytest.approx(1.25)
+    reading = [t for t in found if t["reading"]]
+    assert len(reading) == 1 and reading[0]["ratio"] == pytest.approx(1.5) and reading[0]["lines"] >= 2
+    assert by["button"]["button"]
+    assert layoutlib.body_size(found) == 16
+
+
+# --- The acceptance cases ---------------------------------------------------------------
+
+@pytest.mark.browser
+def test_a_gap_off_the_scale_is_named_with_its_two_parts(tmp_path):
+    f = page(tmp_path, '<p id="one" style="margin-bottom: 20px">Free returns.</p><p id="two">Fast delivery.</p>')
+    pf = design(tmp_path, {"space": [4, 8, 12, 16, 24, 32]})
+    res = run("--app", "phone", "--line", "J1", "--page", f, "--project-file", pf)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert any('p#one' in ln and 'p#two' in ln and "20 px apart" in ln for ln in lines_of(res.stdout, "J1 fail")), \
+        res.stdout
+
+
+@pytest.mark.browser
+def test_with_no_design_file_the_scale_line_is_not_measured(tmp_path):
+    f = page(tmp_path, '<p>Free returns.</p>')
+    res = run("--app", "phone", "--line", "J1", "--page", f)
+    nm = lines_of(res.stdout, "J1 not measured")
+    assert nm and "no scale" in nm[0], res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_label_farther_from_its_field_than_the_fields_sit_apart_is_named(tmp_path):
+    f = page(tmp_path, '<form><label for="a">Email</label><input id="a">'
+                       '<label for="b">Name</label><input id="b"></form>',
+             "label { display: block; margin-bottom: 20px; } input { display: block; margin-bottom: 12px; }")
+    res = run("--app", "phone", "--line", "J4", "--page", f)
+    hits = lines_of(res.stdout, "J4 warn")    # J4 has no number in its text, so it warns
+    assert any('label "Email" and input#a' in ln and "label 20 px from its field, fields 12 px apart" in ln
+               for ln in hits), res.stdout + res.stderr
