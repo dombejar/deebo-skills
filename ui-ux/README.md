@@ -86,7 +86,7 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
 ```
 
 - `app`: the kind of app. `--app` on the command line wins over it.
-- `design_file`: a JSON file that holds `{"scales": {"space": [4, 8, 12, 16], "text": [12, 16, 20]}}`. Each scale is a list of numbers.
+- `design_file`: a JSON file that holds `{"scales": {"space": [4, 8, 12, 16], "text": [12, 16, 20]}}`. Each scale is a list of numbers. The checks of T9 read the scales `space`, `text`, `radius`, `duration` (in ms) and `z`. The file may also name colors and shadows, which the project file does not read: `"colors": {"brand": "#0a7a5c", "ink": {"light": "#1a1a2e", "dark": "#f2f2f5"}}` and `"shadows": {"card": "0 2px 4px rgba(26, 26, 46, 0.12)"}`.
 - `icon_family`: the one icon family the project uses.
 - `pictures`: pictures of screens the project likes, for the reviewer.
 - `questions`: the project's own question list for the reviewer.
@@ -106,6 +106,18 @@ The page checks for touch and motion share `probelib.py`. H2 and H3 are page che
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 
+## Values from the design file
+
+T9 and the Scan halves of J1, J2, N2, L15 and L1 share one reader in `scanlib.py`, `value_sites()`. It reads every value a project types: CSS rules and `<style>` blocks, `style="..."` attributes, JSX and Vue style objects, SVG `fill` and `stroke` attributes, and Tailwind classes that type a value in brackets, such as `p-[13px]`. A CSS variable is read through to each of its definitions, in each theme, and a raw value is named where it is typed: `--gap-odd: 10px (for gap)`. A definition used many times is one finding. A definition no rule uses is not read. Text in comments, strings and `url()` is never a value, and the design file is never read as code.
+
+- J1 (fail): a margin, padding or gap off the space scale. J2 (warn): a top, right, bottom, left or inset off the space scale. A comment on the same line that notes an exception, such as `/* exception: centres the dot */`, leaves the value out of both.
+- N2 (warn): a border radius off the radius scale. A pill or a circle, 999px or more or a %, is left out.
+- L15 (warn): a raw color. A color typed in a rule is raw even when the design file has it, as it cannot follow a theme; the finding names the design file's name for it. A color in a variable's definition is raw only when the design file does not name it.
+- L1 (warn): an opaque pure black or pure white, in any written form, and the Tailwind classes such as `text-black`. A color with any see-through in it is not pure. L1 needs no design file.
+- T9 (warn): every value, by its kind: a gap or position on the space scale, a text size on the text scale, a corner on the radius scale, a motion time on the duration scale, a z-index on the z scale, a shadow from the design file's shadows through a variable, and a color as L15 reads it. A kind with no scale in the design file is named.
+
+Zero, keywords such as `inherit`, `currentColor` and `none`, `%`, `em`, viewport units and math such as `calc()` are left out. A length in rem is read at 16 px. With no design file, every one of these lines but L1 is not measured.
+
 ## How to add a check
 
 Every line with a Scan or a Probe already names its check in `lines.jsonl`: line I2 names `i2`. To add a check, add two things. You edit no shared file.
@@ -115,7 +127,7 @@ Every line with a Scan or a Probe already names its check in `lines.jsonl`: line
    - `scan_project(files)`. The scan calls it once, with `(path, text)` for every file of the project.
    - `measure(page, run)`. The probe calls it for each page, with a fresh Playwright page of its own. `run.label` is the page, `run.app` the kind of app. The check may tap, wait, reload, emulate reduced motion or hold a request, all inside its own file.
 
-   A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it. Even a check's own `except Exception` does not hide that. No house check reads a scale yet: the checks for J1, J2, K4, N2 and O8 come later.
+   A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it. Even a check's own `except Exception` does not hide that. A check that needs the whole design file, its colors and shadows too, calls `design()`, which is not measured the same way. J1, J2, N2, L15 and T9 read the design file (below); K4 and O8 do not yet.
 
    A check sets `HOUSE = house_result(LINE)`, from `scanlib.py`, when its line may be a house warn line. Its file still gives `fail`, never `warn`: the command turns the fails of a house warn line into warns. A check with no `HOUSE` is a house fail line, as H1 is.
 

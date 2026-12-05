@@ -1,0 +1,21 @@
+:root {
+  --space-base: 8px;
+  --space-gap: var(--space-base);
+  --ink: #1a1a2e;
+  --paper: #fafaf7;
+  --corner: 16px;
+  --text-ink: var(--ink);
+}
+[data-theme="dark"] {
+  --ink: #f2f2f5;
+  --paper: #14141f;
+}
+.card {
+  padding: var(--space-gap) var(--space-base);
+  gap: var(--space-gap, 13px);
+  top: var(--space-base);
+  border-radius: var(--corner);
+  color: var(--text-ink);
+  background-color: var(--paper);
+  border: 1px solid var(--ink);
+}

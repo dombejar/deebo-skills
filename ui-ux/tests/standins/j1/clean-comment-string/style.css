@@ -1,0 +1,9 @@
+/* padding: 13px; color: #000; background: #fff; border-radius: 6px; top: 3px; z-index: 999; */
+.card {
+  padding: 8px; /* not 13px */
+  font-family: "Black Han Sans", "Crimson Text", serif;
+  background: url("pattern.svg#fff") no-repeat;
+}
+.card::before {
+  content: "13px #000 white 6px 250ms";
+}

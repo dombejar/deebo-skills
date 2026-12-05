@@ -1,0 +1,4 @@
+.dot {
+  position: absolute;
+  top: 3px; /* exception: centres the dot on the first line */
+}
