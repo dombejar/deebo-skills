@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "desk", "part": "Row.jsx:7", "value": "a button with only an icon has no name", "result": "warn"}

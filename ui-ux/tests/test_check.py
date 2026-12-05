@@ -663,5 +663,5 @@ def test_other_checks_change_nothing_in_these_tests(tmp_path):
     skip = "not test_other_checks_change_nothing and not test_every_check_file_has_a_bad_and_a_clean_standin"
     res = subprocess.run(
         [sys.executable, "-m", "pytest", str(Path(__file__)), "-q", "-p", "no:cacheprovider", "-k", skip],
-        capture_output=True, text=True, timeout=600, env=env, cwd=str(UIUX.parent))
+        capture_output=True, text=True, timeout=1200, env=env, cwd=str(UIUX.parent))   # the file ran 594 s at ea27965
     assert res.returncode == 0, res.stdout[-3000:] + res.stderr[-2000:]

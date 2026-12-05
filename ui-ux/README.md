@@ -138,7 +138,7 @@ The command refuses a project file with an unknown field, a changed line with no
 
 ## Fail or warn: the house rule
 
-A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. Every line of groups J (space) and K (type) warns, by the owner's ruling of 12/4; a project file can still move any of them to fail. The access floors, such as E6 (200% text), contrast and tap size, are not J or K lines, and still fail. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
+A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. Every line of groups J (space) and K (type) warns, by the owner's ruling of 12/4, and so do L2, L17, R2 and R3, by the same day's ruling. A project file can still move any of them to fail. The access floors, such as E6 (200% text), contrast (L3 and R5) and tap size, still fail. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
 
 So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
@@ -155,6 +155,13 @@ The Probe lines of groups P, Q and S (ticket 193) press keys and read where the 
 - Q10 lays the page out 320 px wide (400% zoom of a 1280 px screen) and names the part that makes it scroll sideways. S10 does the same at 1280, 1440 and 1920 wide.
 - S1 scrolls each tall table past its header, and each wide one past its first column. S4 reads a pick table's checkboxes and ticks one row to look for the batch bar. S5 reads cut column titles, and S8 reads row heights.
 - P7 opens the page again, listening for an alert box, and looks for a modal alert. P9 taps for a notice and reads its close button, how long it stays, and whether a second one stacks. P11's probe half and P13 hover each part with a hover note. Q8's probe half submits each form empty, and an error the page shows must be announced.
+
+Ticket 205 built 8 lines no other ticket built. Its four probes tap and press nothing, and each blocks writes first.
+- D6 gives each short label (a button, tab, menu item, nav link, form label or column title) 40% more text, one at a time. It names a label whose longer text is cut, runs out of its box, or makes the page scroll sideways.
+- E2 opens the page again, holding each request its scripts make: something must show it is loading. Then it makes those requests fail: something must show they failed. A page with no such request is not judged.
+- E4 names text drawn past the edge of its box, and a number or date that its box cuts. Other text may end in an ellipsis.
+- E7 opens the page again while it listens to the console, and names each error and each picture that did not load. It reads pictures through `probelib.pictures()`, as O8's probe does.
+- The scans: F12 names a search whose key handler sends a request with no debounce or timer, or with a wait under 100 ms. O6 names a button that holds only an icon and has no name. S7 names a number column, or its header, that does not align right. S9 names a table of one or two columns, and a table's toolbar with more than five actions.
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 

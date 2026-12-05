@@ -1,0 +1,2 @@
+#rest td:not(:first-child), #rest th:not(:first-child) { text-align: right; }
+.nums { text-align: right; }
