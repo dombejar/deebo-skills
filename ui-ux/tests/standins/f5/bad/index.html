@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F5 loader flicker</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button { min-width: 48px; min-height: 48px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Sample shop</h1>
+<p>A made-up page for line F5.</p>
+<p id="spinner" class="loader" hidden>Loading</p>
+<p id="out"></p>
+<script>
+const spin = document.getElementById('spinner');
+setTimeout(() => { spin.hidden = false; }, 200);
+setTimeout(() => { spin.hidden = true; document.getElementById('out').textContent = 'Three made-up items'; }, 300);
+</script>
+</body>
+</html>

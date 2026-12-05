@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F2 fast click</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button { min-width: 48px; min-height: 48px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Sample shop</h1>
+<p>A made-up page for line F2.</p>
+<button id="add">Add to cart</button>
+<p id="out"></p>
+<script>
+const out = document.getElementById('out');
+document.querySelector('button').addEventListener('click', () => { out.textContent = 'Added to the cart'; });
+</script>
+</body>
+</html>

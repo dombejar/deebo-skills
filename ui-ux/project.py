@@ -7,7 +7,8 @@ the checks what the project is. Standard library only.
       "icon_family": "Made-up Icons",
       "pictures": ["refs/home.png"],         # screens the project likes, for the reviewer
       "questions": "review/questions.md",    # the project's own question list
-      "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}}
+      "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}},
+      "safe_to_tap": ["button#send-test"]  # risky-looking controls a probe may tap
     }
 
 Every field is optional. Paths are relative to the project file.
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 NAME = "ui-ux.json"
-FIELDS = ("app", "design_file", "icon_family", "pictures", "questions", "lines")
+FIELDS = ("app", "design_file", "icon_family", "pictures", "questions", "lines", "safe_to_tap")
 # What a project may move a line to. The house result of a broken line is fail.
 MOVES = ("warn", "fail")
 
@@ -39,6 +40,7 @@ class Project:
     pictures: list[Path] = field(default_factory=list)
     questions: Path | None = None
     changed: dict[str, dict] = field(default_factory=dict)  # line id -> {"to", "reason"}
+    safe_to_tap: list[str] = field(default_factory=list)  # controls a probe may tap though they look risky
 
     def changed_text(self) -> str:
         """For the Feel line: "changed J2 to warn, K4 to fail", or "changed none"."""
@@ -53,7 +55,7 @@ class Project:
             "scales": self.scales, "icon_family": self.icon_family or None,
             "pictures": [str(p) for p in self.pictures],
             "questions": str(self.questions) if self.questions else None,
-            "changed": self.changed,
+            "changed": self.changed, "safe_to_tap": self.safe_to_tap,
         }
 
 
@@ -127,6 +129,11 @@ def read(path: Path, line_ids) -> Project:
     p.pictures = [_file(base, rel, "picture", path) for rel in pictures]
     if "questions" in data:
         p.questions = _file(base, data["questions"], "questions", path)
+
+    safe = data.get("safe_to_tap", [])
+    if not isinstance(safe, list) or not all(isinstance(s, str) and s.strip() for s in safe):
+        raise ProjectError(f"{path.name}: safe_to_tap must be a list of control names, such as \"button#send-test\"")
+    p.safe_to_tap = [s.strip() for s in safe]
 
     lines = data.get("lines", {})
     if not isinstance(lines, dict):

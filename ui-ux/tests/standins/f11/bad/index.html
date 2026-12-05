@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F11 calls in a row</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button { min-width: 48px; min-height: 48px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Sample shop</h1>
+<p>A made-up page for line F11.</p>
+<p id="out"></p>
+<script>
+(async () => { for (const n of ['a.json', 'b.json', 'c.json']) await (await fetch(n, {cache: 'no-store'})).json(); document.getElementById('out').textContent = 'Three made-up answers'; })();
+</script>
+</body>
+</html>

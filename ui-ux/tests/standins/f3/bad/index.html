@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F3 slow save</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+button { min-width: 48px; min-height: 48px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Sample shop</h1>
+<p>A made-up page for line F3.</p>
+<button id="save">Save</button>
+<p id="out"></p>
+<script>
+const out = document.getElementById('out');
+async function go() {
+  const r = await fetch('saved.json', {cache: 'no-store'});
+  out.textContent = (await r.json()).note;
+}
+document.getElementById('save').addEventListener('click', () => { out.textContent = 'Saving'; setTimeout(go, 900); });
+</script>
+</body>
+</html>
