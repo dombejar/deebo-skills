@@ -2,7 +2,8 @@
 
     python -I tier.py --project <app folder> --diff <changed files> [--repo <repo root>] [--map <FEATURE-MAP.md>] [--json]
 
---diff is `git diff --name-only <integration branch>...HEAD` saved to a file, or the ticket's unified diff.
+--diff is `git diff --name-only --no-renames <integration branch>...HEAD` saved to a file, or the ticket's
+unified diff. --no-renames keeps a renamed file's old path in the list, so its old kind still counts.
 Its paths are relative to --repo, which is the app folder unless named.
 
 Tier 1, look: only style files changed. Run the ticket's own click test, the check command, and pictures
@@ -239,7 +240,7 @@ def render(result):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--project", required=True, help="the app folder: ui-ux.json and FEATURE-MAP.md are at its root")
-    ap.add_argument("--diff", required=True, help="git diff --name-only saved to a file, or the ticket's unified diff")
+    ap.add_argument("--diff", required=True, help="git diff --name-only --no-renames saved to a file, or the ticket's unified diff")
     ap.add_argument("--repo", help="the repo root the diff's paths start from; default: the app folder")
     ap.add_argument("--map", help="the feature map; default: FEATURE-MAP.md in the app folder")
     ap.add_argument("--json", action="store_true")

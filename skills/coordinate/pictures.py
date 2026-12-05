@@ -11,7 +11,8 @@ are painted as solid black blocks before the picture. The pictures are compared 
 standard library. With --diff, a changed screen the diff does not touch says so.
 
 Run it on a stand-in app with made-up data only. Exit 0 when every screen was taken, 1 when one was not,
-2 when the input is bad. It writes only under --out.
+2 when the input is bad. It writes only under --out, which must be missing, empty, or an earlier run's
+folder (one that holds pictures.json).
 """
 import argparse
 import contextlib
@@ -175,9 +176,25 @@ def touched_screens(diff, app, repo, spec):
     return {screen for path in inside for kind, screen in [spec.kind(path)] if screen}
 
 
+def out_problem(out):
+    """Why --out cannot be used, or None. It must be missing, empty, or a folder an earlier run wrote
+    (it holds pictures.json). The run clears its before and after folders, so it never takes another folder."""
+    out = Path(out)
+    if not out.exists():
+        return None
+    if not out.is_dir():
+        return "--out %s is not a folder" % out
+    if (out / "pictures.json").is_file() or not any(out.iterdir()):
+        return None
+    return "--out %s is not empty and holds no pictures.json from an earlier run; name an empty folder" % out
+
+
 def run(a):
     import driver
     import walkthrough
+    why = out_problem(a.out)
+    if why:
+        raise ValueError(why)
     app = Path(a.project)
     path = projectfile.find(app, None)
     if path is None:
@@ -247,7 +264,7 @@ def main(argv=None):
     ap.add_argument("--before", required=True, help="the app at the integration tip: a URL, or a folder to serve")
     ap.add_argument("--after", required=True, help="the app on the ticket branch: a URL, or a folder to serve")
     ap.add_argument("--out", required=True, help="where the pictures and pictures.json go")
-    ap.add_argument("--diff", help="git diff --name-only saved to a file, or the ticket's diff")
+    ap.add_argument("--diff", help="git diff --name-only --no-renames saved to a file, or the ticket's diff")
     ap.add_argument("--repo", help="the repo root the diff's paths start from; default: the app folder")
     ap.add_argument("--app", help="phone or desk; default: the project file's app")
     ap.add_argument("--mask", nargs=4, type=int, action="append", metavar=("X", "Y", "W", "H"),

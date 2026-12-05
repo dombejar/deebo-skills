@@ -195,6 +195,21 @@ class Paths(TierCase):
         res = run_tier("--project", APP, "--diff", diff, "--json")
         self.assertEqual(json.loads(res.stdout)["tier"], 3)
 
+    def test_a_renamed_shared_file_is_tier_three_through_the_template_command(self):
+        repo = self.tmp / "git"
+        shutil.copytree(APP, repo)
+        git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True).stdout  # noqa: E731
+        git("init", "-q", "-b", "main")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "add", "-A")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "base")
+        git("checkout", "-q", "-b", "ticket")
+        git("mv", "site/frame.js", "site/x.css")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "rename")
+        listed = git("diff", "--name-only", "--no-renames", "main...HEAD")
+        self.assertEqual(sorted(listed.split()), ["site/frame.js", "site/x.css"])
+        got = self.tier_of(*listed.split(), app=repo)
+        self.assertEqual(got["tier"], 3)
+
     def test_paths_are_taken_from_the_repo_root(self):
         repo = self.tmp / "repo"
         shutil.copytree(APP, repo / "apps" / "board")
@@ -250,6 +265,11 @@ class Template(unittest.TestCase):
         for words in ("Tier 1", "Tier 2", "Tier 3", "tier.py", "pictures.py", "the check command",
                       "the whole tree", "made-up data", "both reviews"):
             self.assertIn(words, section)
+
+    def test_every_saved_change_list_keeps_both_sides_of_a_rename(self):
+        text = RULES.read_text(encoding="utf-8")
+        self.assertNotIn("`git diff --name-only <integration branch>", text)
+        self.assertIn("`git diff --name-only --no-renames <integration branch>...HEAD`", text)
 
     def test_the_report_shape_puts_the_tier_on_the_test_line(self):
         text = RULES.read_text(encoding="utf-8")

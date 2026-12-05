@@ -89,6 +89,30 @@ class Refusals(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("no project file", res.stderr)
 
+    def test_an_out_folder_that_holds_other_files_is_refused(self):
+        out = self.tmp / "out"
+        (out / "before").mkdir(parents=True)
+        (out / "before" / "keep.txt").write_text("made-up note", encoding="utf-8")
+        res = run_pictures("--project", APP, "--before", APP / "site", "--after", APP / "site", "--out", out)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("not empty", res.stderr)
+        self.assertTrue((out / "before" / "keep.txt").is_file())
+
+    def test_an_empty_or_missing_out_folder_is_taken(self):
+        self.assertIsNone(pictures.out_problem(self.tmp / "missing"))
+        (self.tmp / "empty").mkdir()
+        self.assertIsNone(pictures.out_problem(self.tmp / "empty"))
+
+    def test_an_out_folder_from_an_earlier_run_is_taken(self):
+        out = self.tmp / "out"
+        (out / "before").mkdir(parents=True)
+        (out / "pictures.json").write_text("{}", encoding="utf-8")
+        self.assertIsNone(pictures.out_problem(out))
+
+    def test_an_out_that_is_a_file_is_refused(self):
+        (self.tmp / "file").write_text("x", encoding="utf-8")
+        self.assertIn("not a folder", pictures.out_problem(self.tmp / "file"))
+
     def test_a_failed_run_leaves_no_old_summary(self):
         out = self.tmp / "out"
         out.mkdir()
