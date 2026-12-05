@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "desk", "part": "app.js:3", "value": "a search that sends on each key, with no wait", "limit": "300 ms"}
