@@ -206,7 +206,8 @@ class StandInRun(unittest.TestCase):
     """A stand-in coordinator run: a builder runs the check on a stand-in app, writes its report, and the coordinator reads it."""
 
     def feel(self, project):
-        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--project", str(project)],
+        # Only I2: these are I2's stand-ins, and other checks judge other lines on the same page.
+        r = subprocess.run([sys.executable, str(CHECK), "--app", "phone", "--line", "I2", "--project", str(project)],
                            capture_output=True, text=True, cwd=str(REPO))
         lines = [l for l in r.stdout.splitlines() if l.startswith("Feel:")]
         self.assertEqual(len(lines), 1, r.stdout + r.stderr)
