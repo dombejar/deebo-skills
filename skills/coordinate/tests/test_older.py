@@ -69,6 +69,8 @@ class Base(unittest.TestCase):
         self._d = tempfile.TemporaryDirectory()
         self.d = Path(self._d.name)
         self.dir = self.d / "run" / "older"
+        self.repo = self.d / "repo"
+        self.repo.mkdir()
 
     def tearDown(self):
         self._d.cleanup()
@@ -78,10 +80,26 @@ class Base(unittest.TestCase):
         f.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
         return f
 
-    def mark(self, check, changed, ticket="t-1", folder="app", ok=True):
+    def files(self, check, folder):
+        """Make each file the check names in the stand-in repo, so older mark finds it there."""
+        import older
+        for rec in check.get("lines", {}).values() if isinstance(check, dict) else ():
+            for f in rec.get("findings", []):
+                name = (f.get("part") or {}).get("file")
+                if not name or older.ABSOLUTE.match(name) or older.ABSOLUTE.match(folder or ""):
+                    continue
+                path = older._path(folder or "", name)
+                if path.startswith("../") or path == "..":
+                    continue
+                (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / path).write_text("x\n", encoding="utf-8")
+
+    def mark(self, check, changed, ticket="t-1", folder="app", ok=True, make=True):
         c = self.write("check.json", check)
         g = self.write("changed.txt", changed)
-        args = ["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", ticket]
+        if make:
+            self.files(check, folder)
+        args = ["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", ticket, "--repo", self.repo]
         if folder is not None:
             args += ["--folder", folder]
         r = run(*args)
@@ -331,7 +349,10 @@ class Mark(Base):
         for i in range(6):
             c = self.write("c%d.json" % i, check_json({"I2": [finding("I2", "f%d.css" % i, 4)]}, FEEL_I2))
             g = self.write("g%d.txt" % i, "app/main.js\n")
-            jobs.append(["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-%d" % i, "--folder", "app"])
+            (self.repo / "app").mkdir(exist_ok=True)
+            (self.repo / "app" / ("f%d.css" % i)).write_text("x\n", encoding="utf-8")
+            jobs.append(["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-%d" % i, "--folder", "app",
+                         "--repo", self.repo])
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             rs = list(pool.map(lambda a: run(*a), jobs))
         self.assertTrue(all(r.returncode == 0 for r in rs), [r.stderr for r in rs])
@@ -358,6 +379,60 @@ class Mark(Base):
     def test_a_path_with_dot_dot_matches_the_diff(self):
         data = check_json({"I2": [finding("I2", "../shared/a.css", 4)]}, FEEL_I2)
         self.assertEqual(self.lines(self.mark(data, "shared/a.css\n", folder="app"))[0], FEEL_I2)
+
+    def test_an_absolute_folder_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        for folder in ("C:\\Users\\janedoe\\repo\\app", "c:/repo/app", "/home/pat/repo/app", "\\\\server\\share\\app"):
+            r = self.mark(data, "app/style.css\n", folder=folder, ok=False)
+            self.assertNotEqual(r.returncode, 0, folder)
+            self.assertIn("--folder", r.stderr)
+            self.assertEqual(self.bodies(), [], folder)
+
+    def test_an_absolute_file_path_is_refused(self):
+        for name in ("C:\\Users\\janedoe\\app\\style.css", "/home/pat/app/style.css"):
+            data = check_json({"I2": [finding("I2", name, 4)]}, FEEL_I2)
+            r = self.mark(data, "app/style.css\n", ok=False)
+            self.assertNotEqual(r.returncode, 0, name)
+            self.assertEqual(self.bodies(), [], name)
+
+    def test_a_wrong_relative_folder_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        (self.repo / "app").mkdir()
+        (self.repo / "app" / "style.css").write_text("x\n", encoding="utf-8")
+        r = self.mark(data, "app/style.css\n", folder="src", ok=False, make=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("src/style.css", r.stderr)
+        self.assertIn("not a file in the repo", r.stderr)
+        self.assertEqual(self.bodies(), [])
+
+    def test_a_path_out_of_the_repo_is_refused(self):
+        data = check_json({"I2": [finding("I2", "../../outside.css", 4)]}, FEEL_I2)
+        r = self.mark(data, "app/main.js\n", ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.bodies(), [])
+
+    def test_a_ticket_that_is_not_a_plain_id_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        for bad in (FAKE_EMAIL, "C:\\Users\\janedoe\\t-1", "t 1", "t-1\nInjected", ""):
+            r = self.mark(data, "app/main.js\n", ticket=bad, ok=False)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual(self.bodies(), [], bad)
+        for good in ("t-24", "197", "#123", "owner/repo#123"):
+            self.assertEqual(self.mark(data, "app/main.js\n", ticket=good).returncode, 0, good)
+
+    def test_no_email_or_user_folder_reaches_the_body(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        for kwargs in ({"folder": "C:\\Users\\janedoe\\repo\\app"}, {"ticket": FAKE_EMAIL}):
+            self.mark(data, "app/main.js\n", ok=False, **kwargs)
+        user = check_json({"I2": [finding("I2", "C:\\Users\\janedoe\\%s\\a.css" % FAKE_EMAIL, 4)]}, FEEL_I2)
+        self.mark(user, "app/main.js\n", ok=False)
+        self.assertEqual(self.bodies(), [])
+        self.mark(data, "app/main.js\n")
+        for f in [self.dir / "older-1.md", self.dir / "ledger.json"]:
+            text = f.read_text(encoding="utf-8")
+            self.assertNotIn(FAKE_EMAIL, text)
+            self.assertNotIn("janedoe", text)
+            self.assertNotIn("Users", text)
 
     def test_a_run_leaves_another_runs_lock_alone(self):
         import older

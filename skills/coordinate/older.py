@@ -2,7 +2,7 @@
 report, it does not start a fix round, and it does not block. The first time one shows, it gets one ticket body
 on disk and one entry in a small ledger. A later run reads the ledger, names that ticket, and writes nothing more.
 
-    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 [--folder app]
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree> [--folder app]
     python run.py older list  --dir <run folder>/older
     python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
 
@@ -28,6 +28,10 @@ LEDGER = "ledger.json"
 LOCK = "ledger.lock"
 STALE = 120  # seconds; a lock older than this was left by a run that died
 ISSUE = re.compile(r"[^\s(),;]+")
+# A path that names a drive, a root or a server share. A body and the ledger hold only repo paths.
+ABSOLUTE = re.compile(r"^(?:[A-Za-z]:|[/\\]|~)")
+# A plain ticket id: t-24, 197, #123 or owner/repo#123. Never a path, an address or two words.
+TICKET = re.compile(r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#?[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 OLDER_MARK = re.compile(r" \| older \(([^()]*)\)")
 FAIL_IDS = re.compile(r"(?:^| \| )fail \d+ \(([^()]*)\)")
 # One item of the report's Older line: the line, the file with its line numbers, and the ticket.
@@ -62,15 +66,23 @@ def _fails(check):
             for lid, rec in check["lines"].items() if rec.get("result") == "fail"}
 
 
-def split(check, changed, folder=""):
+def split(check, changed, folder="", repo=None):
     """(older, still failing). older maps each line whose every fail is in a file the diff does not touch to
-    {repo path: [line numbers]}. A fail with no file (a probe on a page) is never older."""
+    {repo path: [line numbers]}. A fail with no file (a probe on a page) is never older. An older path must be a
+    file in repo, so a wrong --folder cannot pass a changed file as older."""
+    if ABSOLUTE.match(folder or ""):
+        raise ValueError("--folder %r is not a path in the repo; give the app folder's path from the repo root" % folder)
     older, still = {}, []
     for lid, fails in _fails(check).items():
         where = {}
         for f in fails:
             part = f.get("part") or {}
+            if part.get("file") and ABSOLUTE.match(str(part["file"])):
+                raise ValueError("the check names a file by a full path, not a path in the project; run it with "
+                                 "--project <app folder> again")
             path = _path(folder, part["file"]) if part.get("file") else None
+            if path is not None and (path == ".." or path.startswith("../")):
+                raise ValueError("the check names %s, which is outside the repo; check --folder" % path)
             if path is None or path in changed:
                 where = None
                 break
@@ -83,6 +95,10 @@ def split(check, changed, folder=""):
             if isinstance(part.get("line"), int) and part["line"] not in where[path]:
                 where[path].append(part["line"])
         if where:
+            if repo is not None:
+                missing = sorted(p for p in where if not (Path(repo) / p).is_file())
+                if missing:
+                    raise ValueError("%s is not a file in the repo %s; check --folder and --repo" % (missing[0], repo))
             older[lid] = where
         else:
             still.append(lid)
@@ -179,12 +195,14 @@ def body(lid, path, rows, ticket, words):
     return title, "\n".join(lines)
 
 
-def mark(check, changed, folder_out, ticket, folder=""):
+def mark(check, changed, folder_out, ticket, folder="", repo=None):
     """The report's Feel and Older lines, the lines still failing, and the new tickets as (id, title, body file).
     Writes a body and a ledger entry the first time an older fault shows; a later run only names it."""
+    if not TICKET.fullmatch(ticket or ""):
+        raise ValueError("--ticket %r is not a plain ticket id, such as t-24, #123 or owner/repo#123" % ticket)
     if not changed:
         raise ValueError("the diff names no file; pass the ticket's diff or its git diff --name-only list")
-    older, still = split(check, changed, folder)
+    older, still = split(check, changed, folder, repo)
     feel = check["feel"]
     if not older:
         return feel, "Older: none", _order(feel, still), []

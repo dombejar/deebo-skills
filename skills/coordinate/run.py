@@ -8,7 +8,7 @@
     python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word]
     python run.py picks  --state run-state.json
     python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
-    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 [--folder app]
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree> [--folder app]
     python run.py older list  --dir <run folder>/older
     python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
     python run.py map check --map FEATURE-MAP.md
@@ -37,6 +37,7 @@ report checks a builder's report against the shape in the run's BUILD-RULES.md, 
     An older mark needs an Older line that lists each marked line with its file, line numbers and ticket. With --diff, an Older item in a file the diff changed is refused.
 older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
     It prints the report's Feel line with the older mark, its Older line, and the lines still failing. --folder is the scanned folder's path in the repo. Left out, a fail whose file the diff names under a folder is refused, not marked older.
+    An absolute --folder or file path is refused, and so is an older path that is not a file in --repo, so a wrong folder cannot pass a changed file as older. --ticket must be a plain id.
     The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
     An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
 older list prints a gh issue create --body-file command for each ticket not filed yet, or "nothing to file".
@@ -1448,6 +1449,7 @@ def main(argv=None):
     om.add_argument("--dir", required=True, help="<run folder>/older: the ledger and the ticket bodies")
     om.add_argument("--ticket", required=True, help="the ticket whose report this is")
     om.add_argument("--folder", default="", help="the scanned folder's path in the repo, as the diff names files")
+    om.add_argument("--repo", required=True, help="the repo root (your worktree); an older path must be a file in it")
     os_.add_parser("list").add_argument("--dir", required=True)
     of = os_.add_parser("filed")
     of.add_argument("--dir", required=True)
@@ -1656,7 +1658,7 @@ def main(argv=None):
                 return
             check = json.loads(Path(a.check).read_text(encoding="utf-8-sig"))
             changed = older.changed_files(Path(a.diff).read_text(encoding="utf-8-sig"))
-            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder)
+            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder, a.repo)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise SystemExit("run.py: %s" % e)
         print(feel)
