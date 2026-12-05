@@ -1,0 +1,7 @@
+.dark {
+  --surface: #121212;
+  --modal-backdrop-bg: #000;
+  --overlay-bg: #000000;
+  --scrim-background: #000;
+  --shadow-bg: #000;
+}

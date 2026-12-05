@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:5", "value": "falls up, while the shadow at style.css:2 falls down", "result": "warn"}
