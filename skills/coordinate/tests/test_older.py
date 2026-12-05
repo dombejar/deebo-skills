@@ -59,7 +59,7 @@ def finding(line, file=None, at=1, value="x", result="fail", page=None):
 
 def check_json(lines, feel):
     """check.py --json output: lines maps an id to its findings."""
-    return {"app": "phone", "project": "app", "pages": [], "feel": feel,
+    return {"app": "phone", "project": None, "pages": [], "feel": feel,
             "lines": {k: {"result": "fail" if any(f["result"] == "fail" for f in v) else "pass", "findings": v}
                       for k, v in lines.items()}}
 
@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
         f.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
         return f
 
-    def files(self, check, folder):
+    def files(self, check, folder):  # noqa: C901
         """Make each file the check names in the stand-in repo, so older mark finds it there."""
         import older
         for rec in check.get("lines", {}).values() if isinstance(check, dict) else ():
@@ -94,11 +94,18 @@ class Base(unittest.TestCase):
                 (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
                 (self.repo / path).write_text("x\n", encoding="utf-8")
 
-    def mark(self, check, changed, ticket="t-1", folder="app", ok=True, make=True):
+    def mark(self, check, changed, ticket="t-1", folder="app", ok=True, make=True, project=None):
+        """Run older mark. The check's project field is the stand-in repo's project folder: project, or else the
+        folder when it is a plain path, or else app."""
+        import older
+        if project is None:
+            project = folder if folder is not None and not older.ABSOLUTE.match(folder) else "app"
+        if isinstance(check, dict) and "lines" in check:
+            check = dict(check, project=str(self.repo / older._clean(project)))
         c = self.write("check.json", check)
         g = self.write("changed.txt", changed)
         if make:
-            self.files(check, folder)
+            self.files(check, older._clean(project))
         args = ["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", ticket, "--repo", self.repo]
         if folder is not None:
             args += ["--folder", folder]
@@ -262,13 +269,11 @@ class Mark(Base):
         out = self.lines(self.mark(data, "app/main.js\n"))
         self.assertEqual(out[0], FEEL_I2 + " | older (I2)")
 
-    def test_the_folder_maps_the_scan_paths_to_the_diff_paths(self):
+    def test_the_check_project_maps_the_scan_paths_to_the_diff_paths(self):
         data = check_json({"I2": [finding("I2", "css/style.css", 4)]}, FEEL_I2)
-        self.assertEqual(self.lines(self.mark(data, "web/app/css/style.css\n", folder="web/app"))[0], FEEL_I2)
-        out = self.lines(self.mark(data, "css/style.css\n", folder=None))
-        self.assertEqual(out[0], FEEL_I2)
-        self.assertEqual(self.lines(self.mark(data, "app/main.js\n", folder=None))[0], FEEL_I2 + " | older (I2)")
-        self.assertNotEqual(self.mark(data, "app/css/style.css\n", folder=None, ok=False).returncode, 0)
+        self.assertEqual(self.lines(self.mark(data, "web/app/css/style.css\n", folder=None, project="web/app"))[0], FEEL_I2)
+        self.assertEqual(self.lines(self.mark(data, "css/style.css\n", folder=None, project=""))[0], FEEL_I2)
+        self.assertEqual(self.lines(self.mark(data, "app/main.js\n", folder=None, project=""))[0], FEEL_I2 + " | older (I2)")
 
     def test_a_folder_written_with_dots_or_backslashes_still_maps(self):
         data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
@@ -347,7 +352,8 @@ class Mark(Base):
         import concurrent.futures
         jobs = []
         for i in range(6):
-            c = self.write("c%d.json" % i, check_json({"I2": [finding("I2", "f%d.css" % i, 4)]}, FEEL_I2))
+            c = self.write("c%d.json" % i, dict(check_json({"I2": [finding("I2", "f%d.css" % i, 4)]}, FEEL_I2),
+                                                 project=str(self.repo / "app")))
             g = self.write("g%d.txt" % i, "app/main.js\n")
             (self.repo / "app").mkdir(exist_ok=True)
             (self.repo / "app" / ("f%d.css" % i)).write_text("x\n", encoding="utf-8")
@@ -370,11 +376,39 @@ class Mark(Base):
         self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
         self.assertFalse(lock.exists())
 
-    def test_a_missing_folder_that_would_hide_a_fail_is_refused(self):
+    def test_with_no_folder_the_check_project_is_used(self):
         data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
-        r = self.mark(data, "app/style.css\n", folder=None, ok=False)
+        self.assertEqual(self.lines(self.mark(data, "app/style.css\n", folder=None, project="app"))[0], FEEL_I2)
+
+    def test_a_wrong_folder_beside_a_file_of_the_same_name_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        for d in ("app", "src"):
+            (self.repo / d).mkdir(exist_ok=True)
+            (self.repo / d / "style.css").write_text("x\n", encoding="utf-8")
+        for folder in ("src", "app/../src"):
+            r = self.mark(data, "app/style.css\n", folder=folder, project="app", ok=False, make=False)
+            self.assertNotEqual(r.returncode, 0, folder)
+            self.assertIn("--folder", r.stderr)
+            self.assertIn("app", r.stderr)
+            self.assertEqual(self.bodies(), [], folder)
+        out = self.lines(self.mark(data, "app/style.css\n", folder=None, project="app", make=False))
+        self.assertEqual(out, [FEEL_I2, "Older: none"])
+
+    def test_a_check_project_outside_the_repo_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        c = self.write("check.json", dict(data, project=str(self.d / "elsewhere" / "app")))
+        g = self.write("changed.txt", "app/main.js\n")
+        r = run("older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-1", "--repo", self.repo)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("--folder app", r.stderr)
+        self.assertIn("outside", r.stderr)
+
+    def test_a_check_with_no_project_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        c = self.write("check.json", data)
+        g = self.write("changed.txt", "app/main.js\n")
+        r = run("older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-1", "--repo", self.repo)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--project", r.stderr)
 
     def test_a_path_with_dot_dot_matches_the_diff(self):
         data = check_json({"I2": [finding("I2", "../shared/a.css", 4)]}, FEEL_I2)
@@ -399,11 +433,16 @@ class Mark(Base):
         data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
         (self.repo / "app").mkdir()
         (self.repo / "app" / "style.css").write_text("x\n", encoding="utf-8")
-        r = self.mark(data, "app/style.css\n", folder="src", ok=False, make=False)
+        r = self.mark(data, "app/style.css\n", folder="src", project="app", ok=False, make=False)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("src/style.css", r.stderr)
-        self.assertIn("not a file in the repo", r.stderr)
+        self.assertIn("src", r.stderr)
         self.assertEqual(self.bodies(), [])
+
+    def test_an_older_path_that_is_not_in_the_repo_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        r = self.mark(data, "app/main.js\n", ok=False, make=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a file in the repo", r.stderr)
 
     def test_a_path_out_of_the_repo_is_refused(self):
         data = check_json({"I2": [finding("I2", "../../outside.css", 4)]}, FEEL_I2)

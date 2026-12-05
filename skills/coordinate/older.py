@@ -2,7 +2,7 @@
 report, it does not start a fix round, and it does not block. The first time one shows, it gets one ticket body
 on disk and one entry in a small ledger. A later run reads the ledger, names that ticket, and writes nothing more.
 
-    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree> [--folder app]
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree>
     python run.py older list  --dir <run folder>/older
     python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
 
@@ -195,6 +195,21 @@ def body(lid, path, rows, ticket, words):
     return title, "\n".join(lines)
 
 
+def project_folder(check, repo):
+    """The scanned folder's path in the repo, from check.py's own "project" field. A relative field is read from the
+    folder this command runs in, as check.py read it."""
+    proj = check.get("project")
+    if not isinstance(proj, str) or not proj.strip():
+        raise ValueError("the check output names no project folder; run ui-ux/check.py with --project <app folder>")
+    here, root = Path(proj).resolve(), Path(repo).resolve()
+    try:
+        rel = here.relative_to(root)
+    except ValueError:
+        raise ValueError("the check's project folder is outside the repo %s; run check.py and this command from your "
+                         "worktree, and pass it as --repo" % repo) from None
+    return _clean(rel.as_posix())
+
+
 def mark(check, changed, folder_out, ticket, folder="", repo=None):
     """The report's Feel and Older lines, the lines still failing, and the new tickets as (id, title, body file).
     Writes a body and a ledger entry the first time an older fault shows; a later run only names it."""
@@ -202,6 +217,15 @@ def mark(check, changed, folder_out, ticket, folder="", repo=None):
         raise ValueError("--ticket %r is not a plain ticket id, such as t-24, #123 or owner/repo#123" % ticket)
     if not changed:
         raise ValueError("the diff names no file; pass the ticket's diff or its git diff --name-only list")
+    if repo is not None and _fails(check) and any((f.get("part") or {}).get("file")
+                                                 for fails in _fails(check).values() for f in fails):
+        if folder and ABSOLUTE.match(folder):
+            raise ValueError("--folder %r is not a path in the repo; leave it out, the check's project folder is used" % folder)
+        found = project_folder(check, repo)
+        if folder and _clean(posixpath.normpath(_clean(folder) or ".")) != found:
+            raise ValueError("--folder %s is not the folder the check scanned, %s; leave --folder out"
+                             % (folder, found or "the repo root"))
+        folder = found
     older, still = split(check, changed, folder, repo)
     feel = check["feel"]
     if not older:
