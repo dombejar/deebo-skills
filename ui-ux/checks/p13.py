@@ -7,7 +7,7 @@ too soon. A next note that waits over 150 ms is not at once.
 """
 from __future__ import annotations
 
-from probelib import hover_notes, wait_note
+from probelib import block_writes, hover_notes, wait_note
 from scanlib import house_result
 from uiux_core import FAIL, Finding, number
 
@@ -19,6 +19,7 @@ NEXT_MS = 150
 
 
 def measure(page, run):
+    block_writes(page)   # it only hovers; a hover handler still writes nothing
     notes = hover_notes(page)
     if not notes:
         return

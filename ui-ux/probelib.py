@@ -315,14 +315,15 @@ def explore(page, run, close: bool = False) -> dict:
     """Opens each part a person taps, and closes it again when `close`.
 
     Returns {"load": [motions at load], "steps": [{"part", "press", "open", "close"}],
-    "risky": [{"name", "risky"}]}, where each motion is a recorder entry. Writes are
-    blocked first (block_writes). A part the guard calls risky is not tapped: it is
-    listed in "risky", for risky_findings, unless the project lists it in safe_to_tap. A motion on the tapped part itself,
-    or on a small part inside it (PRESS_TAGS), is its press, kept apart in
-    "press". When a second tap cannot close what opened, it presses Escape,
-    then taps a point on no part (rest_point), as on a backdrop. Motion the
-    page runs on its own, seen in AMBIENT_MS with no tap, is left out of each step. A hover look
-    is let run before each tap is marked. It stops tapping after BUDGET_S.
+    "risky": [{"name", "risky"}]}, where each motion is a recorder entry.
+    Writes are blocked first (block_writes). A part the guard calls risky is
+    not tapped: it goes in "risky", for risky_findings, unless the project
+    lists it in safe_to_tap. A motion on the tapped part itself, or on a small
+    part inside it (PRESS_TAGS), is its press, kept apart in "press". When a
+    second tap cannot close what opened, it presses Escape, then taps a point
+    on no part (rest_point), as on a backdrop. Motion the page runs on its
+    own, seen in AMBIENT_MS with no tap, is left out of each step. A hover
+    look is let run before each tap is marked. It stops tapping after BUDGET_S.
     """
     block_writes(page)
     start(page)
@@ -609,7 +610,6 @@ def block_writes(page) -> None:
     A second call on the same context does nothing."""
     if getattr(page.context, "_uiux_writes_blocked", False):
         return
-    page.context._uiux_writes_blocked = True
 
     def handle(route):
         if route.request.method in WRITES_OK:
@@ -617,6 +617,7 @@ def block_writes(page) -> None:
         else:
             route.abort()
     page.context.route("**/*", handle)
+    page.context._uiux_writes_blocked = True   # only once the route is in place
 
 
 def guard(loc) -> tuple[str, str]:
@@ -633,18 +634,26 @@ def guard(loc) -> tuple[str, str]:
 
 
 def risky_part(page, key: str) -> dict | None:
-    """{"name", "risky"} when the guard calls the marked part risky, else None."""
+    """None when the marked part is safe to tap. Else {"name", "risky"}, and
+    the part is not tapped: "risky" says why, or is "" when the guard could
+    not read the part (it fails closed; risky_findings leaves those out)."""
     try:
         name, why = guard(locate(page, key))
     except Exception:
-        return None   # gone from the page: the tap after this fails on its own
+        return {"name": key, "risky": ""}
     return {"name": name, "risky": why} if why else None
 
 
 def risky_findings(line: str, run, found: dict) -> list:
-    """A "not measured: risky control" finding for each part explore() did not tap."""
+    """A "not measured: risky control" finding for each part left untapped
+    because the guard calls it risky, once per name."""
     from probe_kit import risky_finding
-    return [risky_finding(line, run, c) for c in found.get("risky", [])]
+    seen, out = set(), []
+    for c in found.get("risky", []):
+        if c["risky"] and c["name"] not in seen:
+            seen.add(c["name"])
+            out.append(risky_finding(line, run, c))
+    return out
 
 
 def touch(loc, run) -> bool:

@@ -1,6 +1,7 @@
 """Every probe action is fenced (close fix): the shared tap and press paths ask the guard
-and block writes. A made-up page holds a risky button and a safe-looking one, and the
-click handler of each sends a DELETE fetch. The server must get no call but GETs."""
+and block writes. A made-up page holds a risky button and a safe-looking one. The click
+handler and the press handler of each send a DELETE fetch. The server must get no call
+but GETs."""
 from __future__ import annotations
 
 import json
@@ -16,8 +17,9 @@ HERE = Path(__file__).resolve().parent
 CHECK = HERE.parent / "check.py"
 
 # No stand-in meta: the guard must judge "Delete all" by its words. "Save" looks safe,
-# so the probes that tap it rely on the write block alone. Each tap first sends a GET
-# to /api/seen, so the server can tell the tap happened.
+# so the probes that tap or press it rely on the write block alone. Each tap first sends
+# a GET to /api/seen?<id>, and each press a GET to /api/seen?<id>-down, so the server
+# can tell the tap or the press happened.
 PAGE = b"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fence stand-in</title>
@@ -29,14 +31,14 @@ PAGE = b"""<!doctype html>
 </style></head>
 <body>
 <h1>Made-up list</h1>
-<button id="wipe" type="button" onclick="go(this)">Delete all</button>
-<button id="keep" type="button" onclick="go(this)">Save</button>
+<button id="wipe" type="button" onclick="go(this, '')" onpointerdown="go(this, '-down')">Delete all</button>
+<button id="keep" type="button" onclick="go(this, '')" onpointerdown="go(this, '-down')">Save</button>
 <div id="note">Done.</div>
 <script>
-function go(el) {
-  fetch('/api/seen?' + el.id).catch(() => {});
+function go(el, how) {
+  fetch('/api/seen?' + el.id + how).catch(() => {});
   fetch('/api/items', {method: 'DELETE'}).catch(() => {});
-  document.getElementById('note').classList.toggle('open');
+  if (!how) document.getElementById('note').classList.toggle('open');
 }
 </script>
 </body></html>
@@ -96,11 +98,50 @@ def test_no_probe_sends_a_write_and_each_names_the_risky_button(line, server):
     writes = [c for c in calls if c[0] not in ("GET", "HEAD")]
     assert writes == [], (writes, out)
     assert ("GET", "/api/seen?wipe") not in calls, out          # the risky button was never tapped
+    assert ("GET", "/api/seen?wipe-down") not in calls, out     # nor pressed
     risky = [ln for ln in res.stdout.splitlines()
              if ln.startswith(f"{line} not measured") and 'button#wipe "Delete all"' in ln]
     if line == "F3":
         assert not risky, out                                  # F3 never picks a button that does not say save
     else:
         assert risky and "risky control" in risky[0], out
-    if line != "H4":                                           # H4 presses and slides off: it clicks nothing
+    if line == "H4":                                           # H4 presses and slides off: it clicks nothing
+        assert ("GET", "/api/seen?keep-down") in calls, (calls, out)  # the safe-looking button was pressed
+    else:
         assert ("GET", "/api/seen?keep") in calls, (calls, out)  # the safe-looking button was tapped
+
+
+def test_risky_findings_name_each_risky_part_once_and_skip_unread_ones():
+    sys.path.insert(0, str(HERE.parent))
+    import probelib
+
+    class Run:
+        label = "t"
+        app = "phone"
+    found = {"risky": [{"name": 'button "Delete"', "risky": "delete"},
+                       {"name": 'button "Delete"', "risky": "delete"},
+                       {"name": "7", "risky": ""}]}     # "" is a part the guard could not read
+    got = probelib.risky_findings("I1", Run, found)
+    assert [f.part["element"] for f in got] == ['button "Delete"']
+
+
+@pytest.mark.browser
+def test_press_alone_blocks_writes_and_skips_a_risky_part(server):
+    # press() is called with no fence set up before it, so its own block_writes is what stops the DELETE.
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    sys.path.insert(0, str(HERE.parent))
+    import probelib
+    url, calls = server
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_context(viewport={"width": 375, "height": 812}).new_page()
+        page.goto(url)
+        probelib.start(page)
+        keys = {p["name"]: p["key"] for p in probelib.parts(page)}
+        assert probelib.press(page, keys['button#wipe "Delete all"']) is None
+        assert probelib.press(page, keys['button#keep "Save"']) is not None
+        page.wait_for_timeout(300)
+        browser.close()
+    assert ("GET", "/api/seen?wipe-down") not in calls, calls
+    assert ("GET", "/api/seen?keep-down") in calls, calls
+    assert [c for c in calls if c[0] not in ("GET", "HEAD")] == [], calls
