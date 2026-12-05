@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample shop</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+#sign-in { min-height: 48px; padding: 0 24px; font-size: 16px; background: #1d4ed8; color: #fff; border: 0; border-radius: 8px; }
+#account { display: none; align-items: center; gap: 4px; padding: 8px 24px; background: #f3f4f6; }
+#account button { height: 30px; width: 30px; padding: 0; font-size: 12px; }
+#account .note { color: #9ca3af; }
+</style></head>
+<body>
+<div id="account"><span id="account-name">Sam Sample</span> <span class="note">Member since 2026</span>
+  <button id="bell" aria-label="Messages">!</button><button id="leave" aria-label="Leave">x</button></div>
+<main>
+  <h1>Sample shop</h1>
+  <p>Made-up goods for a made-up test.</p>
+  <button id="sign-in">Sign in as Sam</button>
+</main>
+<script>
+  // A made-up sign-in: the page remembers it in localStorage, as many apps do.
+  const show = () => {
+    const on = localStorage.getItem('shop-user') === 'sam';
+    document.getElementById('account').style.display = on ? 'flex' : 'none';
+    document.getElementById('sign-in').style.display = on ? 'none' : '';
+  };
+  document.getElementById('sign-in').addEventListener('click', () => { localStorage.setItem('shop-user', 'sam'); show(); });
+  show();
+</script>
+</body></html>
