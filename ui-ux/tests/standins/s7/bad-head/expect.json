@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "desk", "part": "index.html:10", "value": "the header of a number column, Total, aligns left", "result": "warn"}
