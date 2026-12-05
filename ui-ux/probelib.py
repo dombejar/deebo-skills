@@ -638,7 +638,9 @@ def risky_part(page, key: str) -> dict | None:
     the part is not tapped: "risky" says why, or is "" when the guard could
     not read the part (it fails closed; risky_findings leaves those out)."""
     try:
-        name, why = guard(locate(page, key))
+        loc = locate(page, key)
+        loc.wait_for(state="attached", timeout=2000)   # a part gone from the page costs 2 s, not 30
+        name, why = guard(loc)
     except Exception:
         return {"name": key, "risky": ""}
     return {"name": name, "risky": why} if why else None
