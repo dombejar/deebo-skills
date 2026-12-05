@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "button#slow", "value": "ms, middle of 3 runs", "limit": "1000 ms"}

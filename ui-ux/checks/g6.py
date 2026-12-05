@@ -5,6 +5,10 @@ Google Fonts link) with no font-display; url() fonts with no @font-face that
 sets size-adjust or ascent-override; an HTML project with url() fonts and no
 <link rel="preload" as="font">. A project that imports next/font skips the
 last two. Leaves out comments and fonts loaded some other way (JS).
+
+The probe half reads every font the page declares (document.fonts, which
+holds the @font-face rules of every style sheet, other sites' too). A font
+whose font-display is left at auto says nothing about how it loads: a fault.
 """
 from __future__ import annotations
 
@@ -60,3 +64,40 @@ def scan_project(files):
         yield Finding(LINE, FAIL, where, "no matched fallback (@font-face with size-adjust)", LIMIT)
     if html_files and not preload:
         yield Finding(LINE, FAIL, where, 'no <link rel="preload" as="font">', LIMIT)
+
+
+# The probe half (ticket 189). Reads each @font-face rule the page can read;
+# a face with no url() is a fallback and loads nothing, as in the scan. A
+# style sheet from another site cannot be read, so its fonts are taken from
+# document.fonts, which cannot tell a fallback apart.
+FONTS = r"""() => {
+  const out = new Map(), read = new Set();
+  const note = (family, display) => {
+    family = family.trim().replace(/^["']|["']$/g, '');
+    if (!out.has(family) || display === 'auto') out.set(family, display);
+  };
+  const walk = rules => {
+    for (const r of rules) {
+      if (r instanceof CSSFontFaceRule) {
+        const family = r.style.getPropertyValue('font-family');
+        read.add(family.trim().replace(/^["']|["']$/g, ''));
+        if (!/url\(/i.test(r.style.getPropertyValue('src'))) continue;
+        note(family, r.style.getPropertyValue('font-display') || 'auto');
+      } else if (r.cssRules) walk(r.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try { walk(sheet.cssRules); } catch (e) { /* another site's sheet */ }
+  }
+  for (const f of document.fonts) {
+    if (!read.has(f.family.replace(/^["']|["']$/g, ''))) note(f.family, f.display);
+  }
+  return [...out.entries()];
+}"""
+
+
+def measure(page, run):
+    for family, display in page.evaluate(FONTS):
+        if display == "auto":
+            yield Finding(LINE, FAIL, {"page": run.label, "element": family},
+                          "font-display auto", "font-display set")
