@@ -14,7 +14,8 @@ probe checks, and saves a result file. `check.py --result <result.json>`
 reads it and gives the verdict a probe run on the page gives. A result file
 names the probe that made it; one from an older probe is refused.
 
-Playwright is imported inside run_probes, never at the top: the scan must run on a machine with no browser.
+Playwright is imported inside run_probes, never at the top: the scan must
+run on a machine with no browser.
 
 Each check gets a fresh browser context and page of its own, so one check
 cannot disturb the next. It gets the real Playwright page: it may tap, wait
@@ -159,33 +160,47 @@ class ResultError(Exception):
     """A result file that cannot be read as this probe's own."""
 
 
-def probe_files() -> list[Path]:
-    """The files whose words make the probe: this file, its helpers, the list
-    and every check. A change to any of them makes a new probe."""
-    names = ["probe.py", "probelib.py", "probe_kit.py", "uiux_core.py", "lines.jsonl"]
-    return [HERE / n for n in names if (HERE / n).is_file()] + sorted((HERE / "checks").glob("*.py"))
+def probe_files(checks_dir=None) -> list[Path]:
+    """The files whose words make the probe: every Python file of ui-ux (the
+    probe, its helpers and anything a check imports), the list and every
+    check. A change to any of them makes a new probe."""
+    checks = Path(checks_dir) if checks_dir else HERE / "checks"
+    return sorted(HERE.glob("*.py")) + [HERE / "lines.jsonl"] + sorted(checks.glob("*.py"))
 
 
-def probe_version() -> str:
+def probe_version(checks_dir=None) -> str:
     """This probe's name: the first 12 hex digits of a hash over its files."""
     h = hashlib.sha256()
-    for f in probe_files():
+    for f in probe_files(checks_dir):
         h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()[:12]
 
 
+def project_inputs() -> dict:
+    """What the probe checks read from the project file while they measure:
+    the controls safe to tap, and the design file with its scales. A result
+    file keeps it, so a reader with other values is refused."""
+    from uiux_core import design_path, safe_to_tap
+    design = design_path()
+    digest = None
+    if design is not None and Path(design).is_file():
+        digest = hashlib.sha256(Path(design).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
+    return {"safe_to_tap": sorted(safe_to_tap()), "design_file": digest}
+
+
 def save_result(path, app: str, pages: list[str], state: bool, lines: list[str],
-                unready: list[Finding], findings: list[Finding], failed: list[str]) -> None:
+                unready: list[Finding], findings: list[Finding], failed: list[str], checks_dir=None) -> None:
     """Writes what the probe found, before the project file or the house rule
     moves any fail to warn: the check that reads it applies them."""
-    data = {"probe": {"format": RESULT_FORMAT, "version": probe_version()}, "app": app, "pages": pages,
-            "state": state, "lines": lines, "unready": [f.as_dict() for f in unready],
+    data = {"probe": {"format": RESULT_FORMAT, "version": probe_version(checks_dir)}, "app": app, "pages": pages,
+            "state": state, "lines": lines, "project": project_inputs(),
+            "unready": [f.as_dict() for f in unready],
             "findings": [f.as_dict() for f in findings], "failed_loads": failed,
             "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     Path(path).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def read_result(path) -> dict:
+def read_result(path, checks_dir=None) -> dict:
     """A result file made by this probe, with its findings as Finding objects.
     Raises ResultError, saying why, for a missing or broken file, or one made
     by an older probe."""
@@ -199,21 +214,26 @@ def read_result(path) -> dict:
         raise ResultError(f"{p.name} is not a result file: {exc}") from None
     if not isinstance(data, dict) or "findings" not in data:
         raise ResultError(f"{p.name} is not a result file: it holds no findings")
+    version = probe_version(checks_dir)
     again = "Run the click test again, so this probe makes the file."
     fmt = made_by.get("format") if isinstance(made_by, dict) else None
     if not isinstance(fmt, int) or fmt < RESULT_FORMAT:
         raise ResultError(f"{p.name} comes from an older probe: its result format is "
                           f"{fmt if fmt is not None else 'none'}, "
-                          f"and this probe ({probe_version()}) reads format {RESULT_FORMAT}. {again}")
+                          f"and this probe ({version}) reads format {RESULT_FORMAT}. {again}")
     if fmt > RESULT_FORMAT:
         raise ResultError(f"{p.name} comes from a newer probe (result format {fmt}); "
-                          f"this probe ({probe_version()}) reads format {RESULT_FORMAT}. Update this copy of ui-ux.")
-    if made_by.get("version") != probe_version():
+                          f"this probe ({version}) reads format {RESULT_FORMAT}. Update this copy of ui-ux.")
+    if made_by.get("version") != version:
         raise ResultError(f"{p.name} comes from an older probe, or another copy of it: it was made by probe "
-                          f"{made_by.get('version')}, and this is probe {probe_version()}. "
+                          f"{made_by.get('version')}, and this is probe {version}. "
                           f"Its checks differ, so its verdict could too. {again}")
+    shapes = {"app": str, "pages": list, "lines": list, "project": dict, "unready": list, "findings": list}
+    for key, kind in shapes.items():
+        if not isinstance(data.get(key), kind):
+            raise ResultError(f"{p.name} is not a result file: its {key} is missing or not a {kind.__name__}")
     try:
-        data["unready"] = [Finding(**f) for f in data.get("unready", [])]
+        data["unready"] = [Finding(**f) for f in data["unready"]]
         data["findings"] = [Finding(**f) for f in data["findings"]]
     except TypeError as exc:
         raise ResultError(f"{p.name} is not a result file: a finding is not whole ({exc})") from None

@@ -75,7 +75,7 @@ def main(argv=None) -> int:
             return refuse("pass --result or --page, not both: a result file holds the pages its probe opened")
         from probe import ResultError, read_result
         try:
-            saved = read_result(args.result)
+            saved = read_result(args.result, args.checks_dir)
         except ResultError as exc:
             return refuse(str(exc))
     if args.save and not args.page:
@@ -84,6 +84,14 @@ def main(argv=None) -> int:
         return refuse("--state needs --page: the pages open with that storage")
     if args.state and not Path(args.state).is_file():
         return refuse(f"no storage file at {args.state}. A click test saves it with context.storageState().")
+    if args.state:
+        try:
+            if not isinstance(json.loads(Path(args.state).read_text(encoding="utf-8")), dict):
+                raise ValueError("it is not a JSON object")
+        except (OSError, ValueError) as exc:
+            return refuse(f"{Path(args.state).name} is not a storage file: {exc}")
+    if args.save and not Path(args.save).resolve().parent.is_dir():
+        return refuse(f"no folder for {args.save}: make the folder first, then the probe saves the file there")
 
     project = Path(args.project) if args.project else None
     if project is not None and not project.is_dir():
@@ -101,6 +109,16 @@ def main(argv=None) -> int:
         if args.app and args.app.strip().lower() != saved["app"]:
             return refuse(f"{Path(args.result).name} was measured at {saved['app']} size, not {args.app}. "
                           "Run the click test again with that app.")
+        if not args.app and pf is not None and pf.app and pf.app != saved["app"]:
+            return refuse(f"{Path(args.result).name} was measured at {saved['app']} size, but {pf.path.name} "
+                          f"says {pf.app}. Pass --app {saved['app']}, or run the click test again with that app.")
+        from probe import project_inputs
+        if project_inputs() != saved["project"]:
+            here = pf.path.name if pf is not None else "no project file"
+            return refuse(f"{Path(args.result).name} was probed with other project values than {here} gives: "
+                          "the controls safe to tap, or the design file's scales. "
+                          "The probe reads them while it measures. "
+                          "Run the click test again with this --project-file passed to probe.py.")
         app, app_from = saved["app"], Path(args.result).name
     elif args.app and args.app.strip():
         app, app_from = args.app.strip().lower(), "--app"
@@ -158,18 +176,20 @@ def main(argv=None) -> int:
                 asked.append(c.line)
             if part == "probe" and saved is not None:
                 continue   # the result file holds what the probe found, and what it could not run
-            before = len(findings)
+            missing = None
             if not c.load():
-                if not any(f.line == c.line and f.note == c.error for f in findings):
-                    findings.append(Finding(c.line, NOT_MEASURED, {}, note=c.error))
+                missing = Finding(c.line, NOT_MEASURED, {}, note=c.error)
             elif part not in c.parts():
-                findings.append(Finding(c.line, NOT_MEASURED, {}, note=f"the check holds no {part} yet"))
+                missing = Finding(c.line, NOT_MEASURED, {}, note=f"the check holds no {part} yet")
             else:
                 ready[part].append(c)
-            if part == "probe":
-                unready += findings[before:]
+            if missing is not None:
+                if part == "probe":
+                    unready.append(missing)   # a result file keeps it, though the scan part said it first
+                if missing not in findings:
+                    findings.append(missing)
     if saved is not None:
-        findings += [f for f in saved["unready"] if f.line in asked]
+        findings += [f for f in saved["unready"] if f.line in asked and f not in findings]
 
     if project is not None:
         from scan import run_scans
@@ -184,7 +204,8 @@ def main(argv=None) -> int:
         findings += found
         if args.save:
             probed = [c.line for c in used if "probe" in c.kinds]
-            save_result(args.save, app, args.page, bool(args.state), probed, unready, found, failed_loads)
+            save_result(args.save, app, args.page, bool(args.state), probed, unready, found, failed_loads,
+                        args.checks_dir)
     elif saved is not None:
         from probe import size_text
         header.append(f"probe: result file {Path(args.result).name} (probe {saved['probe']['version']}, "

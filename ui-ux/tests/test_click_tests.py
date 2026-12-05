@@ -69,6 +69,8 @@ def saved(shop, tmp_path_factory):
     """The click test's result file, and the storage it signed in with."""
     if not NODE:
         pytest.skip("no node: the stand-in click test runs in Node")
+    if subprocess.run([NODE, "-e", "require('playwright')"], capture_output=True).returncode:
+        pytest.skip("no Playwright for Node: the stand-in click test needs it")
     out = tmp_path_factory.mktemp("click") / "ui-ux-result.json"
     res = click_test(shop, out)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -136,7 +138,8 @@ def _file(tmp_path, **change) -> Path:
             "findings": [{"line": "H1", "result": "fail", "part": {"page": "http://127.0.0.1:1/index.html",
                                                                    "element": 'button#x "x"'},
                           "value": "30 x 30 px", "limit": "44 x 44 px", "note": ""}],
-            "failed_loads": [], "made": "2026-12-05T00:00:00Z"}
+            "failed_loads": [], "made": "2026-12-05T00:00:00Z",
+            "project": {"safe_to_tap": [], "design_file": None}}
     data.update(change)
     f = tmp_path / "result.json"
     f.write_text(json.dumps(data), encoding="utf-8")
@@ -205,3 +208,78 @@ def test_a_state_file_must_be_there_and_needs_a_page(tmp_path):
 def test_a_result_format_that_is_not_a_number_is_refused(tmp_path):
     res = run("--result", _file(tmp_path, probe={"format": "1", "version": probe.probe_version()}))
     assert res.returncode == 2 and "older probe" in res.stderr, res.stderr
+
+
+@pytest.mark.parametrize("gone", ["app", "lines", "pages", "project"])
+def test_a_result_file_with_a_part_missing_is_refused(tmp_path, gone):
+    f = _file(tmp_path)
+    data = json.loads(f.read_text(encoding="utf-8"))
+    del data[gone]
+    f.write_text(json.dumps(data), encoding="utf-8")
+    res = run("--result", f)
+    assert res.returncode == 2 and "not a result file" in res.stderr and "Traceback" not in res.stderr, res.stderr
+
+
+def _project_file(tmp_path, data) -> Path:
+    pf = tmp_path / "ui-ux.json"
+    pf.write_text(json.dumps(data), encoding="utf-8")
+    return pf
+
+
+def test_a_project_file_the_probe_reads_while_measuring_must_match(tmp_path):
+    """safe_to_tap and the design file's scales are read while the probe measures, so the reader cannot add them."""
+    res = run("--result", _file(tmp_path), "--project-file", _project_file(tmp_path, {"safe_to_tap": ["button#d"]}))
+    assert res.returncode == 2 and "The probe reads them while it measures" in res.stderr, res.stderr
+    assert "--project-file" in res.stderr
+
+
+def test_a_project_file_that_only_moves_lines_is_read_with_the_result(tmp_path):
+    pf = _project_file(tmp_path, {"lines": {"H1": {"to": "warn", "reason": "A made-up reason to test the move."}}})
+    res = run("--result", _file(tmp_path), "--project-file", pf)
+    assert res.returncode == 0 and "H1 warn:" in res.stdout, res.stdout + res.stderr
+
+
+def test_a_project_file_with_another_app_is_refused(tmp_path):
+    res = run("--result", _file(tmp_path), "--project-file", _project_file(tmp_path, {"app": "desk"}))
+    assert res.returncode == 2 and "measured at phone size" in res.stderr and "desk" in res.stderr, res.stderr
+    pf = _project_file(tmp_path, {"app": "desk"})
+    assert run("--result", _file(tmp_path), "--project-file", pf, "--app", "phone").returncode == 1
+
+
+def test_save_to_a_missing_folder_and_a_broken_state_are_refused(tmp_path):
+    res = run("--app", "phone", "--page", "x.html", "--save", tmp_path / "no" / "r.json")
+    assert res.returncode == 2 and "no folder" in res.stderr, res.stderr
+    bad = tmp_path / "s.json"
+    bad.write_text("garbage", encoding="utf-8")
+    res = run("--app", "phone", "--page", "x.html", "--state", bad)
+    assert res.returncode == 2 and "not a storage file" in res.stderr, res.stderr
+
+
+def test_the_probe_version_changes_with_any_file_the_checks_import(tmp_path, monkeypatch):
+    copy = tmp_path / "ui-ux"
+    shutil.copytree(UIUX, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    monkeypatch.setattr(probe, "HERE", copy)
+    before = probe.probe_version()
+    (copy / "layoutlib.py").write_text((copy / "layoutlib.py").read_text(encoding="utf-8") + "\n# changed\n",
+                                       encoding="utf-8")
+    assert probe.probe_version() != before
+
+
+@pytest.mark.browser
+def test_a_check_that_does_not_load_stays_not_measured_in_the_result_file(tmp_path, shop):
+    """A check with a scan and a probe half that does not load is saved as not measured, never read as a pass."""
+    checks = tmp_path / "checks"
+    shutil.copytree(UIUX / "checks", checks, ignore=shutil.ignore_patterns("__pycache__"))
+    (checks / "g6.py").write_text((checks / "g6.py").read_text(encoding="utf-8") + "\ndef broken(:\n",
+                                  encoding="utf-8")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "index.html").write_text("<p>Made-up page</p>\n", encoding="utf-8")
+    out = tmp_path / "r.json"
+    made = run("--checks-dir", checks, "--app", "phone", "--project", proj, "--page", shop, "--line", "G6",
+               "--save", out)
+    assert "G6 not measured" in made.stdout, made.stdout + made.stderr
+    for extra in ([], ["--project", proj]):
+        res = run("--checks-dir", checks, "--result", out, "--line", "G6", *extra)
+        assert "lines: G6 not measured" in res.stdout, res.stdout + res.stderr
+        assert sum(ln.startswith("G6 not measured") for ln in res.stdout.splitlines()) == 1, res.stdout
