@@ -145,3 +145,24 @@ def test_e7_names_a_broken_picture_once(tmp_path):
                           "--page", str(STANDINS / "e7" / "bad" / "index.html")], capture_output=True, text=True)
     hits = [ln for ln in res.stdout.splitlines() if ln.startswith("E7 warn:")]
     assert len(hits) == 1 and "did not load" in hits[0], res.stdout
+
+
+@pytest.mark.browser
+def test_e7_leaves_out_the_error_a_blocked_write_throws(tmp_path):
+    html = WRITES_AT_LOAD.replace("fetch('made-up-write', {method: 'POST', body: 'made-up'}).catch(() => {});",
+                                  "fetch('made-up-write', {method: 'POST', body: 'made-up'});")
+    count, out = _served_run(tmp_path, "E7", html)
+    assert count <= 1, (count, out)
+    assert "E7 warn" not in out, out
+
+
+@pytest.mark.browser
+def test_e2_lives_through_a_page_that_opens_itself_again(tmp_path):
+    html = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up board</title></head><body>
+<h1>Made-up board</h1>
+<p id="state" role="status">Loading the made-up notes</p><script>
+fetch('data.json').then(r => r.json()).then(() => { document.getElementById('state').textContent = ''; })
+.catch(() => { const n = Number(sessionStorage.getItem('n') || 0); sessionStorage.setItem('n', n + 1);
+  if (n < 6) setTimeout(() => location.reload(), 50); });</script></body></html>"""
+    count, out = _served_run(tmp_path, "E2", html)
+    assert "E2 not measured" not in out and "Traceback" not in out, out

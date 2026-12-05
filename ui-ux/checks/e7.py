@@ -40,6 +40,10 @@ def measure(page, run):
     for text, where in errors:
         if where in fenced and "ERR_FAILED" in text:
             continue
+        if fenced and "Failed to fetch" in text:
+            continue   # the page's own write, stopped by the fence, threw
+        if where.split("?")[0].endswith("/favicon.ico"):
+            continue   # the browser asks for it, not the page
         if where and any(src and where.split("?")[0].endswith(src.split("?")[0].lstrip("./")) for src in broken):
             continue   # the broken picture, named above
         first = " ".join(text.split())[:WORDS]

@@ -5,14 +5,16 @@ or keydown listener, React's onChange or onInput, Vue's @input) that belongs to
 a search (search, query, filter, find or lookup is named nearby) and sends a
 request (fetch, axios, XHR, a jQuery call, a route change) must wait for the
 last key: a debounce, a throttle or a timer. A handler that names another
-function is read through to that function. With no wait, the search is named;
+function is read through to that function; an inline one is read to its own
+end. A handler on a select, a checkbox or a radio runs on a pick, not a key,
+and is left out. With no wait, the search is named;
 a wait under 100 ms is named with its time.
 """
 from __future__ import annotations
 
 import re
 
-from markup import MARKUP_FILES, SCRIPTS, blank_comments, line_of
+from markup import MARKUP_FILES, SCRIPTS, blank_comments, line_of, matching
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -45,7 +47,42 @@ def _body(text: str, name: str) -> str:
     short = re.escape(name.split(".")[-1])
     m = re.search(r"(?:function\s+%s\s*\(|(?:const|let|var)\s+%s\s*=|\b%s\s*\([^()]*\)\s*\{|\b%s\s*:\s*(?:async\s*)?(?:function|\())"
                   % (short, short, short, short), text)
-    return text[m.start():m.start() + REACH] if m else ""
+    if not m:
+        return ""
+    line_end = text.find("\n", m.end())
+    line_end = len(text) if line_end < 0 else line_end
+    brace = text.find("{", m.end(), line_end)   # a body opened on the same line
+    if brace >= 0:
+        end = matching(text, brace) + 1   # the function's own body, not the code after it
+    else:
+        end = line_end   # an arrow written on one line
+    return text[m.start():min(end, m.start() + REACH)]
+
+
+def _inline(text: str, m) -> str:
+    """An inline handler's own text: to the bracket or quote that closes it, at most REACH long."""
+    start = m.end()
+    opener = text.rfind("(", m.start(), m.end()) if text[m.start():m.end()].startswith("addEventListener") else -1
+    if opener < 0:
+        opener = max(text.rfind("{", m.start(), m.end()), -1)
+    if opener >= 0:
+        end = matching(text, opener)
+    else:   # a Vue or HTML attribute: to its closing quote
+        quote = text.rfind('"', m.start(), m.end()), text.rfind("'", m.start(), m.end())
+        q = max(quote)
+        end = text.find(text[q], q + 1) if q >= 0 else start + REACH
+        end = start + REACH if end < 0 else end
+    return text[start:min(end, start + REACH)]
+
+
+def _not_keys(text: str, m) -> bool:
+    """A handler written on a select, a checkbox or a radio: it runs on a pick, not on a key."""
+    if text[m.start():m.end()].startswith(("addEventListener", ".on")):
+        return False
+    tag = text.rfind("<", 0, m.start())
+    head = text[tag:m.start()]
+    return bool(re.match(r"<select\b", head, re.I)
+                or re.match(r"<input\b", head, re.I) and re.search(r"type\s*=\s*[\"'](?:checkbox|radio|range|color|file)", head, re.I))
 
 
 def _delays(text: str) -> list[int]:
@@ -55,13 +92,17 @@ def _delays(text: str) -> list[int]:
 def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for m in HANDLER.finditer(text):
+        if _not_keys(text, m):
+            continue
         name = next((g for g in m.groups() if g), None)
-        here = text[m.start():m.start() + REACH]
+        here = text[m.start():m.end()] + _inline(text, m)
         body = here
         if name and name.split(".")[0] not in KEYWORDS and not WAITS.fullmatch(name):
             body = here[:200] + "\n" + _body(text, name)
         else:  # an inline handler: read through the functions it calls in its first words
-            for called in dict.fromkeys(re.findall(r"([A-Za-z_$][\w$]*)\s*\(", here[:200])):
+            named = re.findall(r"([A-Za-z_$][\w$]*)\s*\(", here[:200])
+            named += re.findall(r"(?:debounce|throttle)\w*\(\s*([A-Za-z_$][\w$]*)\s*,", here[:200])  # debounce(lookUp, 20)
+            for called in dict.fromkeys(named):
                 if called not in CALLS_SKIPPED:
                     body += "\n" + _body(text, called)
         around = text[max(0, m.start() - BEFORE):m.start()] + here[:200] + body

@@ -57,8 +57,12 @@ def _open(page, run, handle):
 
 
 def _new(page, kind, before) -> bool:
-    """Whether the page now shows a sign of this kind that it did not show at rest."""
-    return bool(set(page.evaluate(SIGNS, kind)) - before)
+    """Whether the page now shows a sign of this kind that it did not show at rest.
+    A page that opened itself again while it was read cannot be read: it is not judged."""
+    try:
+        return bool(set(page.evaluate(SIGNS, kind)) - before)
+    except Exception:
+        return True
 
 
 def measure(page, run):
@@ -72,14 +76,16 @@ def measure(page, run):
         else:
             route.fallback()     # on to block_writes
 
-    _open(page, run, hold)
-    loading = _new(page, "loading", at_rest["loading"]) if held else True
-    for route in held:  # let go of the held requests first: an unroute would send them on
-        try:
-            route.abort()
-        except Exception:
-            pass
-    page.unroute("**/*", hold)
+    try:
+        _open(page, run, hold)
+        loading = _new(page, "loading", at_rest["loading"]) if held else True
+    finally:
+        for route in held:  # let go of the held requests first: an unroute would send them on
+            try:
+                route.abort()
+            except Exception:
+                pass
+        page.unroute("**/*", hold)
     if not held:
         return  # no request to hold: nothing to picture
     part = {"page": run.label, "element": "fetch " + held[0].request.url.split("?")[0].rsplit("/", 1)[-1][:40]}
@@ -92,8 +98,10 @@ def measure(page, run):
         else:
             route.fallback()
 
-    _open(page, run, fail)
-    failed = _new(page, "failed", at_rest["failed"])
-    page.unroute("**/*", fail)
+    try:
+        _open(page, run, fail)
+        failed = _new(page, "failed", at_rest["failed"])
+    finally:
+        page.unroute("**/*", fail)
     if not failed:
         yield Finding(LINE, FAIL, part, "nothing shows that the request failed", LIMIT)

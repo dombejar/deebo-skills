@@ -5,7 +5,8 @@ role="button") that holds an icon (an <svg>, an <img>, an <i>, an icon-font
 span such as material-icons, or a component named ...Icon or Icon...) and no
 words is named when it has no aria-label, aria-labelledby or title, its picture
 has no alt, and its svg has no <title>. An icon font's word ("delete") is not a
-name. A button whose words come from code ({label}, {{ label }}) is not judged.
+name. A button whose words come from code ({label}, {{ label }}), or whose
+attributes come from a spread ({...props}) or an Angular binding, is not judged.
 """
 from __future__ import annotations
 
@@ -33,6 +34,8 @@ CODE = re.compile(r"\{\{|\{(?!/)")
 
 def _named(tag) -> bool:
     """An aria-label, aria-labelledby or title with something in it (a binding counts)."""
+    if re.search(r"\{\s*\.\.\.|\[(?:attr\.)?(?:aria-label|aria-labelledby|title)\]", tag.attrs):
+        return True   # a spread ({...props}) or an Angular binding may carry the name
     return any((tag.attr(a) or "").strip() for a in ("aria-label", "ariaLabel", "aria-labelledby", "title"))
 
 

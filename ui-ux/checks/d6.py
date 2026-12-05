@@ -42,9 +42,13 @@ GROW = r"""(more) => {
     if (!node) continue;
     const keep = node.textContent, t = keep.trim();
     const before = read(el, node);
-    node.textContent = keep + t.repeat(2).slice(0, Math.ceil(t.length * more));
-    const after = read(el, node);
-    node.textContent = keep;
+    let after;
+    try {
+      node.textContent = keep + t.repeat(2).slice(0, Math.ceil(t.length * more));
+      after = read(el, node);
+    } finally {
+      node.textContent = keep;
+    }
     const what = (!before.cut && after.cut) ? 'the text is cut'
                : (!before.runs && after.runs) ? 'the text runs out of its box'
                : (!before.past && after.past) ? 'the part runs past its box'
