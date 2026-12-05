@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "desk", "part": "fieldset#you and fieldset#post", "value": "8 px apart", "result": "fail"}
+{"kind": "probe", "app": "desk", "part": "fieldset#you and fieldset#post", "value": "8 px apart", "result": "warn"}

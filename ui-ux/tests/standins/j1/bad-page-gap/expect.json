@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "desk", "part": "p#first", "value": "20 px apart"}
+{"kind": "probe", "app": "desk", "part": "p#first", "value": "20 px apart", "result": "warn"}
