@@ -90,6 +90,8 @@ def main(argv=None) -> int:
                 raise ValueError("it is not a JSON object")
         except (OSError, ValueError) as exc:
             return refuse(f"{Path(args.state).name} is not a storage file: {exc}")
+    if args.save and Path(args.save).is_dir():
+        return refuse(f"--save {args.save} is a folder: name the result file to write, such as ui-ux-result.json")
     if args.save and not Path(args.save).resolve().parent.is_dir():
         return refuse(f"no folder for {args.save}: make the folder first, then the probe saves the file there")
 
@@ -106,6 +108,15 @@ def main(argv=None) -> int:
     use_project(pf)
 
     if saved is not None:
+        name = Path(args.result).name
+        for lid in saved["lines"]:
+            if lid not in lines:
+                return refuse(f"{name} names line {lid}, which lines.jsonl does not hold. "
+                              "Run the click test again with this probe.")
+        for f in saved["unready"] + saved["findings"]:
+            if f.line not in saved["lines"]:
+                return refuse(f"{name} holds a finding for line {f.line}, which it says it did not probe. "
+                              "Run the click test again, so this probe makes the file.")
         if args.app and args.app.strip().lower() != saved["app"]:
             return refuse(f"{Path(args.result).name} was measured at {saved['app']} size, not {args.app}. "
                           "Run the click test again with that app.")
@@ -116,7 +127,7 @@ def main(argv=None) -> int:
         if project_inputs() != saved["project"]:
             here = pf.path.name if pf is not None else "no project file"
             return refuse(f"{Path(args.result).name} was probed with other project values than {here} gives: "
-                          "the controls safe to tap, or the design file's scales. "
+                          "the controls safe to tap, the design file's scales, or the jobs. "
                           "The probe reads them while it measures. "
                           "Run the click test again with this --project-file passed to probe.py.")
         app, app_from = saved["app"], Path(args.result).name

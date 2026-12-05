@@ -186,7 +186,10 @@ def project_inputs() -> dict:
     digest = None
     if design is not None and Path(design).is_file():
         digest = hashlib.sha256(Path(design).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
-    replayed = [{"name": j.name, "steps": j.steps, "taps": j.taps} for j in jobs() or []]
+    # A job's steps can hold typed words, such as a test login: keep a hash, never the words.
+    replayed = [{"name": j.name, "taps": j.taps,
+                 "steps": hashlib.sha256(json.dumps(j.steps, sort_keys=True).encode()).hexdigest()[:12]}
+                for j in jobs() or []]
     return {"safe_to_tap": sorted(safe_to_tap()), "design_file": digest, "jobs": replayed}
 
 
@@ -243,8 +246,14 @@ def read_result(path, checks_dir=None) -> dict:
         data["findings"] = [Finding(**f) for f in data["findings"]]
     except TypeError as exc:
         raise ResultError(f"{p.name} is not a result file: a finding is not whole ({exc})") from None
-    if not all(isinstance(f.part, dict) for f in data["unready"] + data["findings"]):
-        raise ResultError(f"{p.name} is not a result file: a finding's part is not a page and an element")
+    from types import SimpleNamespace
+    from uiux_core import _bad_finding
+    for f in data["unready"] + data["findings"]:
+        # Only what a check could give: the house rule and the project file decide warn, never the file.
+        why = (f"a finding with line {f.line!r}, not words" if not isinstance(f.line, str)
+               else _bad_finding(SimpleNamespace(line=f.line), f))
+        if why:
+            raise ResultError(f"{p.name} is not a result file: it holds {why}")
     return data
 
 

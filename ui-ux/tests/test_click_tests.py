@@ -312,7 +312,61 @@ def test_the_jobs_the_probe_replays_must_match(tmp_path):
     pf = _project_file(tmp_path, {"jobs": [{"name": "Buy socks", "steps": "buy.json", "taps": 1}]})
     res = run("--result", _file(tmp_path), "--project-file", pf)
     assert res.returncode == 2 and "The probe reads them while it measures" in res.stderr, res.stderr
-    same = {"safe_to_tap": [], "design_file": None,
-            "jobs": [{"name": "Buy socks", "steps": [{"do": "click", "role": "button", "name": "Add"}], "taps": 1}]}
+    import hashlib
+    steps = hashlib.sha256(json.dumps([{"do": "click", "role": "button", "name": "Add"}], sort_keys=True)
+                           .encode()).hexdigest()[:12]
+    same = {"safe_to_tap": [], "design_file": None, "jobs": [{"name": "Buy socks", "taps": 1, "steps": steps}]}
     res = run("--result", _file(tmp_path, project=same), "--project-file", pf)
     assert res.returncode == 1 and "H1 fail:" in res.stdout, res.stdout + res.stderr
+
+
+def _finding(**change) -> dict:
+    f = {"line": "H1", "result": "fail", "part": {"page": "http://127.0.0.1:1/index.html", "element": 'button#x "x"'},
+         "value": "30 x 30 px", "limit": "44 x 44 px", "note": ""}
+    f.update(change)
+    return f
+
+
+@pytest.mark.parametrize("change,why", [
+    ({"result": "ok"}, "'ok'"),
+    ({"result": "warn"}, "'warn'"),
+    ({"line": 7}, "line"),
+    ({"limit": None}, "limit"),
+])
+def test_a_finding_a_check_could_not_give_is_refused(tmp_path, change, why):
+    """The house rule and the project file decide fail or warn, never the file."""
+    res = run("--result", _file(tmp_path, findings=[_finding(**change)]))
+    assert res.returncode == 2 and "not a result file" in res.stderr and why in res.stderr, res.stderr
+    assert "Traceback" not in res.stderr
+
+
+def test_an_unknown_line_in_a_result_file_is_refused_and_named(tmp_path):
+    res = run("--result", _file(tmp_path, lines=["H1", "ZZ9"]))
+    assert res.returncode == 2 and "ZZ9" in res.stderr, res.stderr
+    res = run("--result", _file(tmp_path, findings=[_finding(line="ZZ9")]))
+    assert res.returncode == 2 and "ZZ9" in res.stderr, res.stderr
+    res = run("--result", _file(tmp_path, findings=[_finding(line="H2")]))   # a known line the file did not probe
+    assert res.returncode == 2 and "H2" in res.stderr, res.stderr
+
+
+def test_save_to_a_folder_is_refused(tmp_path):
+    res = run("--app", "phone", "--page", "x.html", "--save", tmp_path)
+    assert res.returncode == 2 and "is a folder" in res.stderr and "Traceback" not in res.stderr, res.stderr
+
+
+def test_typed_values_in_a_job_are_kept_as_a_hash(tmp_path):
+    """A job's fill steps can carry made-up logins: the result file keeps a hash of the steps, never the words."""
+    (tmp_path / "in.json").write_text(json.dumps({"steps": [
+        {"do": "fill", "label": "Password", "value": "made-up-secret-42"},
+        {"do": "click", "role": "button", "name": "Sign in"}]}), encoding="utf-8")
+    pf = _project_file(tmp_path, {"jobs": [{"name": "Sign in", "steps": "in.json", "taps": 1}]})
+    page = tmp_path / "index.html"
+    page.write_text("<p>Made-up page</p>\n", encoding="utf-8")
+    code = (f"import sys; sys.path.insert(0, {str(UIUX)!r}); import project, probe, uiux_core; "
+            f"uiux_core.use_project(project.read(__import__('pathlib').Path({str(pf)!r}), uiux_core.load_lines())); "
+            "import json; print(json.dumps(probe.project_inputs()))")
+    got = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+    assert got.returncode == 0, got.stderr
+    assert "made-up-secret-42" not in got.stdout
+    inputs = json.loads(got.stdout)
+    assert inputs["jobs"][0]["name"] == "Sign in" and len(inputs["jobs"][0]["steps"]) == 12
