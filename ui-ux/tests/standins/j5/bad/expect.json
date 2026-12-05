@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "div#sale", "value": "padding 8 px, gap 24 px", "result": "warn"}

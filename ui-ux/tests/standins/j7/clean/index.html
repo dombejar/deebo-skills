@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J7 stand-in</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; line-height: 24px; margin: 16px; }
+h1 { font-size: 32px; line-height: 40px; margin: 0 0 16px; }
+p { margin: 0 0 16px; }
+button, a.link { font: inherit; line-height: 24px; padding: 8px 16px; border: 1px solid #555; background: #eee; }
+a.link { display: inline-block; color: #123; text-decoration: none; }
+.icon { display: inline-block; width: 16px; height: 16px; vertical-align: middle; }
+.gap8 { margin-right: 8px; }
+.gap4 { margin-right: 4px; }
+.big { width: 64px; height: 64px; margin-right: 24px; }
+ul { list-style: none; padding: 0; margin: 16px 0 0; }
+li { display: flex; align-items: center; gap: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. Each icon sits 8 px or less from its text. The big picture is not an icon, and the icon-only button has no text.</p>
+  <button><svg class="icon gap8" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/></svg>Buy socks</button>
+  <a class="link" href="#"><svg class="icon gap4" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/></svg>Cart</a>
+  <button aria-label="Close"><svg class="icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/></svg></button>
+  <ul><li><svg class="icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/></svg><span>Free post</span></li></ul>
+  <p><svg class="icon big" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/></svg>A picture of a hat.</p>
+</main>
+</body>
+</html>

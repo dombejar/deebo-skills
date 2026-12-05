@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "label \"Email\" and input#email", "value": "label 24 px from its field, fields 16 px apart", "result": "warn"}
