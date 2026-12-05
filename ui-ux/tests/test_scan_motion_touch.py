@@ -26,7 +26,7 @@ from uiux_core import load_lines  # noqa: E402
 
 LINES = load_lines()
 GROUP = [r for r in LINES.values() if r["group"] in "GHI" and "Scan" in r["kinds"]]
-PROBED = {"H4", "I1", "I3", "I8", "I10"}   # their probe halves came with ticket 190
+PROBED = {"H4", "I1", "I3", "I8", "I10", "G6"}   # probe halves: ticket 190, and G6 from ticket 189
 BUILT_BEFORE = {"I2"}  # ticket 180 built I2 and its stand-ins; it now sets HOUSE and warns
 
 

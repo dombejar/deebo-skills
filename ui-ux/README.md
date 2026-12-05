@@ -82,6 +82,7 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
   "pictures": ["refs/home.png"],
   "questions": "review/questions.md",
   "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}},
+  "safe_to_tap": ["button#send-test"],
   "jobs": [{"name": "Buy socks", "steps": "walk/buy.json", "taps": 4}]
 }
 ```
@@ -92,6 +93,7 @@ A project keeps one file, `ui-ux.json`, at its repo root. It tells the checks wh
 - `pictures`: pictures of screens the project likes, for the reviewer.
 - `questions`: the project's own question list for the reviewer.
 - `lines`: each line the project changes. `to` is `warn` or `fail`, and `reason` says why. On a house fail line, `fail` only states that on purpose. On a house warn line, `fail` makes it block.
+- `safe_to_tap`: controls a probe may tap though they look risky, named as the output names them (`button#send-test`). A probe never taps a control whose words say it sends, posts, pays, orders, deletes or signs out, or one that submits a form with an action. It names each one "not measured: risky control". A made-up stand-in page may allow every tap with `<meta name="ui-ux-stand-in" content="safe to tap">`.
 - `jobs`: the app's main jobs, for line A14. `steps` is a steps file in the walkthrough's form, and `taps` is the spec's count of taps for the job; it may sit at the top of the steps file instead. A project file from before `jobs` loads as it did.
 
 The command refuses a project file with an unknown field, a changed line with no reason, a line number the list does not have, or a file it names that does not exist. Each refusal names what is wrong.
