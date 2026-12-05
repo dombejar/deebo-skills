@@ -3,6 +3,8 @@
 
 Usage: python ui-ux/lint.py [path]   (default: lines.jsonl beside this file)
 Prints one problem per line and exits 1 on any problem; exits 0 on a clean file.
+With the default list it also lints questions.jsonl, the house question list
+for the design reviewer: every Eye line has one question (ticket 196).
 Standard library only.
 """
 from __future__ import annotations
@@ -13,6 +15,10 @@ import sys
 from pathlib import Path
 
 DEFAULT = Path(__file__).resolve().parent / "lines.jsonl"
+QUESTIONS = DEFAULT.parent / "questions.jsonl"
+QUESTION_FIELDS = ("line", "question", "report_only")
+# The house list names no person: no name and no he or she.
+PERSON = re.compile(r"\b(?:he|she|him|his|her|hers)\b", re.I)
 
 # The allowed kinds. One place to change. "Report check" is the list's own
 # seventh kind (lines T2 and T6).
@@ -169,15 +175,73 @@ def lint_file(path: Path) -> list[str]:
     return probs + lint_records(records)
 
 
+def _jsonl(path: Path):
+    """(file line number, object or None) for each non-blank line."""
+    out = []
+    for n, raw in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        if raw.strip():
+            try:
+                out.append((n, json.loads(raw)))
+            except ValueError:
+                out.append((n, None))
+    return out
+
+
+def lint_questions_file(path: Path, lines_path: Path = DEFAULT) -> list[str]:
+    """The house question list: one reviewer question for each Eye line, and nothing else."""
+    if not path.is_file():
+        return [f"no such file: {path}"]
+    try:
+        lines = {r["id"]: r for _, r in _jsonl(lines_path) if isinstance(r, dict) and "id" in r}
+        rows = _jsonl(path)
+    except (OSError, UnicodeDecodeError) as e:
+        return [f"cannot read: {e}"]
+    probs, asked = [], set()
+    for n, q in rows:
+        if not isinstance(q, dict):
+            probs.append(f"line {n}: not a JSON object")
+            continue
+        lid = q.get("line")
+        name = lid if isinstance(lid, str) else f"line {n}"
+        extra = sorted(set(q) - set(QUESTION_FIELDS))
+        if extra:
+            probs.append(f"{name}: unknown field {', '.join(map(ascii, extra))}")
+        if lid not in lines:
+            probs.append(f"{name}: not in the list")
+        elif "Eye" not in lines[lid].get("kinds", []):
+            probs.append(f"{name}: not an Eye line, so it takes no reviewer question")
+        if lid in asked:
+            probs.append(f"{name}: asked twice")
+        asked.add(lid)
+        text = q.get("question")
+        if not isinstance(text, str) or not text.strip():
+            probs.append(f"{name}: no question")
+            continue
+        if not text.strip().endswith("?"):
+            probs.append(f"{name}: the question does not end with ?")
+        if PERSON.search(text) or any(rx.search(text) for _, rx in PRIVATE):
+            probs.append(f"{name}: the question names a person")
+        if "report_only" in q and not isinstance(q["report_only"], bool):
+            probs.append(f"{name}: report_only must be true or false")
+    for lid, rec in lines.items():
+        if "Eye" in rec.get("kinds", []) and lid not in asked:
+            probs.append(f"{lid}: an Eye line with no reviewer question in {path.name}")
+    return probs
+
+
 def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else DEFAULT
     probs = lint_file(path)
+    names = [path.name]
+    if path.resolve() == DEFAULT:
+        probs += [f"{QUESTIONS.name}: {p}" for p in lint_questions_file(QUESTIONS, path)]
+        names.append(QUESTIONS.name)
     if probs:
-        print(f"{len(probs)} problem(s) in {path.name}:")
+        print(f"{len(probs)} problem(s) in {', '.join(names)}:")
         for p in probs:
             print(p)
         return 1
-    print(f"ui-ux lint ok: {path.name}")
+    print(f"ui-ux lint ok: {', '.join(names)}")
     return 0
 
 

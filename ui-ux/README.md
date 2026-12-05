@@ -104,6 +104,21 @@ The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS ru
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 
+## The design review
+
+`review.py` makes the brief for the one fresh design reviewer, fitted to the app:
+
+```
+python ui-ux/review.py --project <folder> [--app phone|desk] [--shot <png>]... [--tower] [--out <file>]
+```
+
+- The size is the walkthrough's own phone or desk size, read from `skills/walkthrough/walkthrough.py`. Each `--shot` must be a PNG at that width, or 2 or 3 times it.
+- The brief names the project file's design file and reference pictures, so the reviewer gets them.
+- The questions are the project's own list when the project file names one: each line that ends with `?`, as Q1, Q2 and on. Otherwise they come from `questions.jsonl`, the house list: one question for each Eye line that fits the kind of app. The house list names no person.
+- `--tower` adds the four Dom check questions, DC1 to DC4, for a ticket that changes the Tower. A ticket that changes an app's screen gets none.
+
+`lint.py` also reads `questions.jsonl`: it fails when an Eye line has no question, or a question is on a line that is not an Eye line.
+
 ## How to add a check
 
 Every line with a Scan or a Probe already names its check in `lines.jsonl`: line I2 names `i2`. To add a check, add two things. You edit no shared file.

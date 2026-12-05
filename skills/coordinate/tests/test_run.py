@@ -258,9 +258,9 @@ class ReportTests(unittest.TestCase):
 
     def test_screen_lines_may_be_left_out_but_not_empty(self):
         all_three = ("Browser: 3 PASS, 0 FAIL\nFeel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0\n"
-                     "Design: 9/9 yes\nDom check: off\nAcceptance:")
+                     "Design: 375x812 | no design file | 9/9 yes\nDom check: off\nAcceptance:")
         self.assertEqual(self.check(GOOD_REPORT.replace("Acceptance:", all_three)).returncode, 0)
-        r = self.check(GOOD_REPORT.replace("Acceptance:", all_three.replace("9/9 yes", "")))
+        r = self.check(GOOD_REPORT.replace("Acceptance:", all_three.replace("375x812 | no design file | 9/9 yes", "")))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Design is empty", r.stderr)
 

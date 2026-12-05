@@ -96,7 +96,7 @@ def ui_ux_lint() -> list[str]:
     spec = importlib.util.spec_from_file_location("ui_ux_lint", lint_py)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.lint_file(mod.DEFAULT)
+    return mod.lint_file(mod.DEFAULT) + ["questions.jsonl: " + p for p in mod.lint_questions_file(mod.QUESTIONS)]
 
 
 def ui_ux_rules_lint() -> list[str]:
