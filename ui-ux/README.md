@@ -100,11 +100,31 @@ A broken line fails when its `sure` holds C (checked word for word) or R (read i
 
 So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
-The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
+The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. None of these lines needs a project's scale.
+
+The page checks for touch and motion share `probelib.py`. H2 and H3 are page checks at phone size: the gap between tappable parts, and the text size of fields. H4, I1, I3, I8 and I10 have a probe half beside their scan half. H4 presses each part a person taps and slides off before letting go, so nothing is clicked. It compares the part's look before and while pressed. I1, I3, I8 and I10 tap each part that may open something, such as a menu button, and read each motion the browser runs: its element, properties and declared time. I8 taps again, or presses Escape, to close. I10 opens the page as a device that asks for less motion. A motion a script draws frame by frame is not seen. With `--page`, a line that has no probe half yet is "not measured: the check holds no probe yet". A clean stand-in folder for a line with both halves runs its probe only when its name starts with `clean-page`.
 
 `markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
 
 The page checks for spacing and type (the Probe lines of groups J and K, and C21 and E6) share `layoutlib.py`. It reads each part's visible box and how each text is set. A gap is measured from one visible edge to the next, not from a hidden box, as line J12 says. A part's visible edge is its border box when it shows an edge: a border, a background, a shadow, or a part the browser draws. Otherwise it is the edge of what it holds that shows. Text's edge is its line box: each drawn line, as tall as its line height, as a design tool shows a text box. The body text size is the size most characters are set in, outside headings and buttons. J1 reads the project's "space" scale from its design file: with none, J1 is "not measured: no scale". A page stand-in folder may hold a `ui-ux.json` and its design file; the stand-in test passes it with `--project-file`.
+
+## The design review
+
+`review.py` makes the brief for the one fresh design reviewer, fitted to the app:
+
+```
+python ui-ux/review.py --project <folder> [--app phone|desk] [--shot <png>]... [--tower] [--out <file>]
+```
+
+- The size is the walkthrough's own phone or desk size, read from `skills/walkthrough/walkthrough.py`. Each `--shot` must be a PNG at that width, or 2 or 3 times it.
+- The brief names the project file's design file and reference pictures, so the reviewer gets them.
+- The design file question (T3) is asked only when there is a design file, and the reference pictures question (A20) only when there are reference pictures. A question the pictures cannot settle is marked (report-only).
+- Write the brief to `<run folder>/design/<ticket id>.brief.md`. The reviewer writes its verdict beside it, `<ticket id>.txt`, and `run.py report` checks the verdict against the brief.
+- The questions are the project's own list when the project file names one: each line that ends with `?`, as Q1, Q2 and on. Otherwise they come from `questions.jsonl`, the house list: one question for each Eye line that fits the kind of app. The house list names no person.
+- `--tower` adds the four Dom check questions, DC1 to DC4, for a ticket that changes the Tower. A ticket that changes an app's screen gets none. With `--tower`, a phone-width `--shot` is taken even for a desk app.
+- A project question is a line that ends with `?`, after any list marker, `>` or bold. A question wrapped over two lines is read as its last line only.
+
+`lint.py` also reads `questions.jsonl`: it fails when an Eye line has no question, or a question is on a line that is not an Eye line.
 
 ## How to add a check
 

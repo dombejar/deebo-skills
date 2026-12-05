@@ -7,7 +7,10 @@
         [--handover] [--size-note "1 h 40, 210 tool uses"] [--machine studio] [--mark small|hard|none] [--model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--rules BUILD-RULES.md]]
     python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word]
     python run.py picks  --state run-state.json
-    python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
+    python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--design design/t-24.txt] [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree>
+    python run.py older list  --dir <run folder>/older
+    python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
     python run.py map check --map FEATURE-MAP.md
     python run.py map maintain --map FEATURE-MAP.md --was old-map.md --diff ticket.diff --source source.md --live live.md --app <app repo>
     python run.py digest --dir <run folder>/reports [--dir <run folder>/reports/old] [--file reports/t-24.md]
@@ -30,13 +33,23 @@
 
 The page goes to --out, else page.html next to the state file. Nothing is written if the new state fails page.py's checks.
 check sets run.checked, the coordinator's last check, to the clock (or --at), and adds no log line.
-report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing. A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
+report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing. A Design line names the picture size, whether the screen follows the design file, and the yes count (ticket 196).
+    With the design reviewer's verdict (--design, or <run folder>/design/<ticket id>.txt beside reports/), the Design and Dom check lines must carry its size, design file answer, counts and marks. A "new" the builder moved to "older" is refused; the coordinator rules a mark with a "ruled:" line in the verdict.
+    A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
+    An older mark needs an Older line that lists each marked line with its file, line numbers and ticket. With --diff, an Older item in a file the diff changed is refused.
+older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
+    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. The scanned folder comes from the check's own project field, read against --repo; run check.py and this command from the worktree.
+    A --folder that is not that folder is refused, and so is an absolute file path or an older path that is not a file in --repo, so a wrong folder cannot pass a changed file as older. --ticket must be a plain id.
+    The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
+    An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
+older list prints a gh issue create --body-file command for each ticket not filed yet, or "nothing to file".
+older filed records the tracker's number for a ticket, so later reports name it. A ticket is filed once.
     With --map and --diff, it also refuses a missing or empty Entries ran line when the diff touches a mapped entry. A map with no entries is "no map" and does not pass.
     An entry may name a path in a registered chart. Entries ran then also names the moves that path exercised. States and moves with no map entry and no test are listed, and that list is not a pass. Pass --charts with --map when the map names a path.
     With --charts and --diff, it refuses a missing or empty Charts line when the diff touches a covered file, and unchanged with no reason. The last-confirmed commit moves in that same change only when the line says the chart still describes the code.
 map check reads a feature map and writes nothing. A map with no entries is "no map" and does not pass.
 map maintain checks one source pass and one live pass against the map. It accepts at most one proved correction and writes nothing. A stale map fails.
-digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
+digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Older, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
     It is how a coordinator reads reports: the summary stays in its window and the full file does not. It writes nothing. A file with none of those lines prints its first line.
 reviewers prints, for each reviewer in that report shape, how often it ran, gave no verdict and found something (HQ #96). No verdict on more than one ticket is flagged by name. It also lists test layers that ran and caught nothing. It writes nothing. Every reviewer stays. A line marked reviewer or test layer after its placeholder is counted. A line whose placeholder says verdict, reviewer or stand-in counts as a reviewer too, so a later reviewer line is included.
 pick checks one pick against the routing table, as ticket does, and writes nothing. start-builder.ps1 calls it.
@@ -92,6 +105,7 @@ hq_paths = _load_hq_paths()
 
 sys.path.insert(0, str(Path(__file__).parent))
 import featuremap  # noqa: E402
+import older  # noqa: E402
 import page  # noqa: E402
 
 TOKEN_FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
@@ -223,7 +237,10 @@ def check_pick(table, role, model, effort, reason, doms_word):
 
 
 def _shape_kind(line):
-    """required, screen (leave the whole group out), mapped, or covered (only when a ticket touches one)."""
+    """required, screen (leave the whole group out), mapped, or covered (only when a ticket touches one), or older
+    (only when the Feel line marks older)."""
+    if "when Feel marks older" in line:
+        return "older"
     if "screen changes only" in line:
         return "screen"
     if "mapped feature" in line:
@@ -253,6 +270,7 @@ FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near
               "then its parts split on \" | \", with scan, probe, fail, near and not measured parts, "
               "its first word the worst result its counts show")
 FEEL_LINE = re.compile(r"^Feel\s*:")
+OLDER_LINE = re.compile(r"^Older\s*:")
 FEEL_IDS = r"[A-Z]\d+(?:, [A-Z]\d+)*"  # check.py joins the line numbers with ", "
 _COUNT = r"(0|[1-9]\d*)"
 FEEL_PARTS = {
@@ -327,7 +345,176 @@ def feel_problems(value):
     return problems
 
 
-def report_problems(text, rules, feature_map=None, diff=None, charts=None, registered=None, test_texts=None):
+DESIGN_LINE = re.compile(r"(\d{2,4})[x×](\d{2,4}) \| (design file follows|design file does not follow \(.+?\)|no design file)"
+                         r" \| (\d+)/(\d+) yes(?=$|[;,(\s])", re.S)
+DOM_OFF = re.compile(r"(?:not the Tower|off)(?=$|[;,.\s])")
+MARK_WORDS = ("new", "older", "report-only")
+QID = r"[A-Z]{1,2}\d+"
+VERDICT_LINE = re.compile(r"(?:size: (\d{2,4})[x×](\d{2,4})|design file: (follows|does not follow: .+|none)"
+                          r"|(%s): (yes|no, (new|older|report-only)(?:, .+)?)"
+                          r"|ruled: (%s) (older|report-only|new): .+)" % (QID, QID), re.I)
+BRIEF_QUESTION = re.compile(r"(%s): .*?( \(report-only\))?" % QID)
+
+
+def read_verdict(text):
+    """The design reviewer's verdict file (ticket 196): size, design file, and each answer with its mark, after
+    any ruling by the coordinator. A heading, a capital or a full stop at the end is fine.
+    Raises ValueError on a line it cannot read, an answer given twice, or a ruling before its answer."""
+    v = {"size": None, "design": None, "answers": {}, "brief": None}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = VERDICT_LINE.fullmatch(line.rstrip("."))
+        if not m:
+            raise ValueError("the design verdict's line %d is not one the reviewer writes: %r" % (n, line[:80]))
+        if m.group(1):
+            v["size"] = "%sx%s" % (m.group(1), m.group(2))
+        elif m.group(3):
+            v["design"] = m.group(3).split(":")[0].lower()
+        elif m.group(4):
+            qid = m.group(4).upper()
+            if qid in v["answers"]:
+                raise ValueError("the design verdict answers %s twice (line %d)" % (qid, n))
+            v["answers"][qid] = (m.group(6) or "yes").lower()
+        else:
+            qid = m.group(7).upper()
+            if qid not in v["answers"]:
+                raise ValueError("the design verdict's line %d, ruled: %s, comes before the reviewer's answer to %s"
+                                 % (n, qid, qid))
+            if v["answers"][qid] == "yes":
+                raise ValueError("the design verdict's line %d rules %s, but the reviewer answered it yes" % (n, qid))
+            v["answers"][qid] = m.group(8).lower()
+    return v
+
+
+def read_brief(text):
+    """The design review brief review.py wrote: its size, whether it names a design file, and its questions."""
+    size = re.search(r"^Size: \w+, (\d{2,4})[x×](\d{2,4})", text, re.M)
+    design = re.search(r"^Design file: (.+?)\s*$", text, re.M)
+    asks = text.split("\n## Questions", 1)
+    if not size or not design or len(asks) < 2:
+        raise ValueError("the design brief is not one review.py writes: it needs its Size, Design file and Questions lines")
+    ids, report_only = [], set()
+    for line in asks[1].splitlines():
+        m = BRIEF_QUESTION.fullmatch(line.strip())
+        if m:
+            ids.append(m.group(1))
+            if m.group(2):
+                report_only.add(m.group(1))
+    return {"size": "%sx%s" % size.groups(), "design": design.group(1).lower() != "none", "ids": ids,
+            "report_only": report_only}
+
+
+def brief_problems(verdict, brief):
+    """The verdict must answer the brief it was given: the same size, design file and questions."""
+    problems = []
+    if verdict["size"] != brief["size"]:
+        problems.append("the reviewer's verdict says size %s, but its brief says %s" % (verdict["size"] or "nothing", brief["size"]))
+    if verdict["design"] is None:
+        problems.append("the reviewer's verdict has no design file line")
+    elif (verdict["design"] == "none") == brief["design"]:
+        problems.append("the reviewer's verdict says design file %s, but its brief %s" % (
+            verdict["design"], "names one" if brief["design"] else "has no design file"))
+    missing = [k for k in brief["ids"] if k not in verdict["answers"]]
+    extra = [k for k in verdict["answers"] if k not in brief["ids"]]
+    if missing:
+        problems.append("the reviewer's verdict does not answer %s" % ", ".join(missing))
+    if extra:
+        problems.append("the reviewer's verdict answers %s, which its brief does not ask" % ", ".join(extra))
+    wrong = [k for k, mark in verdict["answers"].items() if mark == "report-only" and k not in brief["report_only"]]
+    if wrong:
+        problems.append("%s is marked report-only, but its brief does not mark that question (report-only)" % ", ".join(wrong))
+    return problems
+
+
+def _no_items(value):
+    """Each "<id> no (...)" in a report line, as (id, its marks). A screen name may hold brackets of its own.
+    Every mark word anywhere in the bracket counts, in any case, so "now older" or "older (I2)" is still older."""
+    out = []
+    for m in re.finditer(r"(?<![\w-])(%s) no \(" % QID, value):
+        depth, inside = 1, ""
+        for ch in value[m.end():]:
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0:
+                break
+            inside += ch
+        words = [w.lower() for w in re.findall(r"(?<![\w-])(new|older|report-only)(?![\w-])", inside, re.I)]
+        out.append((m.group(1), list(dict.fromkeys(words))))
+    return out
+
+
+def design_problems(design, dom, verdict=None):
+    """The Design and Dom check lines of a screen change (ticket 196). Design names the picture size, whether the
+    screen follows the design file, and the yes count. With the reviewer's verdict, the lines must carry its size,
+    its design file answer, its counts, and each new "no" as new: only the reviewer or the coordinator moves a mark.
+    With no verdict, a mark other than new is refused: only the reviewer gives it."""
+    problems = []
+    first = (design or "").strip()
+    dom = (dom or "").strip()
+    m = DESIGN_LINE.match(first)
+    if not m:
+        return ["Design must start with the picture size, whether the screen follows the design file, and the yes count, "
+                "as \"375x812 | design file follows | 60/62 yes\" (or \"design file does not follow (<what>)\", "
+                "or \"no design file\")"]
+    size, follows, yes, asked = "%sx%s" % (m.group(1), m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))
+    if yes > asked:
+        problems.append("Design says %d/%d yes: more yes than questions" % (yes, asked))
+    items = {"Design": _no_items(first), "Dom check": _no_items(dom)}
+    named = {}
+    for line_name, found in items.items():
+        for qid, _ in found:
+            if qid in named:
+                problems.append("%s names %s twice" % (line_name, qid))
+            named[qid] = line_name
+    marks = {qid: got for found in items.values() for qid, got in found}
+    if verdict is None:
+        for qid, got in marks.items():
+            moved = [w for w in got if w != "new"]
+            if moved:
+                problems.append("%s no is marked %s, but there is no design verdict: only the reviewer marks a no "
+                                "older or report-only, in <run folder>/design/<ticket id>.txt" % (qid, " ".join(moved)))
+        return problems
+    if verdict["size"] and verdict["size"] != size:
+        problems.append("Design names %s, but the reviewer saw pictures at %s" % (size, verdict["size"]))
+    said = {"design file follows": "follows", "no design file": "none"}.get(follows, "does not follow")
+    if verdict["design"] and verdict["design"] != said:
+        problems.append("Design says the screen %s the design file, but the reviewer said %s"
+                        % ({"follows": "follows", "none": "has no", "does not follow": "does not follow"}[said], verdict["design"]))
+    for line_name, value, ids in (("Design", first, [k for k in verdict["answers"] if not k.startswith("DC")]),
+                                  ("Dom check", dom, [k for k in verdict["answers"] if k.startswith("DC")])):
+        if line_name == "Dom check":
+            off = DOM_OFF.match(value)
+            if ids and off:
+                problems.append("Dom check says %s, but the reviewer answered the Dom check questions" % off.group(0))
+                continue
+            if not ids:
+                if not off:
+                    problems.append("Dom check: the reviewer had no Dom check questions, so write \"not the Tower\"")
+                continue
+        yes_n = sum(1 for k in ids if verdict["answers"][k] == "yes")
+        count = (yes, asked) if line_name == "Design" else None
+        if line_name == "Dom check":
+            dc = re.match(r"(\d+)/(\d+) yes", value)
+            count = (int(dc.group(1)), int(dc.group(2))) if dc else None
+            if count is None:
+                problems.append("Dom check must start with the yes count, as \"%d/%d yes\"" % (yes_n, len(ids)))
+        if count is not None and count != (yes_n, len(ids)):
+            problems.append("%s says %d/%d yes, but the reviewer answered %d/%d yes" % (line_name, count[0], count[1], yes_n, len(ids)))
+        for k in ids:
+            mark = verdict["answers"][k]
+            if mark == "yes":
+                continue
+            got = marks.get(k) if named.get(k) == line_name else None
+            if got is None:
+                problems.append("%s leaves out %s, which the reviewer marked no, %s" % (line_name, k, mark))
+            elif mark not in got or set(got) - {"new", mark}:
+                problems.append("%s marks %s %s, but the reviewer marked it %s. Only the reviewer or the coordinator "
+                                "can change that" % (line_name, k, " ".join(got) or "with no mark", mark))
+    return problems
+
+
+def report_problems(text, rules, feature_map=None, diff=None, charts=None, registered=None, test_texts=None, verdict=None):
     """The lines a report lacks, leaves empty, repeats or puts out of order. Lines marked "screen changes only" may be left out, but not left empty. A mapped-feature line may be left out until a map and a diff say the ticket touches one. A covered-file line may be left out until charts and a diff say the ticket touches one."""
     shape = re.search(r"^## Report$.*?^```\n(.*?)^```", rules.read_text(encoding="utf-8"), re.S | re.M)
     if not shape:
@@ -347,6 +534,10 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     pulled_feel, pulled_feel_n = None, 0
     if "Feel" not in keys:
         pulled_feel, body, pulled_feel_n = take_top_line(body, FEEL_LINE)
+    # an old run copy of the rules has no Older line either, so pull one a builder wrote and still check it
+    pulled_older, pulled_older_n = None, 0
+    if "Older" not in keys:
+        pulled_older, body, pulled_older_n = take_top_line(body, OLDER_LINE)
     found = re.split(r"^(%s):" % "|".join(re.escape(k) for k in keys), body, flags=re.M)
     pairs = list(zip(found[1::2], found[2::2]))  # a value runs to the next key, so a list under a key counts
     order = [list(keys).index(k) for k, _ in pairs]
@@ -372,6 +563,15 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems.append("Feel is empty")
     if feel is not None and feel.strip():
         problems += feel_problems(feel)
+    # the Older line lists each fault Feel marks older (ticket 197); an old run copy of the rules has none, so skip it
+    have_older = dict(pairs).get("Older") if "Older" in keys else pulled_older
+    if pulled_older_n > 1:
+        problems.append("Older is repeated")
+    if ("Older" in keys or pulled_older_n) and (have_older is None or have_older.strip()):
+        changed = older.changed_files(diff) if diff is not None else None
+        problems += older.report_problems(feel, have_older, changed)
+    elif pulled_older_n:
+        problems.append("Older is empty")
     why = page.prose.problem(text, surface="report")
     if why:
         problems.append(why)
@@ -379,6 +579,17 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     state = r"done|stuck \(.*\S.*\).*" if "<reason>" in holes.get("State", ()) else r"done|stuck( \(.*\S.*\).*)?"
     if not re.fullmatch(state, dict(pairs).get("State", "done").strip(), re.S):
         problems.append("State is not done or stuck (reason)")
+    # the design check fits the app (ticket 196); a run copy of the rules from before it keeps its old Design line
+    design_shape = next((s for s in shape.group(1).splitlines() if s.startswith("Design:")), "")
+    if "picture size" in design_shape and dict(pairs).get("Design", "").strip():
+        problems += design_problems(dict(pairs)["Design"], dict(pairs).get("Dom check"), verdict)
+        if verdict is not None and verdict.get("brief") is not None:
+            problems += brief_problems(verdict, verdict["brief"])
+    if "picture size" in design_shape and verdict is not None and "Design" not in dict(pairs):
+        problems.append("the reviewer wrote a design verdict for this ticket, but the report has no Design line")
+    if "picture size" not in design_shape and dict(pairs).get("Design", "").strip():
+        print("run.py: note: the Design and Dom check lines were not checked against the design verdict: this run's "
+              "rules copy is from before ticket 196", file=sys.stderr)
     if feature_map is not None:
         have = dict(pairs)
         if pulled_n:
@@ -948,11 +1159,11 @@ def edit_live(state, a):
 # Field names in BUILD-RULES-template.md's report shape. A shown list runs up to the next one of these.
 REPORT_KEYS = (
     "Ticket", "State", "Branch/commit", "Test", "New tests", "Entries ran", "Charts", "Range reviewed",
-    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Feel", "Design", "Dom check",
+    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Feel", "Older", "Design", "Dom check",
     "Acceptance", "Severe", "Known limits", "Needs Dom",
 )
 # Design and Dom check carry a new "no" (SKILL.md section 2: look at the screenshots, and reject one left with no ticket).
-DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Feel", "Design", "Dom check", "Severe", "Needs Dom")
+DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Feel", "Older", "Design", "Dom check", "Severe", "Needs Dom")
 ITEM_KEYS = ("Design", "Dom check", "Severe", "Needs Dom")  # a list under one of these is shown, up to 5 items
 
 
@@ -1175,6 +1386,9 @@ def _reviewer_hits(value, line_key, reviewers):
     text = value.strip()
     if not text:
         return {}
+    design = DESIGN_LINE.match(text) if line_key == "Design" else None
+    if design:  # the size and a followed or absent design file are not findings; a design file not followed is
+        text = ("found: design file not followed; " if "does not follow" in design.group(3) else "") + text[design.start(4):]
     hits = {}
     for clause in re.split(r"\s*;\s*|\n+|(?<=\.)\s+", text):
         clause = re.sub(r"^-\s+", "", clause).strip()
@@ -1412,6 +1626,21 @@ def main(argv=None):
     r.add_argument("--map")
     r.add_argument("--charts", help="the project repo whose charts cover the diff")
     r.add_argument("--diff")
+    r.add_argument("--design", help="the design reviewer's verdict file; default: <run folder>/design/<ticket id>.txt")
+    od = sub.add_parser("older")
+    os_ = od.add_subparsers(dest="older_cmd", required=True)
+    om = os_.add_parser("mark")
+    om.add_argument("--check", required=True, help="ui-ux/check.py --json output")
+    om.add_argument("--diff", required=True, help="the ticket's diff, or its git diff --name-only list")
+    om.add_argument("--dir", required=True, help="<run folder>/older: the ledger and the ticket bodies")
+    om.add_argument("--ticket", required=True, help="the ticket whose report this is")
+    om.add_argument("--folder", default="", help="optional: refused unless it is the folder the check scanned, its project field")
+    om.add_argument("--repo", required=True, help="the repo root (your worktree); an older path must be a file in it")
+    os_.add_parser("list").add_argument("--dir", required=True)
+    of = os_.add_parser("filed")
+    of.add_argument("--dir", required=True)
+    of.add_argument("--id", required=True)
+    of.add_argument("--issue", required=True, help="the tracker's number or link, such as #57")
     mp = sub.add_parser("map")
     ms = mp.add_subparsers(dest="map_cmd", required=True)
     ms.add_parser("check").add_argument("--map", required=True)
@@ -1600,14 +1829,37 @@ def main(argv=None):
             raise SystemExit("run.py: %s" % e)
         print(msg)
         return
+    if a.cmd == "older":
+        try:
+            if a.older_cmd == "filed":
+                hit = older.filed(a.dir, a.id, a.issue)
+                print("%s filed as %s" % (hit["id"], hit["issue"]))
+                return
+            if a.older_cmd == "list":
+                rows = older.to_file(a.dir)
+                for tid, title, f in rows:
+                    print('%s: gh issue create --title "%s" --body-file "%s"' % (tid, title, f))
+                if not rows:
+                    print("nothing to file")
+                return
+            check = json.loads(Path(a.check).read_text(encoding="utf-8-sig"))
+            changed = older.changed_files(Path(a.diff).read_text(encoding="utf-8-sig"))
+            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder, a.repo)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            raise SystemExit("run.py: %s" % e)
+        print(feel)
+        print(line)
+        if still:
+            print("still failing: %s" % ", ".join(still))
+        for tid, title, f in new:
+            print('new ticket %s: gh issue create --title "%s" --body-file "%s"' % (tid, title, f))
+        return
     if a.cmd == "report":
         try:
             if a.map and not a.diff:
                 raise ValueError("report takes --map and --diff together")
             if a.charts and not a.diff:
                 raise ValueError("report takes --charts and --diff together")
-            if a.diff and not a.map and not a.charts:
-                raise ValueError("report takes --diff with --map or --charts")
             feature_map = Path(a.map).read_text(encoding="utf-8-sig") if a.map else None  # PowerShell's Out-File adds a BOM
             diff = Path(a.diff).read_text(encoding="utf-8-sig") if a.diff else None
             charts = None
@@ -1618,8 +1870,28 @@ def main(argv=None):
             if a.charts and feature_map is not None:
                 registered, reg_problems = featuremap.registered_charts(a.charts, charts)
                 test_texts = featuremap.read_tests(a.charts)
+            text = Path(a.file).read_text(encoding="utf-8-sig")
+            verdict_file = Path(a.design) if a.design else None
+            ticket = re.match(r"Ticket:\s*(\S+)", text)
+            if verdict_file is None and ticket and re.fullmatch(r"[\w.#-]+", ticket.group(1)):
+                # reports/t-24.md, or a report moved to reports/old/: look a few folders up for design/<ticket>.txt
+                want = (ticket.group(1) + ".txt").lower()
+                for up in Path(a.file).resolve().parents[1:4]:
+                    named = [f for f in sorted((up / "design").glob("*.txt")) if f.name.lower() == want] \
+                        if (up / "design").is_dir() else []
+                    if named:
+                        verdict_file = named[0]
+                        break
+            verdict = None
+            if verdict_file:
+                verdict = read_verdict(verdict_file.read_text(encoding="utf-8-sig"))
+                brief_file = verdict_file.with_name(verdict_file.stem + ".brief.md")
+                if not brief_file.is_file():
+                    raise ValueError("the design verdict %s has no brief beside it: %s, as review.py --out wrote it"
+                                     % (verdict_file, brief_file.name))
+                verdict["brief"] = read_brief(brief_file.read_text(encoding="utf-8-sig"))
             problems = reg_problems + report_problems(
-                Path(a.file).read_text(encoding="utf-8-sig"), Path(a.rules), feature_map, diff, charts, registered, test_texts)
+                text, Path(a.rules), feature_map, diff, charts, registered, test_texts, verdict)
         except (OSError, ValueError) as e:
             raise SystemExit("run.py: %s" % e)
         if problems:

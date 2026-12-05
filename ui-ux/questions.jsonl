@@ -1,0 +1,68 @@
+{"line": "A1", "question": "Does each screen have one job that a new person could name?"}
+{"line": "A2", "question": "Does each screen have one main button, and at most two strong buttons?"}
+{"line": "A3", "question": "Does the strong button stand out by its style, not by its size?"}
+{"line": "A8", "question": "Does every sheet with Done also have Cancel or Back?"}
+{"line": "A10", "question": "Are tabs inside a screen used only for long content with clear groups, never for things to compare, and are they few?"}
+{"line": "A11", "question": "Are common things shown first, with rare things on request, and nothing most people need hidden?"}
+{"line": "A12", "question": "Are there at most 4 choices in view at one step, and at most 4 items in a group?"}
+{"line": "A13", "question": "Does the screen work like other apps a person already knows?"}
+{"line": "A15", "question": "Does every screen have a way on, with no dead end?"}
+{"line": "A20", "question": "Does the screen fit with the project's reference pictures?"}
+{"line": "A21", "question": "Does the eye land on the main action first, and does it still win when the screen is blurred?"}
+{"line": "A22", "question": "Do only a few parts stand out, rather than everything?"}
+{"line": "A23", "question": "Do the options stay in view, so a person does not have to remember them?"}
+{"line": "A26", "question": "Is the screen free of any test or practice mark?"}
+{"line": "B1", "question": "Does the bottom bar only move between sections, with no action in it?"}
+{"line": "B4", "question": "Is every tab shown and usable, and does an empty section say why it is empty?"}
+{"line": "B6", "question": "Are badges kept for critical news only?"}
+{"line": "C2", "question": "Does each switch label say what is on, rather than ask a question?"}
+{"line": "C7", "question": "Are radios used for one pick, side by side only for two short options?"}
+{"line": "C9", "question": "Is an option that cannot be picked greyed rather than removed, and do no two dropdowns change each other's options?"}
+{"line": "C10", "question": "Does each dropdown's label say what is inside, and stay in view while it is open?"}
+{"line": "C11", "question": "Does a long list have a filter and groups, and does it page or draw only the rows in view past 50 items?"}
+{"line": "C14", "question": "Is each form one column, with only short fields that belong together sharing a row?"}
+{"line": "C18", "question": "After a failed submit, does a summary at the top take the focus, with each error at its field saying what to do?"}
+{"line": "C22", "question": "Are greyed-out buttons avoided, or does one have an inactive look, stay reachable by keyboard and say why?"}
+{"line": "D1", "question": "Does each button say what it does, in sentence case?"}
+{"line": "D2", "question": "Does each confirm button name the action, rather than say OK or Yes?"}
+{"line": "D3", "question": "Does each error say what happened and how to fix it, without blaming the person?"}
+{"line": "D4", "question": "Is each thing called by one name on every screen?"}
+{"line": "D5", "question": "Does each empty screen say why it is empty and offer the next step?"}
+{"line": "E1", "question": "Does each state of the screen (empty, sparse, dense, failed) look designed, and does loading have a shape of its own?"}
+{"line": "E3", "question": "Does the screen hold up with worst-case data: very long names, 0, 1, a large count and emoji?"}
+{"line": "F2", "question": "Does the result show at once for fast work, and does work over 10 seconds show how far it is and a way to stop?"}
+{"line": "F6", "question": "Is the loading shape the size of the real content?"}
+{"line": "F13", "question": "Does a wait with a known length show how far it is, and one with an unknown length show that it works?"}
+{"line": "H9", "question": "Is the main action large and within reach of the thumb?"}
+{"line": "I6", "question": "Does a popover grow from what opened it, a dialog stay centered, and a part expand rather than swap?"}
+{"line": "I7", "question": "Do the parts used most move least, with no motion on tabs, list rows or anything opened from the keyboard?"}
+{"line": "J12", "question": "Are gaps even when measured from one visible edge to the next?"}
+{"line": "J13", "question": "Are parts aligned by eye where the measured sum looks wrong?"}
+{"line": "J14", "question": "In each row of parts, does the heaviest sit on the outside edge?"}
+{"line": "J15", "question": "Is the screen free of two hard divides side by side, such as an edge, a line and a change of background?"}
+{"line": "K14", "question": "Does rank show by weight and color as well as size?"}
+{"line": "L5", "question": "Does each color mean one thing?"}
+{"line": "L6", "question": "Is there always a sign besides color?"}
+{"line": "L11", "question": "Does what must be noticed have high contrast, while structure has as little as it can?"}
+{"line": "L13", "question": "Does a busy background hold only plain content?"}
+{"line": "L14", "question": "Are there at most two main colors and two second colors?"}
+{"line": "M9", "question": "Is each shadow used only to set a part off or to invite a touch?"}
+{"line": "M12", "question": "Is the screen free of two floating buttons side by side?"}
+{"line": "N5", "question": "Does a part with many lines have a measured corner, with no large or full corners on a dense card?"}
+{"line": "O2", "question": "Does each icon's weight match the text beside it?"}
+{"line": "O4", "question": "Is each icon centered by eye?"}
+{"line": "O5", "question": "Is each icon plain: one idea, few details and no words?"}
+{"line": "P1", "question": "Does a person know an action worked, with a pulse on success and not only a word?"}
+{"line": "P6", "question": "Does each risky action sit apart from common ones, with the destructive look?"}
+{"line": "P9", "question": "Can each notice be closed and its news found again, with a short one showing 4 to 10 seconds, one at a time?"}
+{"line": "P10", "question": "Does a notice about one item sit near that item and stay?"}
+{"line": "Q7", "question": "Can a one-letter shortcut be turned off or work only with focus, is there always another way, and are the shortcuts listed?"}
+{"line": "R4", "question": "On a dark screen, is the accent used sparingly and less strong?"}
+{"line": "S2", "question": "Does a filter that is on show that it is on?"}
+{"line": "S3", "question": "Does a deep edit of a row open a side panel rather than a dialog?"}
+{"line": "S6", "question": "Does a work table use pages with the controls at the bottom, rather than endless scroll?"}
+{"line": "S7", "question": "Do numbers align right, under a header that aligns right?"}
+{"line": "S10", "question": "Is there a picture at 1280, 1440 and 1920 wide, and does the screen hold up at each?", "report_only": true}
+{"line": "T3", "question": "Does the screen follow the project's design file?"}
+{"line": "T7", "question": "Scored on ten rules of use, 0 to 4 each, does every rule score 3 or more, with no issue ranked P0 or P1?", "report_only": true}
+{"line": "T8", "question": "Does every part of the screen look deliberate, as if the builder could say why?"}

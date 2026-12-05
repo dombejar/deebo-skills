@@ -2,6 +2,7 @@
 
 Run: python -m pytest skills/coordinate/tests/test_feel_line.py
 """
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,13 +33,23 @@ Known limits:
 - one limit
 Needs Dom: none
 """
-SCREEN = "Browser: 3 PASS, 0 FAIL\n{feel}Design: 9/9 yes\nDom check: off\n"
+SCREEN = "Browser: 3 PASS, 0 FAIL\n{feel}Design: 375x812 | no design file | 9/9 yes\nDom check: off\n"
 PASS = "Feel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0\n"
 FAIL_I5 = "Feel: fail | scan yes | probe no | fail 1 (I5) | near 0 | not measured 0"
 FAIL_TWO = "Feel: fail | scan yes | probe yes | fail 2 (I5, H1) | near 0 | not measured 0"
 
 
+def older_line(feel):
+    """The Older line that goes with an older mark (ticket 197), or none."""
+    m = re.search(r" \| older \(([^()]*)\)", feel)
+    if not m:
+        return ""
+    ids = [x.strip() for x in m.group(1).split(",") if x.strip()] or ["I5"]
+    return "Older: " + "; ".join("%s app/style.css:%d (ticket older-%d)" % (x, i + 2, i + 1) for i, x in enumerate(ids)) + "\n"
+
+
 def report(feel=PASS, screen=True):
+    feel += older_line(feel)
     return HEAD + (SCREEN.format(feel=feel) if screen else feel) + TAIL
 
 

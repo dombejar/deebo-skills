@@ -141,6 +141,9 @@ def clean_cases():
         for part in info["parts"]:
             if part not in ("scan", "probe"):  # "broken" or "none": nothing to run
                 continue
+            # A line with both parts runs its probe only on its clean-page folders.
+            if part == "probe" and "scan" in info["parts"] and not folder.name.startswith("clean-page"):
+                continue
             for app in apps_for(info["fits"]):
                 marks = [pytest.mark.browser] if part == "probe" else []
                 yield pytest.param(folder, part, app, id=f"{name}/{folder.name}/{part}/{app}", marks=marks)
