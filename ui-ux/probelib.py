@@ -14,11 +14,17 @@ from __future__ import annotations
 
 import math
 import re
+import time
 
 # How many parts a check presses or opens on one page, at most.
 MAX_PARTS = 12
 # The longest wait for motions to end after a tap, in ms.
 SETTLE_MS = 2500
+# The most time one check spends tapping or pressing on one page, in seconds.
+# Parts past it are left out, so a page that never settles does not hang the run.
+BUDGET_S = 40
+# How long explore() watches the page with no tap, to learn the motion it runs on its own.
+AMBIENT_MS = 800
 
 # Records each motion once, as it starts. `mark` says which step started it.
 RECORDER = r"""(() => {
@@ -64,6 +70,10 @@ RECORDER = r"""(() => {
     }
   };
   window.__uiux.record = record;
+  // While a press is held, no click reaches the page: a press must change nothing.
+  window.addEventListener('click', (e) => {
+    if (window.__uiux.block) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
   document.addEventListener('transitionrun', record, true);
   document.addEventListener('animationstart', record, true);
   const animate = Element.prototype.animate;
@@ -87,6 +97,13 @@ PARTS = r"""(max) => {
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 1 || r.height <= 1) continue;
+    if (r.right <= 0 || r.left >= document.documentElement.clientWidth) continue;  // off to the side, as a closed drawer
+    let shown = true;
+    for (let up = el; up; up = up.parentElement) {
+      const s = getComputedStyle(up);
+      if (s.opacity === '0' || s.pointerEvents === 'none') { shown = false; break; }
+    }
+    if (!shown) continue;
     n += 1;
     el.setAttribute('data-uiux-n', String(n));
     let name = el.tagName.toLowerCase();
@@ -122,6 +139,27 @@ LOOK = r"""(key) => {
 # (an icon or a label that scales); one on any other element inside it, such
 # as a submenu the part holds, is what the tap opened.
 PRESS_TAGS = {"span", "svg", "path", "g", "img", "picture", "i", "b", "strong", "em", "small", "label"}
+
+# A point on the page that is on no part a person taps, for the pointer to
+# rest on or for a tap on a backdrop. Null when every candidate is on a part.
+REST_POINT = r"""() => {
+  const q = 'a[href], button, input, select, textarea, summary, label, [role=button], [role=link], '
+    + '[role=menuitem], [role=tab], [role=checkbox], [role=switch], [aria-expanded], [aria-haspopup]';
+  const w = document.documentElement.clientWidth, h = innerHeight;
+  for (const [x, y] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2], [w / 2, h - 2], [w / 2, 1],
+                        [1, h / 2], [w - 2, h / 2]]) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !el.closest(q)) return [x, y];
+  }
+  return null;
+}"""
+
+# Whether a press at the part's center lands on the part, not on something over it.
+HITS = r"""([key, x, y]) => {
+  const el = document.querySelector('[data-uiux-n="' + key + '"]');
+  const hit = document.elementFromPoint(x, y);
+  return !!(el && hit && (hit === el || el.contains(hit)));
+}"""
 
 SETTLED = r"""() => !document.getAnimations().some(a => {
   if (a.playState !== 'running') return false;
@@ -180,6 +218,10 @@ def motion_text(entry: dict) -> str:
     return f"{entry['element']} {', '.join(props_of(entry))} {entry['duration']:g}ms"
 
 
+def rest_point(page):
+    return page.evaluate(REST_POINT)
+
+
 def tap(page, key: str, home: str) -> bool:
     """Taps one part like a person. Returns False when it could not be tapped.
     If the tap left the page, the page opens again and the parts are marked again."""
@@ -197,31 +239,49 @@ def tap(page, key: str, home: str) -> bool:
 
 def press(page, key: str, n: int | None = None):
     """Holds a press on one part, reads its look, then slides off before letting
-    go, so no click happens. Returns (look before, look while pressed), or None.
-    With `n`, the motions of the press itself (not the hover before it) are
-    logged under mark n."""
+    go. No click reaches the page while the press is held. Returns (look
+    before, look while pressed), or None when the part cannot be pressed: it
+    is covered, or the pointer has no free point to slide off to. With `n`,
+    the motions of the press itself are logged under mark n: not the hover
+    before it, nor the release after it."""
     loc = locate(page, key)
     try:
         loc.scroll_into_view_if_needed(timeout=2000)
         box = loc.bounding_box()
     except Exception:
         return None
-    if not box:
+    off = rest_point(page)
+    if not box or not off:
         return None
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    if not page.evaluate(HITS, [key, x, y]):
+        return None
     page.mouse.move(x, y)
     settle(page)                       # a hover look settles first, so it is not taken for the press
     before = look(page, key)
-    if n is not None:
-        mark(page, n)
-    page.mouse.down()
-    page.wait_for_timeout(60)
-    settle(page)
-    during = look(page, key)
-    page.mouse.move(1, 1)              # slide off: no click
-    page.mouse.up()
-    settle(page)
+    page.evaluate("window.__uiux.block = true")
+    try:
+        if n is not None:
+            mark(page, n)
+        page.mouse.down()
+        page.wait_for_timeout(60)
+        settle(page)
+        during = look(page, key)
+        page.evaluate("window.__uiux.record()")
+        mark(page, -1)                 # the release is not the press
+        page.mouse.move(*off)          # slide off
+        page.mouse.up()
+        settle(page)
+    finally:
+        try:
+            page.evaluate("window.__uiux.block = false")
+        except Exception:
+            pass
     return before, during
+
+
+def _sig(entry: dict) -> tuple:
+    return entry["element"], tuple(sorted(entry["props"]))
 
 
 def _is_press(entry: dict, key: str) -> bool:
@@ -231,7 +291,19 @@ def _is_press(entry: dict, key: str) -> bool:
 def _rest(page) -> None:
     """Moves the pointer off the last part and lets its hover look end, so
     that motion is not taken for what the next tap opens."""
-    page.mouse.move(1, 1)
+    off = rest_point(page)
+    if off:
+        page.mouse.move(*off)
+        settle(page)
+
+
+def _hover(page, key: str) -> None:
+    """Brings the pointer onto a part before its tap is marked, so a hover
+    look on the part or on a card around it is not taken for what it opened."""
+    try:
+        locate(page, key).hover(timeout=2000)
+    except Exception:
+        return
     settle(page)
 
 
@@ -242,39 +314,53 @@ def explore(page, run, close: bool = False) -> dict:
     where each motion is a recorder entry. A motion on the tapped part itself,
     or on a small part inside it (PRESS_TAGS), is its press, kept apart in
     "press". When a second tap cannot close what opened, it presses Escape,
-    then taps the page's top left corner, as on a backdrop.
+    then taps a point on no part (rest_point), as on a backdrop. Motion the
+    page runs on its own, seen in AMBIENT_MS with no tap, is left out of each step. A hover look
+    is let run before each tap is marked. It stops tapping after BUDGET_S.
     """
     start(page)
     home = page.url
     out = {"load": log(page, 0), "steps": []}
+    # Motion the page runs on its own (a carousel, a ticker) is not what a tap opened.
+    mark(page, -3)
+    page.wait_for_timeout(AMBIENT_MS)
+    settle(page)
+    ambient = {_sig(e) for e in log(page, -3)}
     found = parts(page)
     n = 1
+    began = time.monotonic()
     for p in found:
         if p["submits"]:
             continue
+        if time.monotonic() - began > BUDGET_S:
+            break
         _rest(page)
+        _hover(page, p["key"])
         mark(page, n)
         if not tap(page, p["key"], home):
             continue
-        opened = log(page, n)
+        opened = [e for e in log(page, n) if _sig(e) not in ambient]
         step = {"part": p, "press": [e for e in opened if _is_press(e, p["key"])],
                 "open": [e for e in opened if not _is_press(e, p["key"])], "close": []}
         n += 1
         if close and step["open"]:
             _rest(page)
+            _hover(page, p["key"])
             mark(page, n)
             if tap(page, p["key"], home) is False:
                 page.keyboard.press("Escape")
                 settle(page)
             if not log(page, n):
                 # A menu closed by a backdrop over its opener: tap the backdrop.
-                page.mouse.click(2, 2)
-                settle(page)
+                spot = rest_point(page)
+                if spot:
+                    page.mouse.click(*spot)
+                    settle(page)
                 if page.url.split("#")[0] != home.split("#")[0]:
                     page.goto(home, wait_until="load")
                     settle(page)
                     parts(page)
-            step["close"] = [e for e in log(page, n) if not _is_press(e, p["key"])]
+            step["close"] = [e for e in log(page, n) if not _is_press(e, p["key"]) and _sig(e) not in ambient]
             n += 1
         out["steps"].append(step)
     return out

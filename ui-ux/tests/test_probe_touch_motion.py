@@ -260,3 +260,72 @@ def test_a_pressed_look_on_a_child_counts(tmp_path):
              " .b:active span { transform: scale(0.96); }")
     res = run("--app", "phone", "--line", "H4", "--page", f)
     assert res.returncode == 0 and "H4 pass" in res.stdout, res.stdout + res.stderr
+
+
+# --- Fix round 2: cases the second review found ----------------------------------
+
+@pytest.mark.browser
+def test_h4_times_the_press_not_the_release(tmp_path):
+    f = page(tmp_path, '<button id="save">Save</button>',
+             "#save { min-height: 48px; transition: transform 300ms; }"
+             " #save:active { transform: scale(0.97); transition-duration: 120ms; }")
+    res = run("--app", "phone", "--line", "H4", "--page", f)
+    assert res.returncode == 0 and "H4 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_hover_on_a_card_around_the_part_is_not_what_the_tap_opened(tmp_path):
+    f = page(tmp_path, '<div class="card"><button id="menu" aria-expanded="false" aria-controls="m" '
+                       'onclick="m.classList.toggle(\'open\')">Menu</button></div><div id="m" class="menu">Orders</div>',
+             ".card { transition: transform 500ms; } .card:hover { transform: translateY(-4px); }"
+             " #menu { min-height: 48px; } .menu { opacity: 0; transition: opacity 150ms; }"
+             " .menu.open { opacity: 1; transition: opacity 250ms; }")
+    res = run("--app", "desk", "--line", "I3", "--line", "I8", "--page", f)
+    assert res.returncode == 0 and "I3 pass" in res.stdout and "I8 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_press_on_any_part_clicks_nothing_even_with_a_part_in_the_corner(tmp_path, browser_page):
+    f = page(tmp_path, '<button id="corner" onclick="document.title = \'corner\'">Menu</button>'
+                       '<button id="buy" onclick="document.title = \'buy\'">Buy</button>',
+             "#corner { position: fixed; left: 0; top: 0; width: 48px; height: 48px; }"
+             " #buy { margin-top: 80px; min-height: 48px; }")
+    browser_page.goto(f.as_uri())
+    probelib.start(browser_page)
+    for part in probelib.parts(browser_page):
+        assert probelib.press(browser_page, part["key"]) is not None, part
+    assert browser_page.title() == "t"
+
+
+@pytest.mark.browser
+def test_motion_the_page_runs_on_its_own_is_not_blamed_on_a_tap(tmp_path):
+    f = page(tmp_path, '<div id="box">News</div><button id="b">Save</button>',
+             "#b { min-height: 48px; }")
+    f.write_text(f.read_text().replace("</body>", "<script>setInterval(() => box.animate("
+                 "[{transform: 'translateX(0)'}, {transform: 'translateX(4px)'}], {duration: 400}), 300);</script></body>"))
+    res = run("--app", "desk", "--line", "I3", "--page", f)
+    assert "after tapping" not in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_see_through_or_covered_part_is_not_pressed(tmp_path):
+    f = page(tmp_path, '<div class="pop"><button id="p">Hidden pop</button></div>'
+                       '<button id="under">Under</button><div class="lid"></div>',
+             ".pop { opacity: 0; pointer-events: none; } #under { min-height: 48px; }"
+             " .lid { position: fixed; inset: 0; }")
+    res = run("--app", "phone", "--line", "H4", "--page", f)
+    assert res.returncode == 0 and "H4 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_h2_reads_a_row_of_links_and_leaves_out_a_closed_drawer(tmp_path):
+    row = page(tmp_path, '<nav><a href="#a">One</a><a href="#b">Two</a><a href="#c">Three</a></nav>',
+               "nav a { display: inline; padding: 12px 8px; }", "row.html")
+    res = run("--app", "phone", "--line", "H2", "--page", row)
+    assert any("0 px apart" in ln for ln in lines_of(res.stdout, "H2 fail")), res.stdout
+    drawer = page(tmp_path, '<aside class="drawer"><a href="#a">One</a><a href="#b">Two</a></aside>'
+                            '<p>Read about <a href="#c">returns</a> and <a href="#d">sizes</a> here.</p>',
+                  ".drawer { position: fixed; left: 0; top: 0; transform: translateX(-100%); }"
+                  " .drawer a { display: block; min-height: 48px; }", "drawer.html")
+    res = run("--app", "phone", "--line", "H2", "--page", drawer)
+    assert res.returncode == 0 and "H2 pass" in res.stdout, res.stdout + res.stderr

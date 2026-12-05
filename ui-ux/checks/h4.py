@@ -18,11 +18,14 @@ before letting go, so nothing is clicked. It compares the part's look before
 and while pressed: no change, or a change with no new size, is no pressed
 look. A new size must be 0.95 to 0.98 of the old, and the press motion on
 the part must run 100 to 160 ms. When the part keeps its size, the first of its
-first 8 inner parts that changes size is read instead. At most 12 parts a page.
+first 8 inner parts that changes size is read instead. At most 12 parts a
+page, within probelib's time budget. A part that is covered, see-through or
+off to the side is left out.
 """
 from __future__ import annotations
 
 import re
+import time
 
 from scanlib import (MARKUP_FILES, house_result, STYLE_FILES, blank_comments, css_rules, line_of,
                      tags, transitions)
@@ -174,7 +177,10 @@ def scan_project(files):
 
 def measure(page, run):
     probelib.start(page)
+    began = time.monotonic()
     for n, part in enumerate(probelib.parts(page), 1):
+        if time.monotonic() - began > probelib.BUDGET_S:
+            break
         got = probelib.press(page, part["key"], n)
         if got is None:
             continue

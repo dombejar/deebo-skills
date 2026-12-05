@@ -3,8 +3,9 @@
 A page check, at phone size. Reads every visible part a person can tap (the
 same parts as H1) and the gap between each pair of them: the space between
 their boxes, side to side, top to bottom, or corner to corner. A part inside
-another is left out, and so is a link inside running text (H1 leaves it out
-too).
+another is left out, and so is a link inside running text: its block holds
+words beside the parts. A row of links with only spaces or bars between them
+is read. A part moved off to the side, as a closed drawer, is left out.
 """
 from __future__ import annotations
 
@@ -28,9 +29,14 @@ BOXES = r"""() => {
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 1 || r.height <= 1) continue;
+    if (r.right <= 0 || r.left >= document.documentElement.clientWidth) continue;  // off to the side, as a closed drawer
+    // A link in running text: its block holds words beside its parts, not only a row of parts.
     const parent = el.parentElement;
-    if (cs.display === 'inline' && parent &&
-        (parent.innerText || '').trim().length > (el.innerText || '').trim().length) continue;
+    if (cs.display === 'inline' && parent) {
+      let words = parent.innerText || '';
+      for (const k of parent.querySelectorAll(q)) words = words.replace(k.innerText || '', '');
+      if (words.replace(/[\s|·•,/-]/g, '').length > 0) continue;
+    }
     let name = el.tagName.toLowerCase();
     if (el.id) name += '#' + el.id;
     else if (el.classList.length) name += '.' + [...el.classList].slice(0, 2).join('.');
