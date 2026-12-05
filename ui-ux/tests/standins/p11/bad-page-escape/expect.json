@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "button#b1", "value": "Escape does not close the hover note", "result": "warn"}

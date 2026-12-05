@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q9 keys submit</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<form id="find" aria-label="Made-up search"><label>Made-up word <input name="q"></label><button id="go">Find</button></form>
+<form id="note" aria-label="Made-up note"><label>Made-up note <textarea name="n"></textarea></label><button id="keep">Keep</button></form>
+<script>document.querySelector('#note textarea').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) e.target.form.requestSubmit(); });</script>
+</body>
+</html>

@@ -1,16 +1,20 @@
 """Line P11: a hover note holds no step the person must read, and no link or
 button. It stays while the pointer is on it. Escape closes it.
 
-The scan half only: a hover note (role="tooltip", a tooltip-text or
+The scan half: a hover note (role="tooltip", a tooltip-text or
 tooltip-content class, or a bare tooltip class with no such part inside and no data-tip or title) that
-holds a link, a button or a field is a fault. Whether it stays and whether
-Escape closes it needs the probe, which comes later.
+holds a link, a button or a field is a fault.
+
+The probe half: for each part whose aria-describedby names a role="tooltip"
+note, the pointer rests on the part until the note shows, then moves onto the
+note. The note must stay. Then Escape must close it.
 """
 from __future__ import annotations
 
 import re
 
 from markup import MARKUP_FILES, blank_comments, elements, line_of, tags
+from probelib import hover_notes, note_shown, wait_note
 from uiux_core import FAIL, WARN, Finding
 
 LINE = "P11"
@@ -38,3 +42,27 @@ def scan_file(path: str, text: str):
         if inside:
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, t.start)},
                           f"a hover note holds a {KINDS[inside[0].name]}", LIMIT)
+
+
+PROBE_LIMIT = "it stays while the pointer is on it, and Escape closes it"
+
+
+def measure(page, run):
+    for n in hover_notes(page):
+        page.mouse.move(0, 0)
+        page.hover(f'[data-uiux-h="{n["key"]}"]')
+        if wait_note(page, n["tip"]) is None:
+            continue
+        part = {"page": run.label, "element": n["name"]}
+        box = page.locator(f"#{n['tip']}").bounding_box()
+        if box:
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=8)
+            page.wait_for_timeout(300)
+            if not note_shown(page, n["tip"]):
+                yield Finding(LINE, FAIL, part, "the hover note goes when the pointer moves onto it", PROBE_LIMIT)
+                page.hover(f'[data-uiux-h="{n["key"]}"]')
+                wait_note(page, n["tip"])
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        if note_shown(page, n["tip"]):
+            yield Finding(LINE, FAIL, part, "Escape does not close the hover note", PROBE_LIMIT)
