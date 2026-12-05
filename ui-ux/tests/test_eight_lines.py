@@ -136,3 +136,12 @@ def test_a_probe_that_opens_the_page_again_sends_no_write(tmp_path, line):
     assert count <= 1, (count, out)
     assert "%s not measured" % line not in out and "Traceback" not in out, out
     assert "ERR_FAILED" not in out, out  # the error a blocked write logs is the probe's, not the page's
+
+
+@pytest.mark.browser
+def test_e7_names_a_broken_picture_once(tmp_path):
+    import subprocess
+    res = subprocess.run([sys.executable, str(UIUX / "check.py"), "--app", "desk", "--line", "E7",
+                          "--page", str(STANDINS / "e7" / "bad" / "index.html")], capture_output=True, text=True)
+    hits = [ln for ln in res.stdout.splitlines() if ln.startswith("E7 warn:")]
+    assert len(hits) == 1 and "did not load" in hits[0], res.stdout

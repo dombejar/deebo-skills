@@ -37,7 +37,7 @@ WAITS = re.compile(r"debounce|throttle|setTimeout|debounceTime|auditTime", re.I)
 DELAY = re.compile(r"(?:debounce\w*|throttle\w*|setTimeout)\s*\((?:[^()]|\([^()]*\)|\((?:[^()]|\([^()]*\))*\))*?,\s*(\d+)\s*\)"
                    r"|(?:debounceTime|auditTime)\(\s*(\d+)\s*\)", re.S)
 KEYWORDS = {"function", "async", "e", "event", "evt", "ev"}
-CALLS_SKIPPED = {"addEventListener", "function", "if", "for", "while", "fetch", "encodeURIComponent", "then", "String"}
+CALLS_SKIPPED = {"addEventListener", "debounce", "throttle", "setTimeout", "useMemo", "useCallback", "function", "if", "for", "while", "fetch", "encodeURIComponent", "then", "String"}
 
 
 def _body(text: str, name: str) -> str:
@@ -58,7 +58,7 @@ def scan_file(path: str, text: str):
         name = next((g for g in m.groups() if g), None)
         here = text[m.start():m.start() + REACH]
         body = here
-        if name and name.split(".")[0] not in KEYWORDS:
+        if name and name.split(".")[0] not in KEYWORDS and not WAITS.fullmatch(name):
             body = here[:200] + "\n" + _body(text, name)
         else:  # an inline handler: read through the functions it calls in its first words
             for called in dict.fromkeys(re.findall(r"([A-Za-z_$][\w$]*)\s*\(", here[:200])):
@@ -68,7 +68,7 @@ def scan_file(path: str, text: str):
         if not (SEARCH.search(around) and SENDS.search(body)):
             continue
         part = {"file": path, "line": line_of(text, m.start())}
-        reach = text[max(0, m.start() - BEFORE):m.start()] + body
+        reach = body   # the handler and what it calls: a timer elsewhere on the page is not this search's wait
         if not WAITS.search(reach):
             yield Finding(LINE, FAIL, part, "a search that sends on each key, with no wait", LIMIT)
             continue

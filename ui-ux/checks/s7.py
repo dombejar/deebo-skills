@@ -7,7 +7,9 @@ must its header: an align="right", a style with text-align right or end, a
 class a style sheet in the project aligns right or end, a framework class
 (text-right, text-end, has-text-right), or a rule for that column
 (td:nth-child(3), td:last-child, or every td). A cell whose words come from
-code ({row.total}) is not read, and a table with merged cells is left out.
+code ({row.total}) is not read, and a table with merged cells is left out. A
+column whose header names an ID, a year, a code or a phone number is left out.
+With no row of th cells, the first row is the header.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ LIMIT = "numbers and their header align right"
 FRAMEWORK = {"text-right", "text-end", "has-text-right", "align-right", "right-aligned", "text-md-right", "text-md-end"}
 NUMBER = re.compile(r"^[-+−(]?\s*[$€£¥]?\s*\d[\d,.\s]*%?\)?$")
 RIGHT = re.compile(r"text-align\s*:\s*(?:right|end)\b", re.I)
+NAMES = re.compile(r"^(?:#|no\.?|id|ids|code|ref|year|zip|zip code|postcode|post code|phone|tel)$|\b(?:id|year|zip|phone|code)$", re.I)
 
 
 class Rights:
@@ -83,6 +86,8 @@ def scan_project(files):
                 continue
             rows = [r for r in _rows(text, table) if r]
             head = next((r for r in rows if all(c.tag.name == "th" for c in r)), None)
+            if head is None and len(rows) >= 3:   # no th row: the first row is the header
+                head = rows[0]
             body = [r for r in rows if r is not head and any(c.tag.name == "td" for c in r)]
             width = max((len(r) for r in rows), default=0)
             for col in range(1, width + 1):
@@ -93,6 +98,8 @@ def scan_project(files):
                     continue
                 th = head[col - 1] if head and len(head) >= col else None
                 name = (words(th.inner) if th else "") or f"column {col}"
+                if th and NAMES.search(name):
+                    continue   # an ID, a year or a code: a number that is a name
                 left = [c for c, _ in said if not rights.right(c.tag, col, width)]
                 if left:
                     yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, left[0].tag.start)},

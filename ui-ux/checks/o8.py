@@ -63,7 +63,6 @@ def scan_file(path: str, text: str):
                       "a picture keeps its shape: object-fit or aspect-ratio")
 
 
-
 def measure(page, run):
     try:
         sizes = sorted(scale("picture"))

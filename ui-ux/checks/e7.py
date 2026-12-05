@@ -17,6 +17,8 @@ LINE = "E7"
 HOUSE = house_result(LINE)
 MOST = 8
 WORDS = 100
+LIMIT_PICTURE = "every picture loads"
+LIMIT_CONSOLE = "no error in the console"
 
 
 def measure(page, run):
@@ -27,20 +29,23 @@ def measure(page, run):
     # A write the fence stopped logs an error of its own: that one is the probe's doing, not the page's.
     page.on("requestfailed", lambda r: fenced.add(r.url) if r.method not in WRITES_OK else None)
     fresh(page, run)  # open the page again, now listening from the start
-    found = 0
+    found, broken = 0, []
     for p in pictures(page):
         if p["broken"] and found < MOST:
             found += 1
+            broken.append(p["src"])
             yield Finding(LINE, FAIL, {"page": run.label, "element": p["name"]},
-                          f'did not load: "{p["src"]}"', "every picture loads")
+                          f'did not load: "{p["src"]}"', LIMIT_PICTURE)
     seen = set()
     for text, where in errors:
         if where in fenced and "ERR_FAILED" in text:
             continue
+        if where and any(src and where.split("?")[0].endswith(src.split("?")[0].lstrip("./")) for src in broken):
+            continue   # the broken picture, named above
         first = " ".join(text.split())[:WORDS]
         if first in seen or found >= MOST:
             continue
         seen.add(first)
         found += 1
         yield Finding(LINE, FAIL, {"page": run.label, "element": "console"},
-                      f"an error in the console: {first}", "no error in the console")
+                      f"an error in the console: {first}", LIMIT_CONSOLE)

@@ -42,7 +42,8 @@ TEXTS = r"""() => {
       for (const b of range.getClientRects()) if (b.width > 0) {
         right = Math.max(right, b.right); bottom = Math.max(bottom, b.bottom); left = Math.min(left, b.left); }
     }
-    if (right > r.right + 1 || left < r.left - 1 || bottom > r.bottom + 1)
+    const slack = parseFloat(cs.fontSize) / 2;   // a glyph's box stands above a tight line; a wrapped line is a whole line
+    if (right > r.right + 1 || left < r.left - 1 || bottom > r.bottom + slack)
       out.push({name: uiuxKeyName(el), what: 'the text runs out of its box', text});
   }
   return out;
