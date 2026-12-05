@@ -7,7 +7,7 @@ Nothing here imports Playwright, so a scan never pulls it in.
 """
 from __future__ import annotations
 
-from uiux_core import NOT_MEASURED, PASS, Finding, judge, number
+from uiux_core import NOT_MEASURED, PASS, Finding, judge, number, safe_to_tap
 
 # A time within this share past its limit is near, not a fail.
 NEAR_SHARE = 0.25
@@ -28,18 +28,33 @@ function uiuxName(el) {
 }
 """
 
-# The buttons a probe taps: visible, enabled, in page order. A button whose
-# words say it deletes, pays or signs out is never tapped.
+# The buttons a probe may tap: visible, enabled, in page order.
 TARGETS_JS = r"""
 function uiuxTargets() {
   const q = 'button, [role=button], input[type=button], input[type=submit]';
-  const risky = /\b(delete|remove|pay|purchase|order|checkout|sign ?out|log ?out|unsubscribe)\b/i;
   return [...document.querySelectorAll(q)].filter(el => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-    const words = el.getAttribute('aria-label') || el.innerText || el.value || '';
-    return !el.disabled && cs.display !== 'none' && cs.visibility !== 'hidden'
-      && r.width > 1 && r.height > 1 && !risky.test(words);
+    return !el.disabled && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 1 && r.height > 1;
   });
+}
+"""
+
+# Why a control is risky to tap on a live app, or "": its words, id or name say
+# it sends, pays or deletes, or it submits a form that has an action. A
+# made-up stand-in page may say all its controls are safe with
+# <meta name="ui-ux-stand-in" content="safe to tap">.
+RISKY_JS = r"""
+function uiuxRisky(el) {
+  const meta = document.querySelector('meta[name="ui-ux-stand-in"]');
+  if (meta && /safe to tap/i.test(meta.content || '')) return '';
+  const said = [el.getAttribute('aria-label'), el.innerText, el.value, el.id, el.name, el.getAttribute('type')]
+    .filter(Boolean).join(' ');
+  const m = said.match(/\b(send|post|publish|submit|pay|buy|purchase|order|checkout|check out|delete|remove|sign ?out|log ?out|unsubscribe)\b/i);
+  if (m) return 'its words say ' + m[1].toLowerCase();
+  const form = el.form || el.closest('form');
+  const type = (el.getAttribute('type') || (el.tagName === 'BUTTON' ? 'submit' : '')).toLowerCase();
+  if (form && form.getAttribute('action') && type === 'submit') return 'it submits a form with an action';
+  return '';
 }
 """
 
@@ -120,9 +135,29 @@ def runs_text(ms: float) -> str:
     return f"{round(ms)} ms, middle of {RUNS} runs"
 
 
+def controls(page) -> list[dict]:
+    """Each button a probe may tap, in page order: {"name", "risky"}. risky says
+    why it must not be tapped, or is "" (also when the project file lists it
+    in safe_to_tap)."""
+    found = page.evaluate("() => { " + NAME_JS + TARGETS_JS + RISKY_JS
+                          + " return uiuxTargets().map(el => ({name: uiuxName(el), risky: uiuxRisky(el)})); }")
+    safe = safe_to_tap()
+    for c in found:
+        if c["risky"] and any(c["name"] == s or c["name"].startswith(s + " ") for s in safe):
+            c["risky"] = ""
+    return found
+
+
 def targets(page) -> list[str]:
-    """The names of the buttons a probe taps, in page order."""
-    return page.evaluate("() => { " + NAME_JS + TARGETS_JS + " return uiuxTargets().map(uiuxName); }")
+    """The names of the buttons a probe may tap, in page order."""
+    return [c["name"] for c in controls(page)]
+
+
+def risky_finding(line: str, run, control: dict) -> Finding:
+    """A control the probe did not tap: "not measured: risky control"."""
+    return Finding(line, NOT_MEASURED, {"page": run.label, "element": control["name"]},
+                   note=f"risky control: not tapped, as {control['risky']}; "
+                        "list it in safe_to_tap in ui-ux.json if a tap is safe")
 
 
 def target(page, i: int):
@@ -206,8 +241,12 @@ def tap_findings(page, run, line: str, limit_ms: float, until: str = "first",
     first = True
     wait_ms = int(max(2000, limit_ms * 3))
     quiet_ms = int(max(QUIET_MS, limit_ms * 4))
-    for i, name in enumerate(targets(page)[:most]):
+    for i, c in enumerate(controls(page)[:most]):
+        name = c["name"]
         if pick is not None and not pick(name):
+            continue
+        if c["risky"]:
+            yield risky_finding(line, run, c)
             continue
         times, what = [], "changed"
         for _ in range(RUNS):

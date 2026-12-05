@@ -6,8 +6,10 @@ the tap to the page's first change. The middle of the three is judged.
 from __future__ import annotations
 
 from probe_kit import tap_findings
+from scanlib import house_result
 
 LINE = "F1"
+HOUSE = house_result(LINE)  # warn: a house line (its 400 is a house number); a project file may move it to fail
 LIMIT_MS = 400
 
 

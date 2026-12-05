@@ -6,7 +6,7 @@ stays (a toggle such as Follow to Following) is not a busy state.
 """
 from __future__ import annotations
 
-from probe_kit import TARGETS_JS, fresh, tap, targets
+from probe_kit import TARGETS_JS, controls, fresh, risky_finding, tap
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -34,10 +34,16 @@ START = "(i) => { " + TARGETS_JS + r"""
 
 def measure(page, run):
     fresh(page)
-    names = targets(page)[:8]
-    for i, name in enumerate(names):
-        if i:
+    found = controls(page)[:8]
+    first = True
+    for i, c in enumerate(found):
+        name = c["name"]
+        if c["risky"]:
+            yield risky_finding(LINE, run, c)
+            continue
+        if not first:
             fresh(page, run)
+        first = False
         try:
             page.evaluate(START, i)
         except Exception:
