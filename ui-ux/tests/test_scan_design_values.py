@@ -264,3 +264,71 @@ def test_markup_in_a_jsx_string_is_not_a_tag(tmp_path):
 def test_a_z_index_of_10_below_zero_is_not_read_as_10(tmp_path):
     d = project(tmp_path, {"style.css": ".a {\n  z-index: -10;\n}\n"})
     assert result(run("--app", "phone", "--line", "T9", "--project", d), "T9") == "warn"
+
+
+# --- round 2: what the second review found ------------------------------------------------------------
+
+def test_a_variable_name_keeps_its_case(tmp_path):
+    css = ":root {\n  --Gap: 13px;\n  --colorBrand: #000;\n  --gap: 8px;\n}\n.x { padding: var(--Gap); color: var(--colorBrand); margin: var(--gap); }\n"
+    d = project(tmp_path, {"style.css": css})
+    assert any("style.css:2" in ln for ln in lines_of(run("--app", "phone", "--line", "J1", "--project", d), "J1"))
+    assert any("style.css:3" in ln for ln in lines_of(run("--app", "phone", "--line", "L1", "--project", d), "L1"))
+    hits = lines_of(run("--app", "phone", "--line", "J1", "--project", d), "J1")
+    assert not any("style.css:4" in ln for ln in hits), hits
+
+
+def test_a_color_whose_alpha_comes_from_a_variable_is_not_read_as_opaque(tmp_path):
+    css = ":root {\n  --o: 0.4;\n}\n.a { background: rgb(0 0 0 / var(--o)); }\n"
+    d = project(tmp_path, {"style.css": css})
+    for line in ("L1", "L15"):
+        assert result(run("--app", "phone", "--line", line, "--project", d), line) == "pass", line
+
+
+def test_an_apostrophe_in_jsx_text_does_not_hide_a_tag(tmp_path):
+    jsx = "export const A = () => (\n  <p>Don't <b style={{ padding: 13 }}>bold</b> it's fine</p>\n);\n"
+    d = project(tmp_path, {"App.jsx": jsx})
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "fail"
+
+
+def test_a_protocol_relative_url_or_a_longer_word_is_no_note(tmp_path):
+    css = (".a {\n  margin: 13px; background: url(//cdn.example.test/exception.png);\n}\n"
+           ".b {\n  margin: 13px; /* exceptional */\n}\n")
+    hits = lines_of(run("--app", "phone", "--line", "J1", "--project", project(tmp_path, {"style.css": css})), "J1")
+    assert len(hits) == 2, hits
+
+
+def test_a_tailwind_class_and_a_style_property_are_named_on_their_own_line(tmp_path):
+    html = '<!doctype html>\n<html>\n<body>\n<div\n  id="a"\n  class="flex p-[13px]">x</div>\n</body>\n</html>\n'
+    jsx = "export const A = () => (\n  <p\n    style={{\n      color: 'red',\n      padding: 13,\n    }}\n  >x</p>\n);\n"
+    d = project(tmp_path, {"index.html": html, "App.jsx": jsx})
+    hits = lines_of(run("--app", "phone", "--line", "J1", "--project", d), "J1")
+    assert any("index.html:6" in h for h in hits) and any("App.jsx:5" in h for h in hits), hits
+
+
+def test_scroll_margins_and_a_negative_delay_are_read(tmp_path):
+    css = ".a { scroll-margin-top: 13px; scroll-padding: 13px; }\n.b { animation-delay: -250ms; }\n"
+    d = project(tmp_path, {"style.css": css})
+    assert len(lines_of(run("--app", "phone", "--line", "J1", "--project", d), "J1")) == 2
+    assert any("animation-delay" in h for h in lines_of(run("--app", "phone", "--line", "T9", "--project", d), "T9"))
+
+
+def test_pure_black_and_white_in_the_newer_color_forms(tmp_path):
+    css = (".a { color: oklch(0 0 0); }\n.b { color: lab(100% 0 0); }\n.c { color: hwb(0 0% 100%); }\n"
+           ".d { color: color(srgb 1 1 1); }\n.e { color: hsl(0.5turn 0% 0%); }\n.f { color: oklch(0.5 0.1 200); }\n")
+    hits = lines_of(run("--app", "phone", "--line", "L1", "--project", project(tmp_path, {"style.css": css}, design=None)), "L1")
+    assert sorted(h.split(": ")[1] for h in hits) == ["style.css:%d" % n for n in range(1, 6)], hits
+
+
+def test_a_color_inside_a_design_shadow_is_named_by_the_design_file(tmp_path):
+    css = (":root {\n  --c: rgba(26, 26, 46, 0.12);\n  --card: 0 2px 4px var(--c);\n}\n.a { box-shadow: var(--card); }\n")
+    d = project(tmp_path, {"style.css": css})
+    for line in ("L15", "T9"):
+        assert result(run("--app", "phone", "--line", line, "--project", d), line) == "pass", line
+
+
+def test_a_negative_tailwind_hairline_and_off_screen_text_are_left_out(tmp_path):
+    html = '<!doctype html>\n<html>\n<body>\n<div class="-mt-[1px] -top-[1px]">x</div>\n</body>\n</html>\n'
+    css = ".skip { position: absolute; left: -9999px; }\n"
+    d = project(tmp_path, {"index.html": html, "style.css": css})
+    for line in ("J1", "J2", "T9"):
+        assert result(run("--app", "phone", "--line", line, "--project", d), line) == "pass", line

@@ -8,6 +8,7 @@ stay, so line numbers hold.
 """
 from __future__ import annotations
 
+import bisect
 import colorsys
 import re
 from dataclasses import dataclass, field
@@ -483,7 +484,7 @@ def jsx_prop_object(tag: Tag, name: str):
 
 # Which scale or set of the design file a property's value comes from.
 _KINDS = (
-    ("space", re.compile(r"(margin|padding)(-(top|right|bottom|left|block|inline)(-(start|end))?)?"
+    ("space", re.compile(r"(scroll-)?(margin|padding)(-(top|right|bottom|left|block|inline)(-(start|end))?)?"
                          r"|((row|column|grid(-row|-column)?)-)?gap")),
     ("position", re.compile(r"top|right|bottom|left|inset(-(block|inline)(-(start|end))?)?")),
     ("text", re.compile(r"font-size")),
@@ -497,7 +498,7 @@ _COLOR_PROPS = re.compile(
     r"color|background(-color|-image)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?"
     r"|outline(-color)?|box-shadow|text-shadow|fill|stroke|caret-color|accent-color|column-rule(-color)?"
     r"|text-decoration(-color)?|text-emphasis(-color)?|-webkit-text-(fill|stroke)-color|stop-color|flood-color"
-    r"|lighting-color|scrollbar-color|filter|backdrop-filter")
+    r"|lighting-color|scrollbar-color|filter|backdrop-filter|-webkit-tap-highlight-color|-webkit-text-stroke(-color)?")
 NAMED_COLORS = frozenset("""aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue
 blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
 darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
@@ -534,6 +535,35 @@ def _channel(word: str, top: float) -> float:
     return float(word[:-1]) * top / 100 if word.endswith("%") else float(word)
 
 
+def _hue(word: str) -> float:
+    m = re.fullmatch(r"(-?\d*\.?\d+)(deg|turn|rad|grad)?", word)
+    if not m:
+        raise ValueError(word)
+    v = float(m.group(1))
+    return {"turn": 360, "rad": 180 / 3.141592653589793, "grad": 0.9}.get(m.group(2), 1) * v
+
+
+def _pure(fn: str, words: list):
+    """BLACK or WHITE when an opaque lab(), lch(), oklab(), oklch() or hwb() is pure black
+    or pure white; else None."""
+    words, alpha = (words[:3], words[3]) if len(words) == 4 else (words, "1")
+    if len(words) != 3 or _channel(alpha, 1) < 1:
+        return None
+    if fn in ("lab", "lch", "oklab", "oklch"):
+        top = 100 if fn in ("lab", "lch") else 1
+        light = _channel(words[0], top)
+        flat = all(abs(_channel(w, 1)) < 1e-6 for w in (words[1:] if fn.endswith("ab") else words[1:2]))
+        if flat and light <= 0:
+            return BLACK
+        if flat and light >= top:
+            return WHITE
+        return None
+    if fn == "hwb":
+        white, black = _channel(words[1], 1), _channel(words[2], 1)
+        return BLACK if black >= 1 and white <= 0 else WHITE if white >= 1 and black <= 0 else None
+    return None
+
+
 def canon_color(text: str):
     """One color in one written form: "#rrggbbaa" for hex, rgb, hsl and black or white; the
     lower-case text for any other. None when it is not a color."""
@@ -556,13 +586,32 @@ def canon_color(text: str):
             if m.group(1).startswith("rgb"):
                 rgb = [_channel(w, 255) for w in words[:3]]
             else:
-                hue = float(re.sub(r"deg$", "", words[0])) / 360
+                hue = _hue(words[0]) / 360
                 sat, light = _channel(words[1], 1), _channel(words[2], 1)
                 rgb = [c * 255 for c in colorsys.hls_to_rgb(hue % 1, light, sat)]
         except ValueError:
             return t
         rgb = [max(0, min(255, round(c))) for c in rgb]
         return "#%02x%02x%02x%02x" % (*rgb, max(0, min(255, round(alpha * 255))))
+    m = re.fullmatch(r"(lab|lch|oklab|oklch|hwb)\((.*)\)", t, re.S)
+    if m:
+        try:
+            return _pure(m.group(1), [w for w in re.split(r"[\s,/]+", m.group(2).strip()) if w]) or t
+        except ValueError:
+            return t
+    m = re.fullmatch(r"color\(\s*(srgb|srgb-linear|display-p3)\s+(.*)\)", t, re.S)
+    if m:
+        words = [w for w in re.split(r"[\s/]+", m.group(2).strip()) if w]
+        try:
+            vals = [_channel(w, 1) for w in words]
+        except ValueError:
+            return t
+        if len(vals) in (3, 4) and (len(vals) == 3 or vals[3] >= 1):
+            if all(v <= 0 for v in vals[:3]):
+                return BLACK
+            if all(v >= 1 for v in vals[:3]):
+                return WHITE
+        return t
     if t == "black":
         return BLACK
     if t == "white":
@@ -638,6 +687,7 @@ def on_scale(v: float, steps, signed: bool = False) -> bool:
 
 
 HAIRLINE = -1      # margin: -1px overlaps a border, or hides a part for a screen reader: never a gap
+OFF_SCREEN = -999  # left: -9999px puts text off the screen for a screen reader: not a position on the page
 LOCAL_LAYERS = (-1, 1)   # z-index 1 or -1 orders a part against its neighbour, not a layer of the page
 
 
@@ -681,6 +731,15 @@ def norm_shadow(text: str) -> str:
     return t
 
 
+def shadow_colors(design: dict) -> dict:
+    """One form of each color inside the design file's shadows -> "shadow <name>"."""
+    out = {}
+    for name, text in _names(design.get("shadows", {})):
+        for _, c in colors_in(text.lower()):
+            out.setdefault(c, f"shadow {name}")
+    return out
+
+
 def design_shadows(design: dict) -> set:
     return {norm_shadow(t) for t in _leaves(design.get("shadows", {}))}
 
@@ -716,10 +775,11 @@ _STR = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
 _URL = re.compile(r"url\([^)]*\)", re.I)
 _VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,|\))", re.I)
 _TAG_NAME = re.compile(r"<([A-Za-z][\w.:-]*)(?=[\s/>])")
-_NOTED = re.compile(r"/\*(?:(?!\*/)[^\n])*exception|(?<![:\w\"'])//[^\n]*exception|<!--[^\n]*exception", re.I)
+_NOTED = re.compile(r"/\*(?:(?!\*/)[^\n])*\bexception\b|(?:^|[\s;{}])//[^\n]*\bexception\b|<!--[^\n]*\bexception\b",
+                    re.I | re.M)
 _SCRIPT = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.S | re.I)
 _JS_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`")
-_TW_ARB = re.compile(r"^(?:[\w-]+:)*!?-?([a-z]+(?:-[a-z]+)*)-\[(.+)\]$")
+_TW_ARB = re.compile(r"^(?:[\w-]+:)*!?(-?)([a-z]+(?:-[a-z]+)*)-\[(.+)\]$")
 _TW_BW = re.compile(r"^(?:[\w-]+:)*!?(?:bg|text|border(?:-[trblxyse])?|fill|stroke|ring|outline|decoration|from|via|to"
                     r"|divide|placeholder|accent|caret|shadow)-(black|white)$")
 _TW_KIND = {
@@ -741,8 +801,10 @@ def _tailwind(cls: str):
     m = _TW_ARB.match(cls)
     if not m:
         return None
-    pre, value = m.group(1), m.group(2).replace("_", " ")
+    sign, pre, value = m.group(1), m.group(2), m.group(3).replace("_", " ")
     if pre in _TW_PROP:
+        if sign and re.fullmatch(r"\d*\.?\d+(px|rem)", value):
+            value = "-" + value
         return _TW_PROP[pre], value
     if pre in ("text", "border", "stroke") or re.fullmatch(r"border-[trblxyse]", pre):
         if colors_in(value):
@@ -772,11 +834,13 @@ def _decls(path: str, text: str):
     if e in STYLE_FILES:
         for r in css_rules(path, text):
             for prop, value, pos in r.decls():
+                if prop.startswith("--"):
+                    prop = text[pos:pos + len(prop)]   # a variable's name keeps its case: --Gap is not --gap
                 yield Decl(path, pos, prop, value)
     if e not in MARKUP_FILES:
         return
     if e in SCRIPTS:
-        text = _JS_STRING.sub(lambda m: _blank(m) if re.search(r"<[A-Za-z]", m.group(0)) else m.group(0), text)
+        text = _JS_STRING.sub(lambda m: _blank(m) if _markup_string(text, m) else m.group(0), text)
     else:
         text = _SCRIPT.sub(lambda m: m.group(1) + _blank(re.match(r"(?s)(.*)", m.group(2))) + m.group(3), text)
     names = set(_TAG_NAME.findall(text))
@@ -784,16 +848,23 @@ def _decls(path: str, text: str):
         head = text[tag.start:tag.start + len(tag.name) + 1 + len(tag.attrs)]
         style = tag.attr("style")
         if style is not None:
-            at = tag.start + max(0, head.find("style"))
+            at = max(0, head.find("style"))
+
+            def place(key):   # the property's own line, in a style that spans lines
+                k = head.find(key, at)
+                return tag.start + (k if k >= 0 else at)
             s = style.strip()
             if s.startswith("{"):
                 for k, v in top_keys(s[1:-1] if s.endswith("}") else s[1:]).items():
                     value = _literal(v)
                     if value is not None:
-                        yield Decl(path, at, _kebab(k), value, jsx=True)
+                        yield Decl(path, place(k), _kebab(k), value, jsx=True)
             else:
-                for k, v in style_attr_decls(style).items():
-                    yield Decl(path, at, k, v)
+                for piece in style.split(";"):
+                    k, colon, v = piece.partition(":")
+                    k = k.strip()
+                    if colon and k:
+                        yield Decl(path, place(k), k if k.startswith("--") else k.lower(), v.strip())
         for name in ("fill", "stroke", "stop-color"):
             v = tag.attr(name)
             if v:
@@ -803,7 +874,17 @@ def _decls(path: str, text: str):
         for cls in tag.classes():
             got = _tailwind(cls)
             if got:
-                yield Decl(path, tag.start, got[0], got[1], shown=f"class {cls}")
+                k = head.find(cls)
+                yield Decl(path, tag.start + max(0, k), got[0], got[1], shown=f"class {cls}")
+
+
+def _markup_string(text: str, m: re.Match) -> bool:
+    """A JS string that holds markup, such as "<div style='...'>". An apostrophe in JSX text,
+    as in <p>Don't</p>, opens no string: a string follows = ( , : [ ? { + or return."""
+    if not re.search(r"<[A-Za-z]", m.group(0)):
+        return False
+    before = text[:m.start()].rstrip()
+    return not before or before[-1] in "=(,:[?{+" or before.endswith("return")
 
 
 def _var_spans(value: str):
@@ -825,6 +906,10 @@ def _typed(value: str, defs) -> str:
     """What is typed here: strings and url() blank; var() blank when its variable is defined,
     else its fallback."""
     v = _URL.sub(lambda m: " " * len(m.group(0)), _STR.sub(lambda m: " " * len(m.group(0)), value))
+    for m in list(_COLOR_FN.finditer(v)):   # rgb(0 0 0 / var(--o)): the variable gives a channel or the alpha
+        end = matching(v, m.end() - 1)
+        if "var(" in v[m.end():end].lower():
+            v = v[:m.start()] + " " * (end + 1 - m.start()) + v[end + 1:]
     out, i = [], 0
     for start, end, name, fallback in _var_spans(v):
         keep = "" if name in defs or fallback is None else _typed(fallback, defs)
@@ -874,6 +959,8 @@ def value_sites(files) -> list:
         if d.prop.startswith("--"):
             defs.setdefault(d.prop, []).append(d)
     out, seen = [], set()
+    starts = {p: [0] + [m.end() for m in re.finditer("\n", t)] for p, t in texts.items()}
+    rows = {p: t.splitlines() for p, t in texts.items()}
 
     def visit(prop, d, defined, depth, in_math=False):
         kind, colors = value_kind(prop), holds_color(prop)
@@ -882,10 +969,10 @@ def value_sites(files) -> list:
             if key in seen:
                 return
             seen.add(key)
-        line = line_of(texts[d.path], d.pos)
+        line = bisect.bisect_right(starts[d.path], d.pos)
         compact = " ".join(d.value.split())
         shown = d.shown or (f"{d.prop}: {compact}" + (f" (for {prop})" if defined else ""))
-        src = texts[d.path].splitlines()
+        src = rows[d.path]
         noted = bool(_NOTED.search(src[line - 1])) if line <= len(src) else False
         out.append(Site(d.path, line, prop, kind, colors, _typed(d.value, defs), _through(d.value, defs),
                         shown[:120], defined, d.jsx, noted, in_math))
@@ -912,6 +999,8 @@ def site_lengths(site: Site) -> list:
         found = [(w, v) for w, v in found if abs(v) < PILL]
     if site.kind in ("space", "position"):
         found = [(w, v) for w, v in found if v != HAIRLINE]
+    if site.kind == "position":
+        found = [(w, v) for w, v in found if v > OFF_SCREEN]
     return found
 
 

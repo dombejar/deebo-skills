@@ -23,7 +23,7 @@ no design file, the line is not measured.
 from __future__ import annotations
 
 from scanlib import (LOCAL_LAYERS, colors_in, design_colors, design_shadows, house_result, lengths, norm_shadow,
-                     on_scale, raw_colors, shadow_numbers, site_lengths, times_ms, value_sites)
+                     on_scale, raw_colors, shadow_colors, shadow_numbers, site_lengths, times_ms, value_sites)
 from uiux_core import FAIL, NOT_MEASURED, Finding, design, design_path
 
 LINE = "T9"
@@ -35,7 +35,7 @@ WHAT = {"space": "gaps", "text": "text sizes", "radius": "corners", "duration": 
 def _numbers(site):
     """(as written, value, signed) for each number at this site that must be a step."""
     if site.kind == "motion":
-        return [(f"{v:g}ms", v, False) for v in times_ms(site.text) if v > 1]
+        return [(f"{v:g}ms", v, False) for v in times_ms(site.text) if abs(v) > 1]
     if site.kind == "z":
         return [(w, v, True) for w, v in lengths(site.text, bare=True) if v not in LOCAL_LAYERS]
     return [(w, v, False) for w, v in site_lengths(site)]
@@ -45,6 +45,7 @@ def scan_project(files):
     d = design()
     raw_scales = d.get("scales") if isinstance(d.get("scales"), dict) else {}
     named, shadows = design_colors(d), design_shadows(d)
+    in_shadows = {**shadow_colors(d), **named}   # a shadow's color may come from a design shadow
     missing, seen = [], set()
     for site in value_sites(files):
         if not site.text.strip() or (site.noted and site.kind in ("space", "position")):
@@ -76,7 +77,7 @@ def scan_project(files):
                 if off:
                     why.append(f"{', '.join(off)} not on the {name} scale")
         if as_color:
-            raw = raw_colors(site, named)
+            raw = raw_colors(site, in_shadows if site.kind == "shadow" else named)
             if raw:
                 why.append(f"{', '.join(dict.fromkeys(w for w, _ in raw))} not a named color")
         key = (site.path, site.line, site.defined or site.shown, tuple(why))
