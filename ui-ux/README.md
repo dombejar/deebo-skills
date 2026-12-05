@@ -100,7 +100,9 @@ A broken line fails when its `sure` holds C (checked word for word) or R (read i
 
 So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
-The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
+The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. None of these lines needs a project's scale.
+
+The page checks for touch and motion share `probelib.py`. H2 and H3 are page checks at phone size: the gap between tappable parts, and the text size of fields. H4, I1, I3, I8 and I10 have a probe half beside their scan half. H4 presses each part a person taps and slides off before letting go, so nothing is clicked. It compares the part's look before and while pressed. I1, I3, I8 and I10 tap each part that may open something, such as a menu button, and read each motion the browser runs: its element, properties and declared time. I8 taps again, or presses Escape, to close. I10 opens the page as a device that asks for less motion. A motion a script draws frame by frame is not seen. With `--page`, a line that has no probe half yet is "not measured: the check holds no probe yet". A clean stand-in folder for a line with both halves runs its probe only when its name starts with `clean-page`.
 
 ## How to add a check
 

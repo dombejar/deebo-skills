@@ -13,6 +13,12 @@ is near for all else: "under 300" leaves 300 out, by 0 ms.
 Leaves out: a 0 or missing duration, infinite animations (spinners),
 delays, durations in JS, durations held in var(--x), keyframe frames,
 inline style="" attributes, and any text in comments.
+
+The page check opens the page and taps each part that may open something,
+and reads each motion's declared time: at load and after each tap. The role
+comes from the moving element's ARIA role (menu, listbox, dialog, status,
+alert), tag and classes, read as above. A press on the tapped part is left
+to H4, which times it.
 """
 from __future__ import annotations
 
@@ -20,6 +26,7 @@ import re
 
 from scanlib import (MARKUP_FILES, STYLE_FILES, STYLE_SHEETS, animations, blank_comments, css_rules,
                      house_result, line_of, tags, times_ms, transitions)
+import probelib
 from uiux_core import FAIL, NEAR, Finding
 
 LINE = "I3"
@@ -151,3 +158,22 @@ def scan_file(path: str, text: str):
             f = _finding(path, line_of(text, tag.start), role, dur, "", f"class {cls}")
             if f:
                 yield f
+
+
+ARIA = {"menu": "menu", "menubar": "menu", "listbox": "listbox", "combobox": "combobox", "dialog": "dialog",
+        "alertdialog": "dialog", "status": "toast", "alert": "toast"}
+
+
+def measure(page, run):
+    seen = set()
+    for e, when in probelib.motions(probelib.explore(page, run)):
+        words = [ARIA.get(e.get("role", ""), ""), e.get("tag", "")] + e.get("classes", "").split()
+        role = _role(" ".join(w for w in words if w))
+        props = ", ".join(probelib.props_of(e))
+        kind = _judge(role, e["duration"])
+        if kind is None or (e["element"], props) in seen:
+            continue
+        seen.add((e["element"], props))
+        low, high = role[3]
+        yield Finding(LINE, kind, {"page": run.label, "element": f"{e['element']} {when}"},
+                      f"{props} {e['duration']:g}ms ({role[2]})", _limit(low, high))

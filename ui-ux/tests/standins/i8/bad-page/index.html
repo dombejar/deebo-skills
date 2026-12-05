@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I8 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+.btn { min-width: 48px; min-height: 48px; padding: 12px 16px; margin: 8px; transition: transform 120ms ease-out; }
+.btn:active { transform: scale(0.97); }
+.panel { opacity: 0; transition: opacity 280ms ease-in; }
+.panel.open { opacity: 1; transition: opacity 200ms ease-out; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It breaks line I8 on purpose: the panel closes slower than it opens.</p>
+  <button id="filters" class="btn" aria-expanded="false" aria-controls="panel">Filters</button>
+  <div id="panel" class="panel">
+    <p>Size, colour and price.</p>
+  </div>
+</main>
+<script>
+for (const b of document.querySelectorAll('[aria-controls]')) {
+  b.addEventListener('click', () => {
+    const open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(open));
+    document.getElementById(b.getAttribute('aria-controls')).classList.toggle('open', open);
+  });
+}
+</script>
+</body>
+</html>

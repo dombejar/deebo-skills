@@ -12,6 +12,7 @@ frame (requestAnimationFrame) is not seen.
 """
 from __future__ import annotations
 
+import math
 import re
 
 # How many parts a check presses or opens on one page, at most.
@@ -190,9 +191,11 @@ def tap(page, key: str, home: str) -> bool:
     return True
 
 
-def press(page, key: str):
+def press(page, key: str, n: int | None = None):
     """Holds a press on one part, reads its look, then slides off before letting
-    go, so no click happens. Returns (look before, look while pressed), or None."""
+    go, so no click happens. Returns (look before, look while pressed), or None.
+    With `n`, the motions of the press itself (not the hover before it) are
+    logged under mark n."""
     loc = locate(page, key)
     try:
         loc.scroll_into_view_if_needed(timeout=2000)
@@ -201,11 +204,12 @@ def press(page, key: str):
         return None
     if not box:
         return None
-    before = look(page, key)
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
     settle(page)                       # a hover look settles first, so it is not taken for the press
     before = look(page, key)
+    if n is not None:
+        mark(page, n)
     page.mouse.down()
     page.wait_for_timeout(60)
     settle(page)
@@ -247,3 +251,40 @@ def explore(page, run, close: bool = False) -> dict:
             n += 1
         out["steps"].append(step)
     return out
+
+
+def scale_of(seen: dict) -> float:
+    """The size a part is drawn at, from its look: its transform times its scale."""
+    s = 1.0
+    m = re.match(r"matrix(3d)?\(([^)]*)\)", (seen.get("transform") or "none").strip())
+    if m:
+        v = [float(x) for x in m.group(2).split(",")]
+        s *= math.hypot(v[0], v[1])
+    words = (seen.get("scale") or "none").split()
+    if words and words[0] != "none":
+        try:
+            s *= float(words[0].rstrip("%")) / (100 if words[0].endswith("%") else 1)
+        except ValueError:
+            pass
+    return s
+
+
+def timed(entries: list[dict]) -> list[dict]:
+    """The motions that end: a spinner's endless turn and a 0 ms change are left out."""
+    return [e for e in entries if not e["infinite"] and e["duration"] > 0]
+
+
+def subject(entry: dict) -> str:
+    """The words a motion's element is named by: its ARIA role, tag and classes."""
+    return " ".join(w for w in [entry.get("role", ""), entry.get("tag", ""), *entry.get("classes", "").split()] if w)
+
+
+def motions(found: dict, press: bool = False):
+    """Each motion explore() saw that ends, as (entry, when): "at load" or
+    "after tapping <part>". The press motions on a tapped part are left out
+    unless `press`."""
+    for e in timed(found["load"]):
+        yield e, "at load"
+    for step in found["steps"]:
+        for e in timed(step["open"] + (step["press"] if press else [])):
+            yield e, f"after tapping {step['part']['name']}"

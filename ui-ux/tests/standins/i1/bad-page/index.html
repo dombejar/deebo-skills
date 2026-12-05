@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I1 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+.btn { min-width: 48px; min-height: 48px; padding: 12px 16px; margin: 8px; transition: transform 120ms ease-out; }
+.btn:active { transform: scale(0.97); }
+.menu { height: 0; overflow: hidden; transition: height 200ms ease-out; }
+.menu.open { height: 120px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It breaks line I1 on purpose: the menu opens by growing its height.</p>
+  <button id="open-menu" class="btn" aria-expanded="false" aria-controls="menu">Menu</button>
+  <div id="menu" class="menu" role="menu">
+    <a role="menuitem" href="#a">Orders</a>
+    <a role="menuitem" href="#b">Help</a>
+  </div>
+</main>
+<script>
+for (const b of document.querySelectorAll('[aria-controls]')) {
+  b.addEventListener('click', () => {
+    const open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(open));
+    document.getElementById(b.getAttribute('aria-controls')).classList.toggle('open', open);
+  });
+}
+</script>
+</body>
+</html>
