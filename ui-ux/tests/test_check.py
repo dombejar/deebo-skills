@@ -628,7 +628,6 @@ def test_a_check_that_calls_exit_does_not_stop_the_run(tmp_path):
     assert "Feel:" in res.stdout
 
 
-@pytest.mark.browser
 def unbuilt_line(kind: str) -> str:
     """The first line of this one kind (Scan or Probe) that has no check file yet."""
     for raw in (UIUX / "lines.jsonl").read_text(encoding="utf-8").splitlines():
@@ -639,6 +638,7 @@ def unbuilt_line(kind: str) -> str:
     raise AssertionError(f"every {kind} line has a check: pick another made-up line")
 
 
+@pytest.mark.browser
 def test_other_checks_change_nothing_in_these_tests(tmp_path):
     """A later builder's checks must not break these tests. Copy checks/, add a
     made-up scan and a made-up probe that fail on everything, and run this file again."""
