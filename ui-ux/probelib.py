@@ -405,3 +405,348 @@ def motions(found: dict, press: bool = False):
     for step in found["steps"]:
         for e in timed(step["open"] + (step["press"] if press else [])):
             yield e, f"after tapping {step['part']['name']}"
+
+
+# --- color, depth and shape (ticket 192) --------------------------------------
+#
+# LOOKS puts window.__looks in the page: colors read from computed styles, the
+# background a part sits on, corners, and text lines. text_contrast() reads the
+# real background from a screenshot with all text hidden, so a picture or a
+# gradient behind text counts too.
+
+LOOKS = r"""(() => {
+  if (window.__looks) return;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+  const cx = cv.getContext('2d', {willReadFrequently: true});
+  const memo = new Map();
+  const L = window.__looks = {};
+  L.rgba = (s) => {
+    if (!s || s === 'transparent' || s === 'none') return [0, 0, 0, 0];
+    if (memo.has(s)) return memo.get(s);
+    let out;
+    const m = s.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/);
+    if (m) out = [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : (m[5] ? m[4] / 100 : +m[4])];
+    else {
+      cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0, 0, 1, 1);
+      const d = cx.getImageData(0, 0, 1, 1).data; out = [d[0], d[1], d[2], d[3] / 255];
+    }
+    memo.set(s, out); return out;
+  };
+  L.over = (top, under) => {
+    const a = top[3] + under[3] * (1 - top[3]);
+    if (!a) return [0, 0, 0, 0];
+    return [0, 1, 2].map(i => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a).concat([a]);
+  };
+  L.lum = (c) => {
+    const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  };
+  L.contrast = (a, b) => { const x = L.lum(a), y = L.lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // OKLab lightness, 0 to 1: how bright a color looks.
+  L.light = (c) => {
+    const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const [r, g, b] = [f(c[0]), f(c[1]), f(c[2])];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363015620 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  };
+  L.hsl = (c) => {
+    const [r, g, b] = c.slice(0, 3).map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(h * 60 + 360) % 360, s, l];
+  };
+  L.hex = (c) => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  L.dark = () => matchMedia('(prefers-color-scheme: dark)').matches
+    && /dark/.test(getComputedStyle(document.documentElement).colorScheme || '');
+  L.canvas = () => L.dark() ? [18, 18, 18, 1] : [255, 255, 255, 1];
+  // The color under a part, from its own and its ancestors' backgrounds; null
+  // when a picture or a gradient is under it. own: start at the part itself.
+  L.bg = (el, own = true) => {
+    const layers = [];
+    for (let e = own ? el : el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+      const c = L.rgba(cs.backgroundColor);
+      if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+    }
+    let base = L.canvas();
+    for (let i = layers.length - 1; i >= 0; i--) base = L.over(layers[i], base);
+    return base;
+  };
+  L.page = () => L.bg(document.body) || L.canvas();
+  L.shown = (el) => {
+    if (!el.isConnected || !el.getClientRects().length) return false;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.opacity === '0' || cs.display === 'none') return false;
+    }
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  L.opacity = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
+  L.name = (el) => {
+    let n = el.tagName.toLowerCase();
+    if (el.id) n += '#' + el.id;
+    else if (el.classList && el.classList.length) n += '.' + [...el.classList].filter(c => !c.startsWith('uiux-')).slice(0, 2).join('.');
+    const t = String(el.getAttribute('aria-label') || el.getAttribute('alt') || el.innerText || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return t ? n + ' "' + t + '"' : n;
+  };
+  // The four corners in px, as drawn: [top-left, top-right, bottom-right, bottom-left].
+  L.radii = (el) => {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    const one = (v, size) => { const p = v.split(' ')[0]; return p.endsWith('%') ? parseFloat(p) / 100 * size : parseFloat(p) || 0; };
+    const raw = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius]
+      .map(v => one(v, Math.min(r.width, r.height)));
+    // The browser shrinks corners that do not fit.
+    const f = Math.min(1, r.width / ((raw[0] + raw[1]) || 1), r.width / ((raw[2] + raw[3]) || 1),
+                       r.height / ((raw[0] + raw[3]) || 1), r.height / ((raw[1] + raw[2]) || 1));
+    return raw.map(v => Math.round(v * f * 10) / 10);
+  };
+  L.raw = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  // Each shadow: {x, y, blur, spread, color, inset}; a see-through or empty one is left out.
+  L.shadows = (cs) => {
+    if (!cs.boxShadow || cs.boxShadow === 'none') return [];
+    const out = [];
+    for (const s of cs.boxShadow.split(/,(?![^(]*\))/)) {
+      const m = s.match(/(rgba?\([^)]*\)|#[0-9a-f]{3,8}\b|[a-z]+(?=\s|$))/i);
+      const color = L.rgba(m ? m[1] : 'black');
+      const nums = (s.replace(/rgba?\([^)]*\)/g, '').match(/-?\d*\.?\d+px|(?<![#\w.])0(?![\w.])/g) || []).map(parseFloat);
+      const [x = 0, y = 0, blur = 0, spread = 0] = nums;
+      if (color[3] === 0 || (!x && !y && !blur && !spread)) continue;
+      out.push({x, y, blur, spread, color, inset: /inset/.test(s)});
+    }
+    return out;
+  };
+  // A shadow that lifts the part: an offset or a blur. A ring (spread only) is an edge, not a lift.
+  L.shadowed = (cs) => L.shadows(cs).some(s => !s.inset && (s.x || s.y || s.blur));
+  // The focus ring as drawn: a seen outline, or else the outermost shadow ring that focus added.
+  L.ring = (el, restShadow) => {
+    const cs = getComputedStyle(el);
+    const oc = L.rgba(cs.outlineColor);
+    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1 && oc[3] > 0) return oc;
+    if (cs.boxShadow === restShadow) return null;
+    const rings = L.shadows(cs).filter(s => !s.inset && !s.blur && !s.x && !s.y && s.spread >= 1);
+    return rings.length ? rings.sort((a, b) => b.spread - a.spread)[0].color : null;
+  };
+  // A part whose box can be seen: a fill, a border, a shadow, or a picture.
+  L.boxed = (el) => {
+    const cs = getComputedStyle(el);
+    if (['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME'].includes(el.tagName)) return true;
+    if (L.rgba(cs.backgroundColor)[3] > 0 || cs.backgroundImage !== 'none' || L.shadows(cs).some(s => !s.inset)) return true;
+    return ['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(cs['border' + s + 'Width']) > 0
+      && cs['border' + s + 'Style'] !== 'none' && L.rgba(cs['border' + s + 'Color'])[3] > 0);
+  };
+  L.border = (el) => {
+    const cs = getComputedStyle(el);
+    for (const s of ['Top', 'Right', 'Bottom', 'Left'])
+      if (parseFloat(cs['border' + s + 'Width']) >= 1 && cs['border' + s + 'Style'] !== 'none') {
+        const c = L.rgba(cs['border' + s + 'Color']);
+        if (c[3] > 0) return c;
+      }
+    return null;
+  };
+  // How many lines of text a part shows.
+  // Only text boxes count; tops within 4 px are one line.
+  L.lines = (el) => {
+    const tops = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) if (r.width > 1 && r.height > 1) tops.push(r.top);
+    }
+    tops.sort((a, b) => a - b);
+    return tops.filter((t, i) => i === 0 || t - tops[i - 1] > 4).length;
+  };
+  // Each shown element that holds text of its own, at most max.
+  L.texts = (max) => {
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let n = walk.nextNode(); n && out.length < max; n = walk.nextNode()) {
+      const el = n.parentElement;
+      if (!el || seen.has(el) || !n.textContent.trim()) continue;
+      if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION'].includes(el.tagName)) continue;
+      seen.add(el);
+      if (el.closest('[aria-hidden="true"]') || !L.shown(el) || L.clipped(el)) continue;
+      out.push(el);
+    }
+    return out;
+  };
+  // Shown to a screen reader only: in a box 2 px or less that hides what overflows it.
+  L.clipped = (el) => {
+    for (let e = el; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      if ((r.width <= 2 || r.height <= 2) && (cs.overflow !== 'visible' || cs.clip !== 'auto')) return true;
+    }
+    return false;
+  };
+  L.controls = () => [...document.querySelectorAll(
+    'button, [role=button], input:not([type=hidden]), select, textarea, [role=checkbox], [role=switch], [role=tab]')]
+    .filter(el => L.shown(el));
+})()"""
+
+
+def looks(page) -> None:
+    """Puts window.__looks in the page (once)."""
+    page.evaluate(LOOKS)
+
+
+DARK_ALREADY = "() => __looks.light(__looks.page()) < 0.5"   # call looks(page) first
+
+
+def in_dark(page, run) -> bool:
+    """Opens the page again as a device that asks for dark. True when the page
+    then draws a dark page (its page color is dark); False when it has no dark form."""
+    page.emulate_media(color_scheme="dark")
+    page.reload(wait_until="load")
+    page.wait_for_timeout(300)
+    looks(page)
+    return page.evaluate("() => __looks.light(__looks.page()) < 0.5")
+
+
+# Marks each text part and returns what the sampler needs, in page coordinates.
+_TEXT_PARTS = r"""(max) => {
+  const L = __looks, out = [];
+  L.texts(max).forEach((el, i) => {
+    const rg = document.createRange(); rg.selectNodeContents(el);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const r of rg.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+    }
+    if (x1 <= x0) return;
+    const cs = getComputedStyle(el), fill = cs.webkitTextFillColor, c = L.rgba(fill && fill !== cs.color ? fill : cs.color);
+    if (c[3] === 0) return;  // see-through words, as in gradient text: their color is a picture
+    out.push({name: L.name(el), color: [c[0], c[1], c[2], c[3] * L.opacity(el)],
+              size: parseFloat(cs.fontSize), weight: parseInt(cs.fontWeight) || 400,
+              disabled: !!el.closest(':disabled, [aria-disabled="true"]'),
+              box: [x0 + scrollX, y0 + scrollY, x1 + scrollX, y1 + scrollY]});
+  });
+  return out;
+}"""
+
+_HIDE_TEXT = ("*, *::before, *::after, ::placeholder { color: transparent !important; "
+              "-webkit-text-fill-color: transparent !important; text-shadow: none !important; "
+              "caret-color: transparent !important; }")
+
+# Reads each text part's background from the screenshot: the pixel of middle
+# brightness under its words. Then the contrast of its color over that pixel.
+_SAMPLE = r"""async ([png, items]) => {
+  const L = __looks;
+  const img = new Image();
+  img.src = 'data:image/png;base64,' + png;
+  await img.decode();
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const cx = cv.getContext('2d', {willReadFrequently: true});
+  cx.drawImage(img, 0, 0);
+  const out = [];
+  for (const it of items) {
+    const [x0, y0, x1, y1] = it.box.map(Math.round);
+    const w = Math.min(x1, cv.width) - Math.max(x0, 0), h = Math.min(y1, cv.height) - Math.max(y0, 0);
+    if (w < 1 || h < 1) continue;
+    const d = cx.getImageData(Math.max(x0, 0), Math.max(y0, 0), w, h).data;
+    const step = Math.max(1, Math.floor(Math.sqrt(w * h / 400)));
+    const px = [];
+    for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+      const i = (y * w + x) * 4;
+      px.push([d[i], d[i + 1], d[i + 2], 1]);
+    }
+    px.sort((a, b) => L.lum(a) - L.lum(b));
+    const bg = px[Math.floor(px.length / 2)];
+    const fg = L.over(it.color, bg);
+    out.push(Object.assign({}, it, {bg: L.hex(bg), fg: L.hex(fg), ratio: L.contrast(fg, bg)}));
+  }
+  return out;
+}"""
+
+MAX_TEXTS = 300
+MAX_SHOT_PX = 6000
+
+
+def text_contrast(page, max_texts: int = MAX_TEXTS) -> list[dict]:
+    """Each text part with its contrast against the real background:
+    {name, color, size, weight, disabled, fg, bg, ratio}. The background is
+    read from a screenshot with all text hidden."""
+    looks(page)
+    items = page.evaluate(_TEXT_PARTS, max_texts)
+    if not items:
+        return []
+    size = page.evaluate("() => [document.documentElement.clientWidth, document.documentElement.scrollHeight]")
+    style = page.add_style_tag(content=_HIDE_TEXT)
+    try:
+        png = page.screenshot(full_page=True, scale="css", animations="disabled",
+                              clip={"x": 0, "y": 0, "width": size[0], "height": min(size[1], MAX_SHOT_PX)})
+    finally:
+        style.evaluate("el => el.remove()")
+    import base64
+    return page.evaluate(_SAMPLE, [base64.b64encode(png).decode(), items])
+
+
+def large_text(size_px: float, weight: int) -> bool:
+    """WCAG large text: 18 pt (24 px), or 14 pt (about 18.66 px) in bold."""
+    return size_px >= 24 or (size_px >= 18.66 and weight >= 700)
+
+
+def ratio_text(r: float) -> str:
+    """A contrast ratio, cut (never rounded up) to two places: 4.4999 is "4.49 to 1"."""
+    return f"{math.floor(r * 100) / 100:g} to 1"
+
+
+def low_texts(page) -> list[tuple[dict, float]]:
+    """Each text part under its contrast limit, with that limit: 4.5, or 3
+    for large text. Greyed-out text is left out."""
+    out = []
+    for t in text_contrast(page):
+        need = 3.0 if large_text(t["size"], t["weight"]) else 4.5
+        if not t["disabled"] and t["ratio"] < need:
+            out.append((t, need))
+    return out
+
+
+# The saturated colors on the page (fills, text, borders): {hex, h, light, where}.
+PALETTE = r"""() => {
+  const L = __looks, seen = new Map();
+  let n = 0;
+  for (const el of document.querySelectorAll('body *')) {
+    if (++n > 1500) break;
+    if (!L.shown(el)) continue;
+    const cs = getComputedStyle(el), cols = [L.rgba(cs.backgroundColor)];
+    if ([...el.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())) cols.push(L.rgba(cs.color));
+    const b = L.border(el); if (b) cols.push(b);
+    for (const c of cols) {
+      if (c[3] < 0.5) continue;
+      const [h, s, l] = L.hsl(c), hex = L.hex(c);
+      if (s < 0.35 || l < 0.15 || l > 0.85 || seen.has(hex)) continue;
+      seen.set(hex, {hex, h, light: L.light(c), where: L.name(el)});
+    }
+  }
+  return [...seen.values()];
+}"""
+
+# Each part with a seen box and a corner, paired with each seen box inside it
+# whose nearest seen box above is that part. Corners are top-left ones, and
+# the gap is how far in the inner part's corner sits from the outer edge.
+PAIRS = r"""() => {
+  const L = __looks, out = [];
+  const boxes = [...document.querySelectorAll('body *')].slice(0, 2000).filter(el => L.shown(el) && L.boxed(el));
+  const set = new Set(boxes);
+  for (const kid of boxes) {
+    let up = kid.parentElement;
+    while (up && !set.has(up)) up = up.parentElement;
+    if (!up) continue;
+    const ro = L.radii(up)[0];
+    if (ro <= 0) continue;
+    const a = up.getBoundingClientRect(), b = kid.getBoundingClientRect();
+    const dx = b.left - a.left, dy = b.top - a.top;
+    if (dx < -0.5 || dy < -0.5 || Math.abs(dx - dy) > 2) continue;
+    const cs = getComputedStyle(up);
+    out.push({outer: L.name(up), inner: L.name(kid), ro, ri: L.radii(kid)[0], full: L.radii(kid)[0] >= Math.min(b.width, b.height) / 2 - 1,
+              gap: Math.round(Math.min(dx, dy) * 10) / 10, picture: ['IMG', 'VIDEO', 'PICTURE', 'CANVAS'].includes(kid.tagName),
+              clips: cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.clipPath !== 'none'});
+  }
+  return out;
+}"""

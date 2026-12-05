@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "div#card", "value": "no shadow and no border, #ffffff on #fafafa", "result": "warn"}

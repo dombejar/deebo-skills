@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": ".avatar: width 48px and height 48px with no object-fit", "result": "warn"}

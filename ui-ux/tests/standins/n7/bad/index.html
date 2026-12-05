@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Ring with the part's corner</title>
+<style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+button { position: relative; background: #1d4ed8; color: #fff; border: 0; padding: 12px 20px; border-radius: 8px; }
+button:focus { outline: none; }
+button:focus::after { content: ''; position: absolute; inset: -4px; border: 2px solid #1d4ed8; }
+button:focus::after { border-radius: 8px; }
+</style></head>
+<body><main>
+<button id="go">Go on</button>
+</main></body></html>
