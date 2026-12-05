@@ -9,6 +9,7 @@
     python run.py picks  --state run-state.json
     python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
     python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 [--folder app]
+    python run.py older list  --dir <run folder>/older
     python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
     python run.py map check --map FEATURE-MAP.md
     python run.py map maintain --map FEATURE-MAP.md --was old-map.md --diff ticket.diff --source source.md --live live.md --app <app repo>
@@ -37,8 +38,9 @@ report checks a builder's report against the shape in the run's BUILD-RULES.md, 
 older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
     It prints the report's Feel line with the older mark, its Older line, and the lines still failing. --folder is the scanned folder's path in the repo.
     The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
-    It calls no tracker. The coordinator files each new ticket with gh issue create --body-file, then runs older filed.
-older filed records the tracker's number for a ticket, so later reports name it.
+    An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
+older list prints a gh issue create --body-file command for each ticket not filed yet, or "nothing to file".
+older filed records the tracker's number for a ticket, so later reports name it. A ticket is filed once.
     With --map and --diff, it also refuses a missing or empty Entries ran line when the diff touches a mapped entry. A map with no entries is "no map" and does not pass.
     An entry may name a path in a registered chart. Entries ran then also names the moves that path exercised. States and moves with no map entry and no test are listed, and that list is not a pass. Pass --charts with --map when the map names a path.
     With --charts and --diff, it refuses a missing or empty Charts line when the diff touches a covered file, and unchanged with no reason. The last-confirmed commit moves in that same change only when the line says the chart still describes the code.
@@ -1436,6 +1438,7 @@ def main(argv=None):
     om.add_argument("--dir", required=True, help="<run folder>/older: the ledger and the ticket bodies")
     om.add_argument("--ticket", required=True, help="the ticket whose report this is")
     om.add_argument("--folder", default="", help="the scanned folder's path in the repo, as the diff names files")
+    os_.add_parser("list").add_argument("--dir", required=True)
     of = os_.add_parser("filed")
     of.add_argument("--dir", required=True)
     of.add_argument("--id", required=True)
@@ -1634,10 +1637,17 @@ def main(argv=None):
                 hit = older.filed(a.dir, a.id, a.issue)
                 print("%s filed as %s" % (hit["id"], hit["issue"]))
                 return
+            if a.older_cmd == "list":
+                rows = older.to_file(a.dir)
+                for tid, title, f in rows:
+                    print('%s: gh issue create --title "%s" --body-file "%s"' % (tid, title, f))
+                if not rows:
+                    print("nothing to file")
+                return
             check = json.loads(Path(a.check).read_text(encoding="utf-8-sig"))
             changed = older.changed_files(Path(a.diff).read_text(encoding="utf-8-sig"))
             feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder)
-        except (OSError, ValueError, KeyError, TypeError) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise SystemExit("run.py: %s" % e)
         print(feel)
         print(line)

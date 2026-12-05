@@ -137,13 +137,25 @@ class StandIn(Base):
 
     def test_the_first_report_files_one_ticket_and_a_second_names_it_and_files_none(self):
         first = self.lines(self.mark(self.check(), "app/index.html\n", ticket="t-1"))
+        self.assertIn("(ticket older-1, new)", first[1])
         self.assertEqual(self.bodies(), ["older-1.md"])
         body = (self.dir / "older-1.md").read_text(encoding="utf-8")
+        listed = run("older", "list", "--dir", self.dir)
+        self.assertIn("gh issue create", listed.stdout)
+        self.assertEqual(run("older", "filed", "--dir", self.dir, "--id", "older-1", "--issue", "#57").returncode, 0)
         second = self.lines(self.mark(self.check(), "app/other.js\n", ticket="t-2"))
-        self.assertEqual(second[1], "Older: I5 app/style.css:2,6 (ticket older-1)")
+        self.assertEqual(second[1], "Older: I5 app/style.css:2,6 (ticket #57)")
         self.assertEqual(self.bodies(), ["older-1.md"])
         self.assertEqual((self.dir / "older-1.md").read_text(encoding="utf-8"), body, "a later run rewrote the ticket")
-        self.assertIn("(ticket older-1, new)", first[1])
+        self.assertEqual(run("older", "list", "--dir", self.dir).stdout.strip(), "nothing to file")
+
+    def test_a_rerun_before_the_coordinator_files_still_says_new_and_writes_nothing_more(self):
+        self.mark(self.check(), "app/index.html\n", ticket="t-1")
+        again = self.lines(self.mark(self.check(), "app/index.html\n", ticket="t-1"))
+        self.assertEqual(again[1], "Older: I5 app/style.css:2,6 (ticket older-1, new)")
+        self.assertEqual(self.bodies(), ["older-1.md"])
+        listed = run("older", "list", "--dir", self.dir).stdout
+        self.assertEqual(listed.count("gh issue create"), 1, listed)
 
     def test_a_fault_in_a_part_the_ticket_changed_still_fails(self):
         out = self.lines(self.mark(self.check(), "app/style.css\napp/index.html\n"))
@@ -205,7 +217,7 @@ class Mark(Base):
     def test_a_fault_that_moved_lines_keeps_its_ticket(self):
         self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
         out = self.lines(self.mark(check_json({"I2": [finding("I2", "style.css", 12)]}, FEEL_I2), "app/main.js\n", ticket="t-2"))
-        self.assertEqual(out[1], "Older: I2 app/style.css:12 (ticket older-1)")
+        self.assertEqual(out[1], "Older: I2 app/style.css:12 (ticket older-1, new)")
         self.assertEqual(self.bodies(), ["older-1.md"])
 
     def test_a_filed_ticket_is_named_by_its_issue(self):
@@ -272,6 +284,68 @@ class Mark(Base):
         self.assertIn("gh issue create --title", r.stdout)
         self.assertIn("--body-file", r.stdout)
         self.assertIn(str(self.dir / "older-1.md"), r.stdout)
+
+    def test_filed_twice_is_refused(self):
+        self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
+        self.assertEqual(run("older", "filed", "--dir", self.dir, "--id", "older-1", "--issue", "#57").returncode, 0)
+        r = run("older", "filed", "--dir", self.dir, "--id", "older-1", "--issue", "#58")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("#57", r.stderr)
+
+    def test_an_issue_that_would_break_the_older_line_is_refused(self):
+        self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
+        for bad in ("#57 (dup)", "57; 58", ""):
+            r = run("older", "filed", "--dir", self.dir, "--id", "older-1", "--issue", bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+
+    def test_a_scan_path_with_backslashes_or_dots_matches_the_diff(self):
+        for file in ("sub\\b.html", "./sub/b.html"):
+            data = check_json({"I2": [finding("I2", file, 3)]}, FEEL_I2)
+            self.assertEqual(self.lines(self.mark(data, "app/sub/b.html\n"))[0], FEEL_I2, file)
+
+    def test_a_path_with_a_space_passes_the_report_check(self):
+        data = check_json({"I2": [finding("I2", "my file.css", 3)]}, FEEL_I2)
+        out = self.lines(self.mark(data, "app/main.js\n"))
+        self.assertEqual(out[1], "Older: I2 app/my file.css:3 (ticket older-1, new)")
+        self.assertReportOk(report(out))
+
+    def test_the_ticket_body_holds_no_limit_from_the_finding(self):
+        f = finding("I2", "style.css", 4)
+        f["limit"] = "at most 3 for " + FAKE_EMAIL
+        self.mark(check_json({"I2": [f]}, FEEL_I2), "app/main.js\n")
+        self.assertNotIn(FAKE_EMAIL, (self.dir / "older-1.md").read_text(encoding="utf-8"))
+
+    def test_a_ledger_entry_that_is_not_a_record_is_refused(self):
+        self.dir.mkdir(parents=True)
+        (self.dir / "ledger.json").write_text('{"faults": {"I2|app/a.css": 1}}', encoding="utf-8")
+        r = self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n", ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("ledger.json", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_two_builders_at_once_get_two_tickets(self):
+        import concurrent.futures
+        jobs = []
+        for i in range(6):
+            c = self.write("c%d.json" % i, check_json({"I2": [finding("I2", "f%d.css" % i, 4)]}, FEEL_I2))
+            g = self.write("g%d.txt" % i, "app/main.js\n")
+            jobs.append(["older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-%d" % i, "--folder", "app"])
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            rs = list(pool.map(lambda a: run(*a), jobs))
+        self.assertTrue(all(r.returncode == 0 for r in rs), [r.stderr for r in rs])
+        self.assertEqual(self.bodies(), ["older-%d.md" % i for i in range(1, 7)])
+        ledger = json.loads((self.dir / "ledger.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(v["id"] for v in ledger["faults"].values()), ["older-%d" % i for i in range(1, 7)])
+
+    def test_a_stale_lock_is_taken_over(self):
+        import os, time
+        self.dir.mkdir(parents=True)
+        lock = self.dir / "ledger.lock"
+        lock.write_text("", encoding="utf-8")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
+        self.assertFalse(lock.exists())
 
 
 class ReportCheck(Base):
@@ -341,6 +415,8 @@ class Template(unittest.TestCase):
         self.assertIn("gh issue create", text)
         self.assertIn("--body-file", text)
         self.assertIn("run.py older filed", text)
+        self.assertIn("run.py older list", text)
+        self.assertNotIn("/tmp/", text)
         shape = text.split("## Report", 1)[1]
         older = next(l for l in shape.splitlines() if l.startswith("Older:"))
         self.assertIn("when Feel marks older", older)

@@ -3,26 +3,33 @@ report, it does not start a fix round, and it does not block. The first time one
 on disk and one entry in a small ledger. A later run reads the ledger, names that ticket, and writes nothing more.
 
     python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 [--folder app]
+    python run.py older list  --dir <run folder>/older
     python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
 
-No GitHub call is made here. The coordinator files each new ticket with `gh issue create --body-file`, then
-records its number with `older filed`. A ticket body holds the line, its words from ui-ux/lines.jsonl, the file
-and line numbers, the limit and the ticket that found it. It never holds the value the check saw, which may be
-real text from the app.
+No GitHub call is made here. An Older item ends ", new" until its ticket is filed. The coordinator runs
+`older list`, files each ticket it prints with `gh issue create --body-file`, then records its number with
+`older filed`. A ticket body holds the line, its words from ui-ux/lines.jsonl, the file and line numbers and the
+ticket that found it. It never holds the value, note or limit the check gave, which may hold real text from the app.
+Builders share one ledger, so a lock file guards each change to it.
 """
 import json
 import os
 import re
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import featuremap
 
 LINES = Path(__file__).resolve().parent.parent.parent / "ui-ux" / "lines.jsonl"
 LEDGER = "ledger.json"
+LOCK = "ledger.lock"
+STALE = 120  # seconds; a lock older than this was left by a run that died
+ISSUE = re.compile(r"[^\s(),;]+")
 OLDER_MARK = re.compile(r" \| older \(([^()]*)\)")
 FAIL_IDS = re.compile(r"(?:^| \| )fail \d+ \(([^()]*)\)")
 # One item of the report's Older line: the line, the file with its line numbers, and the ticket.
-OLDER_ITEM = re.compile(r"([A-Z]\d+) (\S+?):(\d+(?:,\d+)*) \(ticket ([^\s(),]+)(, new)?\)")
+OLDER_ITEM = re.compile(r"([A-Z]\d+) (\S.*?):(\d+(?:,\d+)*) \(ticket ([^\s(),;]+)(, new)?\)")
 
 
 def changed_files(text):
@@ -32,12 +39,17 @@ def changed_files(text):
     return {line.strip() for line in text.splitlines() if line.strip()}
 
 
+def _clean(path):
+    """A path written with / only, and no ./ or / at either end."""
+    path = path.replace("\\", "/").strip("/")
+    while path.startswith("./"):
+        path = path[2:].lstrip("/")
+    return "" if path == "." else path
+
+
 def _path(folder, file):
     """The repo path of a file the scan names under the scanned folder."""
-    folder = folder.replace("\\", "/").strip("/")
-    while folder.startswith("./"):
-        folder = folder[2:]
-    folder = "" if folder == "." else folder
+    folder, file = _clean(folder), _clean(file)
     return "%s/%s" % (folder, file) if folder else file
 
 
@@ -87,7 +99,43 @@ def read_ledger(folder):
         raise ValueError("%s is not JSON (%s); fix or move it, then run again" % (f, e))
     if not isinstance(data, dict) or not isinstance(data.get("faults"), dict):
         raise ValueError("%s has no faults map; fix or move it, then run again" % f)
+    for key, entry in data["faults"].items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            raise ValueError("%s: entry %r is not a ticket record; fix or move it, then run again" % (f, key))
     return data
+
+
+@contextmanager
+def locked(folder):
+    """Hold the ledger's lock file while a run reads and writes the ledger. Waits for another run; takes over a
+    lock left by a run that died."""
+    out = Path(folder)
+    out.mkdir(parents=True, exist_ok=True)
+    lock = out / LOCK
+    waited = 0.0
+    while True:
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > STALE:
+                    lock.unlink()
+                    continue
+            except OSError:
+                continue  # the other run let go just now
+            if waited > 60:
+                raise ValueError("%s is held by another run; if none is running, delete it" % lock)
+            time.sleep(0.05)
+            waited += 0.05
+    try:
+        os.close(fd)
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
 
 
 def _write(path, text):
@@ -106,15 +154,8 @@ def _line_texts():
     return out
 
 
-def _limit(check, lid):
-    for f in check["lines"][lid].get("findings", []):
-        if f.get("result") == "fail" and isinstance(f.get("limit"), str):
-            return f["limit"]
-    return ""
-
-
-def body(lid, path, rows, limit, ticket, words):
-    """A ticket body: no value the check saw, so no real data."""
+def body(lid, path, rows, ticket, words):
+    """A ticket body: nothing the check saw (value, note, limit), so no real data."""
     title = "Older fault: %s in %s" % (lid, path)
     lines = ["# " + title, "",
              "Line %s of the UI and UX list fails in a file that ticket %s did not change." % (lid, ticket),
@@ -123,7 +164,6 @@ def body(lid, path, rows, limit, ticket, words):
     if words:
         lines.append("- What the line says: %s" % words)
     lines += ["- Where: %s, line %s" % (path, ", ".join(str(r) for r in rows) if rows else "unknown"),
-              "- Limit: %s" % (limit or "as the line says"),
               "- Found by: ticket %s" % ticket, "",
               "To see it again: `python ui-ux/check.py --line %s --project <app folder>` in the plugin." % lid, ""]
     return title, "\n".join(lines)
@@ -139,6 +179,11 @@ def mark(check, changed, folder_out, ticket, folder=""):
     if not older:
         return feel, "Older: none", _order(feel, still), []
     out = Path(folder_out)
+    with locked(out):
+        return _mark(check, older, still, feel, out, ticket)
+
+
+def _mark(check, older, still, feel, out, ticket):
     ledger = read_ledger(out)
     faults = ledger["faults"]
     taken = [int(m.group(1)) for v in faults.values() for m in [re.fullmatch(r"older-(\d+)", str(v.get("id", "")))] if m]
@@ -153,17 +198,16 @@ def mark(check, changed, folder_out, ticket, folder=""):
             entry = faults.get(key)
             fresh = entry is None
             if fresh:
-                title, text = body(lid, path, rows, _limit(check, lid), ticket, words.get(lid, ""))
+                title, text = body(lid, path, rows, ticket, words.get(lid, ""))
                 tid = "older-%d" % nxt
                 nxt += 1
-                out.mkdir(parents=True, exist_ok=True)
                 f = out / (tid + ".md")
                 _write(f, text)
                 entry = faults[key] = {"id": tid, "line": lid, "path": path, "found_by": ticket, "title": title, "issue": None}
                 new.append((tid, title, f))
             name = entry.get("issue") or entry["id"]
             items.append("%s %s:%s (ticket %s%s)" % (lid, path, ",".join(str(r) for r in rows) or "0", name,
-                                                    ", new" if fresh else ""))
+                                                    "" if entry.get("issue") else ", new"))
     if new:
         _write(out / LEDGER, json.dumps(ledger, indent=2) + "\n")
     feel += " | older (%s)" % ", ".join(ids)
@@ -172,14 +216,30 @@ def mark(check, changed, folder_out, ticket, folder=""):
 
 def filed(folder_out, tid, issue):
     """Record the tracker's number for a ticket the coordinator filed."""
+    issue = issue.strip()
+    if not ISSUE.fullmatch(issue):
+        raise ValueError("--issue %r must be one word with no spaces, brackets, commas or semicolons, such as #57" % issue)
     out = Path(folder_out)
-    ledger = read_ledger(out)
-    hit = [v for v in ledger["faults"].values() if v.get("id") == tid]
-    if not hit:
-        raise ValueError("%s holds no ticket %s" % (out / LEDGER, tid))
-    hit[0]["issue"] = issue.strip()
-    _write(out / LEDGER, json.dumps(ledger, indent=2) + "\n")
+    if not (out / LEDGER).is_file():
+        raise ValueError("%s is not there; run older mark first" % (out / LEDGER))
+    with locked(out):
+        ledger = read_ledger(out)
+        hit = [v for v in ledger["faults"].values() if v.get("id") == tid]
+        if not hit:
+            raise ValueError("%s holds no ticket %s" % (out / LEDGER, tid))
+        if hit[0].get("issue"):
+            raise ValueError("%s is already filed as %s" % (tid, hit[0]["issue"]))
+        hit[0]["issue"] = issue
+        _write(out / LEDGER, json.dumps(ledger, indent=2) + "\n")
     return hit[0]
+
+
+def to_file(folder_out):
+    """Each ticket not filed yet, as (id, title, body file)."""
+    out = Path(folder_out)
+    faults = read_ledger(out)["faults"].values()
+    rows = [(v["id"], v.get("title") or v["id"], out / (v["id"] + ".md")) for v in faults if not v.get("issue")]
+    return sorted(rows, key=lambda r: int(r[0].split("-")[-1]) if r[0].split("-")[-1].isdigit() else 0)
 
 
 def report_problems(feel, older, changed=None):
