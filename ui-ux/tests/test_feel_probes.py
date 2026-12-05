@@ -83,7 +83,7 @@ def test_a_slow_tap_names_the_button_and_the_time(site):
 def test_a_tap_just_over_the_limit_is_near(tmp_path, serve):
     tap_page(tmp_path, "index.html",
              "document.getElementById('add').addEventListener('click', () => "
-             "setTimeout(() => { out.textContent = 'Added'; }, 440));")
+             "setTimeout(() => { out.textContent = 'Added'; }, 430));")
     res = run("--app", "phone", "--line", "F1", "--page", serve("index.html"))
     assert res.returncode == 0, res.stdout + res.stderr
     near = rows(res.stdout, "F1 near")
@@ -131,3 +131,21 @@ def test_a_tap_that_opens_another_page_does_not_spoil_the_next_button(tmp_path, 
     hits = rows(res.stdout, "F1 fail")
     assert any("button#add" in r for r in hits), res.stdout
     assert not any("button#go" in r for r in hits), res.stdout
+
+
+def test_a_button_that_changes_nothing_on_the_page_is_not_measured_not_failed(tmp_path, serve):
+    tap_page(tmp_path, "index.html",
+             "document.getElementById('add').addEventListener('click', () => { window.madeUpCopied = true; });")
+    res = run("--app", "phone", "--line", "F1", "--page", serve("index.html"))
+    assert not rows(res.stdout, "F1 fail"), res.stdout
+    nm = rows(res.stdout, "F1 not measured")
+    assert nm and "button#add" in nm[0] and "no change" in nm[0], res.stdout
+
+
+def test_a_meter_that_never_hides_is_not_a_loader(tmp_path, serve):
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><h1>Sample course</h1><p>A made-up page.</p>"
+        "<progress id='done' value='60' max='100'></progress>"
+        "<div class='uploading-list'>Two made-up files</div>", encoding="utf-8")
+    res = run("--app", "phone", "--line", "F5", "--page", serve("index.html"))
+    assert "lines: F5 pass" in res.stdout, res.stdout

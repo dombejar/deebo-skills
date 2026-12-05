@@ -2,7 +2,7 @@
 
 Watches the page load from its first moment. Adds up the browser's own
 layout-shift score, and names each control (a button, a link, a field)
-that moved after it showed.
+that moved 4 px or more after it showed.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from uiux_core import FAIL, PASS, Finding, judge
 
 LINE = "G1"
 LIMIT = 0.1
+MOVE_PX = 4   # a smaller move (a font swap, rounding) is not named
 CONTROLS = "a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link]"
 
 MOVED = "(q) => { " + NAME_JS + r"""
@@ -41,6 +42,7 @@ def measure(page, run):
     if result != PASS:
         yield Finding(LINE, result, {"page": run.label, "element": "whole page"},
                       f"layout shift {score:.2f}", f"under {LIMIT}")
-    for m in got["moved"][:5]:
+    moved = [m for m in got["moved"] if max(abs(m["dx"]), abs(m["dy"])) >= MOVE_PX]
+    for m in moved[:5]:
         yield Finding(LINE, FAIL, {"page": run.label, "element": m["name"]},
                       f"moved {way(m['dx'], m['dy'])} after it showed", "nothing moves")

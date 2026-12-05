@@ -7,7 +7,7 @@ Nothing here imports Playwright, so a scan never pulls it in.
 """
 from __future__ import annotations
 
-from uiux_core import PASS, Finding, judge, number
+from uiux_core import NOT_MEASURED, PASS, Finding, judge, number
 
 # A time within this share past its limit is near, not a fail.
 NEAR_SHARE = 0.25
@@ -200,15 +200,18 @@ def tap_findings(page, run, line: str, limit_ms: float, until: str = "first",
             times.append(float("inf") if t is None else t)
             if times.count(float("inf")) * 2 > RUNS:
                 break  # the middle is already "no change"
-        if what in ("navigated", "untapped") or not times:
+        if not times:
             continue
+        part = {"page": run.label, "element": name}
         mid = middle(times + [float("inf")] * (RUNS - len(times)))
-        result = judge_time(mid, limit_ms)
-        if result == PASS:
+        if mid == float("inf"):
+            # It may act outside the page (a copy, a download, a new tab): say so, never pass or fail it.
+            out.append(Finding(line, NOT_MEASURED, part,
+                               note=f"no change on the page in {wait_ms} ms after the tap; check it by eye"))
             continue
-        value = f"no change in {wait_ms} ms" if mid == float("inf") else runs_text(mid)
-        out.append(Finding(line, result, {"page": run.label, "element": name},
-                           value, f"{number(limit_ms)} ms"))
+        result = judge_time(mid, limit_ms)
+        if result != PASS:
+            out.append(Finding(line, result, part, runs_text(mid), f"{number(limit_ms)} ms"))
     return out
 
 
@@ -231,6 +234,8 @@ WATCH_JS = r"""
   const TRACKED = 'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], '
     + 'h1, h2, h3, h4, h5, h6, p, li, img';
   const MEDIA = 'img, video, iframe, canvas, embed, object';
+  // A whole word, so "uploading" or "downloader" is not a loader.
+  const WORD = /(^|[\s_-])(progress|progressbar|spinner|loader|loading|skeleton|shimmer)($|[\s_-])/i;
   const loaders = new Map(), tracked = new Map(), media = new Map();
   const shown = el => {
     if (!el.isConnected || !el.getClientRects().length) return false;
@@ -259,6 +264,7 @@ WATCH_JS = r"""
     if (W.t0 === null) return;
     for (const el of b.querySelectorAll(LOADERS)) {
       let L = loaders.get(el);
+      if (!L && !WORD.test(el.tagName + ' ' + (el.getAttribute('role') || '') + ' ' + el.className + ' ' + el.id)) continue;
       if (!L) { L = {el, on: null, intervals: [], h: 0, parent: el.parentElement, parentH: null,
                      shape: /skeleton|shimmer/i.test(el.className + ' ' + el.id)};
                 loaders.set(el, L); W.loaders.push(L); }

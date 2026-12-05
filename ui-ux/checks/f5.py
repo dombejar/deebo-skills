@@ -3,7 +3,8 @@
 Watches the page load three times from its first moment. For each spinner,
 loader or skeleton it notes how long after the page first showed something
 the loader came, and how long it stayed. The middle of the three is judged.
-Loaders after a tap are left to the eye.
+A loader that never hides (a progress meter) is left out. Loaders after a
+tap are left to the eye.
 """
 from __future__ import annotations
 
@@ -17,9 +18,10 @@ STAY_MS = 300   # then stays at least this long
 LOADERS = "() => { " + NAME_JS + r"""
   const W = window.__uiuxWatch;
   if (!W || W.t0 === null) return [];
-  return W.loaders.filter(L => L.intervals.length || L.on !== null).map(L => {
-    const first = L.intervals[0] || {on: L.on, off: null};
-    return {name: uiuxName(L.el), came: first.on - W.t0, stayed: first.off === null ? null : first.off - first.on};
+  // Only a loader that came and went: one that never hides is a meter, not a loader.
+  return W.loaders.filter(L => L.intervals.length).map(L => {
+    const first = L.intervals[0];
+    return {name: uiuxName(L.el), came: first.on - W.t0, stayed: first.off - first.on};
   });
 }"""
 
@@ -32,8 +34,7 @@ def measure(page, run):
             fresh(page, run)
         for item in page.evaluate(LOADERS):
             came.setdefault(item["name"], []).append(item["came"])
-            if item["stayed"] is not None:
-                stayed.setdefault(item["name"], []).append(item["stayed"])
+            stayed.setdefault(item["name"], []).append(item["stayed"])
     for name, times in came.items():
         part = {"page": run.label, "element": name}
         ms = middle(times)

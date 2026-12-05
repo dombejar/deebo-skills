@@ -3,6 +3,8 @@
 For each button and link, measures its layout box at rest, under the
 pointer, and with focus. A box that grows or shrinks fails. A transform
 (a press that scales) is not a box change. Selected states are left to the eye.
+On a phone the browser reports no hover, so a rule inside
+@media (hover: hover) does not apply there; the desk run checks it.
 """
 from __future__ import annotations
 

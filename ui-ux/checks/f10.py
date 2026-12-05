@@ -2,7 +2,7 @@
 
 After the first visit settles, opens the page again three times and times
 how long it takes to show most of what the first visit showed (90% of its
-words). The middle of the three is judged.
+text). A page whose text changes each visit (a clock) may not come back. The middle of the three is judged.
 """
 from __future__ import annotations
 
