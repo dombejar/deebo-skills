@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 
 from markup import MARKUP_FILES, blank_comments, elements, labels, line_of, name_of, tags
-from probelib import KEY_NAME
+from probelib import KEY_NAME, block_writes
 from uiux_core import FAIL, WARN, Finding
 
 LINE = "Q8"
@@ -123,7 +123,7 @@ SUBMIT = r"""(i) => {
 def measure(page, run):
     from probe_kit import fresh, risk_of, risky_finding, settle
 
-    page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
+    block_writes(page)
     forms = page.evaluate("() => document.querySelectorAll('form').length")
     for i in range(forms):
         if i:

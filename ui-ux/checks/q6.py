@@ -6,7 +6,7 @@ aria-orientation="vertical") must move the focus to another tab of the set. Then
 """
 from __future__ import annotations
 
-from probelib import KEY_NAME
+from probelib import KEY_NAME, block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -37,6 +37,7 @@ START = r"""(key) => {
 
 
 def measure(page, run):
+    block_writes(page)  # a key may act, as Enter or F2 on a cell: stop every write
     for s in page.evaluate(SETS):
         part = {"page": run.label, "element": s["name"]}
         page.evaluate(START, s["key"])

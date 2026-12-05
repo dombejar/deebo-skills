@@ -140,3 +140,116 @@ def test_s4_never_ticks_a_risky_row_checkbox(tmp_path):
     out = _probe(tmp_path, "S4", html)
     assert "S4 not measured" in out and "risky control" in out, out
     assert "batch bar" not in out, out
+
+
+# The coordinator's fix round: the safety fence.
+PICKS = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up picks</title></head><body>
+%s<script>document.title = 'ready';</script></body></html>"""
+DEAD_PICK = '<label>%s <input id="%s" role="combobox" aria-expanded="false" aria-controls="%s-l"></label><ul id="%s-l" role="listbox" hidden></ul>'
+
+
+@pytest.mark.browser
+def test_q5_guards_every_pick_field_in_a_form_with_a_risky_button(tmp_path):
+    body = ('<form id="mail" aria-label="Made-up mail">' + DEAD_PICK % ("From", "from", "from", "from")
+            + DEAD_PICK % ("To", "to", "to", "to") + '<button id="send">Send</button></form>')
+    out = _probe(tmp_path, "Q5", PICKS % body)
+    assert "risky control" in out, out
+    assert "Down does not move" not in out, out  # neither field had a key pressed
+
+
+@pytest.mark.browser
+def test_q5_guards_a_pick_field_outside_a_form(tmp_path):
+    field = '<input id="who" role="combobox" aria-label="Send to" aria-expanded="false" aria-controls="who-l"><ul id="who-l" role="listbox" hidden></ul>'
+    out = _probe(tmp_path, "Q5", PICKS % field)
+    assert "Q5 not measured" in out and "risky control" in out, out
+    assert "Down does not move" not in out, out
+
+
+@pytest.mark.browser
+def test_q5_never_presses_enter_on_a_risky_option(tmp_path):
+    body = ('<label>Made-up action <input id="act" role="combobox" aria-expanded="false" aria-controls="act-l"></label>'
+            '<ul id="act-l" role="listbox" hidden><li role="option" id="o1">Delete the note</li></ul>'
+            "<script>const box = document.getElementById('act'), list = document.getElementById('act-l');"
+            "box.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { list.hidden = false;"
+            " box.setAttribute('aria-expanded', 'true'); box.setAttribute('aria-activedescendant', 'o1'); }"
+            " if (e.key === 'Escape') { list.hidden = true; box.setAttribute('aria-expanded', 'false'); } });</script>")
+    out = _probe(tmp_path, "Q5", PICKS % body)
+    assert "Q5 not measured" in out and "risky control" in out, out
+    assert "Enter does not take the pick" not in out, out  # Enter was never pressed on it
+
+
+@pytest.mark.browser
+def test_q9_guards_every_button_in_the_form(tmp_path):
+    html = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up forms</title></head><body>
+<form id="find" aria-label="Made-up find"><label>Made-up word <input></label><button id="go">Find</button>
+<button type="button" id="drop">Delete all</button></form>
+<form id="note" aria-label="Made-up note"><label>Made-up note <textarea></textarea></label>
+<button type="button" id="post">Send</button></form></body></html>"""
+    out = _probe(tmp_path, "Q9", html)
+    assert out.count("risky control") >= 2, out
+    assert "does not submit" not in out, out  # Ctrl+Enter was never pressed in the note
+
+
+POST_THEN = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Made-up %s</title></head><body>
+<button type="button" id="go">Open the made-up part</button>%s
+<script>document.getElementById('go').addEventListener('click', () => {
+  fetch('made-up-write', {method: '%s'}).then(() => { %s }).catch(() => {}); });</script></body></html>"""
+STAY_DIALOG = ('<div id="box" role="dialog" aria-modal="true" aria-label="Made-up box" hidden '
+               'style="position:fixed;top:40px;left:16px;padding:16px;background:#fff"><button type="button">Done</button></div>')
+SHOW_DIALOG = "const b = document.getElementById('box'); b.hidden = false; b.querySelector('button').focus();"
+TOAST = "const n = document.createElement('div'); n.className = 'toast'; n.setAttribute('role', 'status'); n.textContent = 'Made-up saved'; n.style.cssText = 'position:fixed;bottom:16px;left:16px'; document.body.append(n);"
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("line, show, extra, sign", [("Q3", SHOW_DIALOG, STAY_DIALOG, "Escape did not close it"),
+                                                     ("P9", TOAST, "", "the notice has no close button")])
+def test_a_tap_that_writes_is_fenced(tmp_path, line, show, extra, sign):
+    # The page is served, so a GET reaches the server and the part opens: the stand-in works.
+    served = _folder(tmp_path, "get", POST_THEN % (line, extra, "GET", show))
+    assert sign in _probe_url(line, served), "the GET stand-in does not open its part"
+    served = _folder(tmp_path, "post", POST_THEN % (line, extra, "POST", show))
+    assert sign not in _probe_url(line, served)  # the POST was stopped, so nothing opened
+
+
+def _folder(tmp_path, name, html):
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "index.html").write_text(html, encoding="utf-8")
+    (folder / "made-up-write").write_text("ok", encoding="utf-8")
+    return folder
+
+
+def _probe_url(line, folder):
+    import functools
+    import http.server
+    import subprocess
+    import threading
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):  # a made-up server that takes every write
+            self.send_response(200)
+            self.end_headers()
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(folder)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        res = subprocess.run([sys.executable, str(UIUX / "check.py"), "--app", "desk", "--line", line,
+                              "--page", "http://127.0.0.1:%d/index.html" % srv.server_address[1]],
+                             capture_output=True, text=True)
+        return res.stdout + res.stderr
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+FENCED = ("q3", "p9", "q4", "q6", "q5", "q9", "s4", "q8")
+
+
+@pytest.mark.parametrize("name", FENCED)
+def test_each_check_that_presses_or_taps_blocks_writes_first(name):
+    src = (UIUX / "checks" / (name + ".py")).read_text(encoding="utf-8")
+    assert "block_writes(page)" in src, name
+    assert "page.route(" not in src, name  # block_writes fences the whole context, popups too

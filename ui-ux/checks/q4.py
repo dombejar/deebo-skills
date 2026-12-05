@@ -11,7 +11,7 @@ opens a field is read-only, and that part is not judged.
 """
 from __future__ import annotations
 
-from probelib import KEY_NAME
+from probelib import KEY_NAME, block_writes
 from scanlib import house_result
 from uiux_core import FAIL, NOT_MEASURED, Finding
 
@@ -49,6 +49,7 @@ START = r"""(key) => {
 
 
 def measure(page, run):
+    block_writes(page)  # a key may act, as Enter or F2 on a cell: stop every write
     for g in page.evaluate(GRIDS):
         part = {"page": run.label, "element": g["name"]}
         start = page.evaluate(START, g["key"])

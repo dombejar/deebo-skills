@@ -9,7 +9,7 @@ left to the eye.
 from __future__ import annotations
 
 from probe_kit import risk_of, risky_finding, settle
-from probelib import KEY_NAME
+from probelib import KEY_NAME, block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -51,7 +51,7 @@ BAR = r"""(top) => {
 
 
 def measure(page, run):
-    page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
+    block_writes(page)
     for t in page.evaluate(TABLES):
         part = {"page": run.label, "element": t["name"]}
         if t["ticks"] < t["rows"]:

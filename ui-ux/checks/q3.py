@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 
 from probe_kit import controls, fresh, risky_finding, settle, tap
-from probelib import BUDGET_S, KEY_NAME, MAX_PARTS
+from probelib import BUDGET_S, KEY_NAME, MAX_PARTS, block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -89,6 +89,7 @@ def _judge(page, run, i, opener, d):
 
 
 def measure(page, run):
+    block_writes(page)  # a tap that opens a dialog may also write: stop every write
     settle(page)
     before = {d["which"] for d in page.evaluate(DIALOGS)}
     judged, start = set(), time.monotonic()

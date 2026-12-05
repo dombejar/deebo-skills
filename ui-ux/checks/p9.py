@@ -16,7 +16,7 @@ from __future__ import annotations
 import time
 
 from probe_kit import controls, fresh, risky_finding, settle, tap
-from probelib import BUDGET_S, KEY_NAME, MAX_PARTS
+from probelib import BUDGET_S, KEY_NAME, MAX_PARTS, block_writes
 from scanlib import house_result
 from uiux_core import FAIL, Finding, number
 
@@ -53,6 +53,7 @@ def _gone_after(page, name, most_s):
 
 
 def measure(page, run):
+    block_writes(page)  # a tap that shows a notice may also write: stop every write
     start = time.monotonic()
     for i, c in enumerate(controls(page)[:MAX_PARTS]):
         if time.monotonic() - start > BUDGET_S:
