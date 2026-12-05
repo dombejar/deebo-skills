@@ -1,0 +1,1 @@
+{"kind": "scan", "app": "phone", "part": "index.html:12", "value": "button \"Pay now\" is disabled", "result": "warn"}
