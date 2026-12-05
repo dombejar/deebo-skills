@@ -255,7 +255,8 @@ def test_white_over_a_dark_background():
 def test_a_scan_and_probe_line_holds_both_halves(line):
     mod = module(line.lower())
     assert LINES[line]["kinds"] == ["Scan", "Probe"]
-    assert hasattr(mod, "scan_file") and hasattr(mod, "measure") and mod.HOUSE == house_result(line) == "warn"
+    assert (hasattr(mod, "scan_file") or hasattr(mod, "scan_project")) and hasattr(mod, "measure")
+    assert mod.HOUSE == house_result(line) == "warn"
     folder = STANDINS / line.lower()
     kinds = {json.loads(e.read_text(encoding="utf-8"))["kind"] for e in folder.glob("bad*/expect.json")}
     assert kinds == {"scan", "probe"}, kinds
@@ -272,22 +273,23 @@ def test_a_broken_picture_is_named():
 
 
 def _project(tmp_path, scales: dict):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "tokens.json").write_text(json.dumps({"scales": scales}), encoding="utf-8")
     pf = tmp_path / "ui-ux.json"
     pf.write_text(json.dumps({"design_file": "tokens.json"}), encoding="utf-8")
     return pf
 
 
-def test_the_radius_scale_comes_from_the_project_file(tmp_path):
-    css = tmp_path / "app"
-    css.mkdir()
-    (css / "style.css").write_text(".card {\n  border-radius: 6px;\n}\n.box {\n  border-radius: 12px;\n}\n", encoding="utf-8")
-    plain = run("--app", "phone", "--line", "N2", "--project", css)
-    hit = rows(plain.stdout, "N2 warn:")
-    assert len(hit) == 2 and all("on the scale 4, 8, 16" in r for r in hit), plain.stdout
-    pf = _project(tmp_path, {"radius": [6, 12]})
-    res = run("--app", "phone", "--line", "N2", "--project", css, "--project-file", pf)
-    assert res.returncode == 0 and not rows(res.stdout, "N2 warn:"), res.stdout + res.stderr
+@pytest.mark.browser
+def test_the_probe_reads_corners_against_the_project_radius_scale(tmp_path):
+    page = STANDINS / "n2" / "off-scale-page" / "index.html"
+    plain = run("--app", "phone", "--line", "N2", "--page", page)
+    assert plain.returncode == 0 and not rows(plain.stdout, "N2 warn:"), plain.stdout  # no scale: only chips and dialogs
+    res = run("--app", "phone", "--line", "N2", "--page", page, "--project-file", _project(tmp_path, {"radius": [4, 8, 16]}))
+    assert any("div#card" in r and "10 px corner" in r and "on the radius scale: 4, 8, 16" in r
+               for r in rows(res.stdout, "N2 warn:")), res.stdout
+    ok = run("--app", "phone", "--line", "N2", "--page", page, "--project-file", _project(tmp_path / "b", {"radius": [10]}))
+    assert ok.returncode == 0 and not rows(ok.stdout, "N2 warn:"), ok.stdout
 
 
 @pytest.mark.browser

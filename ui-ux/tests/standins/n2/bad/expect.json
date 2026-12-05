@@ -1,1 +1,1 @@
-{"kind": "scan", "app": "phone", "part": "style.css:5", "value": ".button: border-radius 6px", "result": "warn"}
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "border-radius: 6px", "limit": "radius scale", "result": "warn"}

@@ -93,6 +93,33 @@ def scale(name: str) -> list[float]:
     return list(_PROJECT.scales[name])
 
 
+def design() -> dict:
+    """The project's design file, as JSON: its scales and any named colors and shadows.
+
+    A check whose values must come from the design file calls this. With no
+    design file, the check's line is "not measured", as with scale().
+    """
+    if _PROJECT is None:
+        raise NoScale("no design file: no project file")
+    if _PROJECT.design_file is None:
+        raise NoScale("no design file: the project file names none")
+    try:
+        data = json.loads(_PROJECT.design_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise NoScale(f"the design file {_PROJECT.design_file.name} cannot be read: {exc}") from None
+    return data if isinstance(data, dict) else {}
+
+
+def design_path():
+    """The design file's path, or None. The scan never reads the design file as code."""
+    return None if _PROJECT is None else _PROJECT.design_file
+
+
+def safe_to_tap() -> list[str]:
+    """The controls the project file says a probe may tap though they look risky."""
+    return list(getattr(_PROJECT, "safe_to_tap", []) or [])
+
+
 def judge(value: float, limit: float, near: float, higher_is_better: bool = True) -> str:
     """Pass at or past the limit; near when short of it by at most `near`; else fail."""
     short = (limit - value) if higher_is_better else (value - limit)

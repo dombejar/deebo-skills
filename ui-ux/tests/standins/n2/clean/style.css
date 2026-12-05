@@ -1,15 +1,31 @@
-.chip {
+:root {
+  --space-2: 8px;
+  --space-4: 16px;
+  --text-body: 16px;
+  --radius-m: 8px;
+  --ink: #1a1a2e;
+  --paper: #fafaf7;
+  --brand: #0a7a5c;
+  --shadow-card: 0 2px 4px rgba(26, 26, 46, 0.12);
+  --motion-quick: 200ms;
+  --layer-menu: 20;
+}
+.card {
+  padding: var(--space-4);
+  margin: 0 0 var(--space-2);
+  gap: 12px;
+  border-radius: var(--radius-m);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+  transition: opacity var(--motion-quick) ease;
+  font-size: var(--text-body);
+}
+.menu {
+  position: absolute;
+  top: 8px;
+  z-index: var(--layer-menu);
   border-radius: 4px;
-}
-.dialog {
-  border-radius: 16px;
-}
-.avatar {
-  border-radius: 50%;
-}
-.pill {
-  border-radius: 9999px;
-}
-.flat {
-  border-radius: 0;
+  font-size: 14px;
+  animation: rise 300ms ease-out;
 }

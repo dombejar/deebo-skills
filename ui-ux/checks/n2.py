@@ -1,86 +1,38 @@
 """Line N2: radius follows size, on one scale: small 4, medium 8, large 16.
 A chip and a dialog never share a corner.
 
-The scale is the project's "radius" scale from its design file, or 4, 8 and
-16 when it has none; 0 and a full round (a pill or a circle) are always
-allowed. The scan reads each border-radius in px in the CSS: a value off
-the scale is named, and so is a chip rule (chip, tag, badge, pill) with
-the same corner as a dialog rule (dialog, modal, sheet). The probe reads
-the drawn corners on the page: a part off the scale, and a chip and a dialog
-that share a corner.
+The scan half (ticket 186) reads each border radius the project types,
+through CSS variables to their definitions, and finds a length in px or rem
+(rem at 16) that is not a step of the design file's radius scale. A pill or
+a circle (999px or more, or a %) is left out, and so are zero and math such
+as calc(). With no radius scale, the scan is not measured.
+
+The probe half (ticket 192) reads the drawn corners on the page. A chip
+(class chip, tag, badge or pill) and a dialog (a dialog role, or class
+dialog, modal or sheet) that share a corner are named. With a radius scale
+in the design file, a part whose corner is off it is named too; a circle or
+a pill is left out.
 """
 from __future__ import annotations
 
-import re
-
 from probelib import looks
-from scanlib import STYLE_FILES, blank_comments, css_rules, house_result, line_of
+from scanlib import house_result, off_scale, value_sites
 from uiux_core import FAIL, Finding, NoScale, number, scale
 
 LINE = "N2"
 HOUSE = house_result(LINE)
-FILES = STYLE_FILES
-LINE_SCALE = [4, 8, 16]
-FULL = 999          # a radius this big or more is a full round
 EVEN = 0.5
 MOST = 8
-_CHIP = re.compile(r"chip|(?<![\w-])tag(?![\w-])|badge|pill", re.I)
-_DIALOG = re.compile(r"dialog|modal|sheet", re.I)
-_PX = re.compile(r"^(\d*\.?\d+)px$")
 
 
-def steps() -> tuple[list[float], str]:
-    """The radius scale and where it came from."""
-    try:
-        return sorted(scale("radius")), "the project's radius scale"
-    except NoScale:
-        return LINE_SCALE, "the scale 4, 8, 16"
-
-
-def on_scale(r: float, sc: list[float]) -> bool:
-    return r <= EVEN or r >= FULL or any(abs(r - s) <= EVEN for s in sc)
-
-
-def _radii(value: str) -> list[float] | None:
-    """The px radii in a border-radius value; None when any part is not plain px or 0."""
-    out = []
-    for part in value.replace("/", " ").split():
-        if part == "0":
-            out.append(0.0)
-            continue
-        m = _PX.match(part)
-        if not m:
-            return None
-        out.append(float(m.group(1)))
-    return out or None
-
-
-def scan_file(path: str, text: str):
-    sc, named = steps()
-    text = blank_comments(path, text)
-    chips, dialogs = [], []
-    for rule in css_rules(path, text):
-        if rule.is_at:
-            continue
-        for prop, value, pos in rule.decls():
-            if prop != "border-radius":
-                continue
-            radii = _radii(value)
-            if radii is None:
-                continue
-            off = [r for r in radii if not on_scale(r, sc)]
+def scan_project(files):
+    steps = scale("radius")
+    limit = "on the radius scale: " + ", ".join(number(s) for s in steps)
+    for site in value_sites(files):
+        if site.kind == "radius":
+            off = off_scale(site, steps)
             if off:
-                yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, pos)},
-                              f"{rule.selector.strip()[:60]}: border-radius {value}", f"on {named}, or 0, or round")
-            if _CHIP.search(rule.selector):
-                chips.append((rule.selector.strip(), max(radii)))
-            elif _DIALOG.search(rule.selector):
-                dialogs.append((rule.selector.strip(), max(radii), pos))
-    for d_sel, d_r, pos in dialogs:
-        same = next((c for c in chips if abs(c[1] - d_r) <= EVEN and 0 < d_r < FULL), None)
-        if same:
-            yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, pos)},
-                          f"{d_sel[:40]} and {same[0][:40]} share a {number(d_r)} px corner", "a chip and a dialog differ")
+                yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, limit)
 
 
 CORNERS = r"""() => {
@@ -103,13 +55,17 @@ CORNERS = r"""() => {
 
 
 def measure(page, run):
-    sc, named = steps()
     looks(page)
     got = page.evaluate(CORNERS)
-    off = [p for p in got["parts"] if not on_scale(p["r"], sc)]
-    for p in off[:MOST]:
-        yield Finding(LINE, FAIL, {"page": run.label, "element": p["name"]},
-                      f"{number(p['r'])} px corner", f"on {named}, or 0, or round")
+    try:
+        steps = scale("radius")
+    except NoScale:
+        steps = None   # the scan half says the scale is missing; the probe still reads chips and dialogs
+    if steps:
+        off = [p for p in got["parts"] if not any(abs(p["r"] - s) <= EVEN for s in steps)]
+        for p in off[:MOST]:
+            yield Finding(LINE, FAIL, {"page": run.label, "element": p["name"]},
+                          f"{number(p['r'])} px corner", "on the radius scale: " + ", ".join(number(s) for s in steps))
     for d in got["dialogs"][:MOST]:
         same = next((c for c in got["chips"] if not c["full"] and not d["full"] and abs(c["r"] - d["r"]) <= EVEN), None)
         if same:

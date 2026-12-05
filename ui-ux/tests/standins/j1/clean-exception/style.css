@@ -1,0 +1,4 @@
+.card {
+  padding: 8px;
+  margin-top: 2px; /* exception: lines the icon up with the text */
+}
