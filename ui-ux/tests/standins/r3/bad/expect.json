@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "p#main-text", "value": "text at 100% white (#ffffff on #121212)"}
+{"kind": "probe", "app": "phone", "part": "p#main-text", "value": "text at 100% white (#ffffff on #121212)", "result": "warn"}

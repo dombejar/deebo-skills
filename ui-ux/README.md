@@ -120,7 +120,7 @@ The command refuses a project file with an unknown field, a changed line with no
 
 ## Fail or warn: the house rule
 
-A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. Every line of groups J (space) and K (type) warns, by the owner's ruling of 12/4; a project file can still move any of them to fail. The access floors, such as E6 (200% text), contrast and tap size, are not J or K lines, and still fail. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
+A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. Every line of groups J (space) and K (type) warns, by the owner's ruling of 12/4, and so do L2, L17, R2 and R3, by the same day's ruling. A project file can still move any of them to fail. The access floors, such as E6 (200% text), contrast (L3 and R5) and tap size, still fail. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
 
 So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
