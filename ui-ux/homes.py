@@ -110,7 +110,9 @@ def check_homes(records: list[dict], checks: Path = CHECKS, standins: Path = STA
             continue
         src = path.read_text(encoding="utf-8")
         m = LINE_SET.search(src)
-        if m and m.group(1) != r["id"]:
+        if not m:
+            probs.append(f"{r['id']}: checks/{name}.py sets no LINE = \"{r['id']}\"")
+        elif m.group(1) != r["id"]:
             probs.append(f"{r['id']}: checks/{name}.py holds line {m.group(1)}")
         have = _expect_kinds(standins / name)
         for kind, rx in (("Scan", SCAN_HALF), ("Probe", PROBE_HALF)):
@@ -254,11 +256,24 @@ def lint(path: Path = LINES, hq="find", rules: bool = True) -> tuple[list[str], 
     return probs, [note] if note else []
 
 
+# The problems that say a kind of a line has no home. A line that has a home but is wrong
+# there (its words differ, its check holds another line) is not counted as unhoused.
+NO_HOME = re.compile(r"^(?:rule file: |questions\.jsonl: )?([A-Z]\d+): (?:"
+                     r"a [A-Za-z ]+ line that names no check"
+                     r"|a [A-Za-z ]+ line with no check file\b"
+                     r"|a (?:Scan|Probe) line, but checks/\S+ has no (?:scan|probe) half"
+                     r"|a (?:Scan|Probe) line with no bad (?:scan|probe) stand-in"
+                     r"|the skill misses this (?:Rule|Person) line"
+                     r"|an Eye line with no reviewer question"
+                     r"|an Ask line with no question"
+                     r"|a Report check line that no script)")
+
+
 def unhoused(probs: list[str]) -> list[str]:
-    """The line ids the problems name first: each line with a kind that has no home."""
+    """The ids of the lines with a kind that has no home, in the order the problems name them."""
     out = []
     for p in probs:
-        m = re.match(r"^(?:rule file: )?([A-Z]\d+): ", p)
+        m = NO_HOME.match(p)
         if m and m.group(1) not in out:
             out.append(m.group(1))
     return out

@@ -113,6 +113,27 @@ def test_a_piece_that_holds_a_line_the_list_lacks_is_named(tmp_path):
     assert "tests/standins/y8: no Scan or Probe line names this check" in probs
 
 
+def test_a_check_that_sets_no_line_is_named(tmp_path):
+    checks, standins = tree(tmp_path)
+    (checks / "a1.py").write_text("def scan_file(path, text):\n    return []\n", encoding="utf-8")
+    standin(standins, "a1", "bad", "scan")
+    probs = homes.check_homes([rec("A1", ["Scan"], check="a1")], checks, standins)
+    assert probs == ['A1: checks/a1.py sets no LINE = "A1"']
+
+
+def test_only_a_kind_with_no_home_counts_a_line_as_unhoused():
+    probs = ["H8: its words differ from the list", "rule file: A19: the skill holds a list line that is not a Rule line",
+             "X1: checks/x1.py holds line Y1", "T4: has a check but is not a Scan or Probe line",
+             "D6: a Probe line with no check file, checks/d6.py", "K9: a Scan line, but checks/k9.py has no scan half",
+             "C2: a Probe line with no bad probe stand-in (tests/standins/c2/bad*/expect.json)",
+             "rule file: H10: the skill misses this Person line, in the part 'A person checks'",
+             "questions.jsonl: A3: an Eye line with no reviewer question in questions.jsonl",
+             "A4: an Ask line with no question in HQ to-spec-extra-questions.md",
+             "T2: a Report check line that no script in coordinate/ names as \"UI and UX line T2\"",
+             "B4: a Scan line that names no check"]
+    assert homes.unhoused(probs) == ["D6", "K9", "C2", "H10", "A3", "A4", "T2", "B4"]
+
+
 def test_a_check_no_line_names_is_named(tmp_path):
     checks, standins = tree(tmp_path)
     check_file(checks, "a1", "A1")
