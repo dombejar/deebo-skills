@@ -8,7 +8,7 @@ tap are left to the eye.
 """
 from __future__ import annotations
 
-from probe_kit import NAME_JS, NEAR_SHARE, RUNS, fresh, middle, watch
+from probe_kit import NAME_JS, NEAR_SHARE, RUNS, middle, wait_loaders, watch
 from uiux_core import FAIL, PASS, Finding, judge, number
 
 LINE = "F5"
@@ -31,7 +31,8 @@ def measure(page, run):
     watch(page)
     for i in range(RUNS):
         if i:
-            fresh(page, run)
+            page.reload(wait_until="load")
+            wait_loaders(page)
         for item in page.evaluate(LOADERS):
             came.setdefault(item["name"], []).append(item["came"])
             stayed.setdefault(item["name"], []).append(item["stayed"])

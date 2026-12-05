@@ -326,4 +326,15 @@ def watch(page, reload: bool = True) -> None:
     page.add_init_script(WATCH_JS)
     if reload:
         page.reload(wait_until="load")
+    wait_loaders(page)
+
+
+def wait_loaders(page) -> None:
+    """Waits until no loader shows (at most MOST_MS: a meter never hides), then settles."""
+    try:
+        page.wait_for_function(
+            "() => !window.__uiuxWatch || window.__uiuxWatch.loaders.every(L => L.on === null)",
+            timeout=MOST_MS)
+    except Exception:
+        pass
     settle(page)
