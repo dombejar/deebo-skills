@@ -62,9 +62,18 @@ def result(res, line):
 # --- the house rule ------------------------------------------------------------------------------
 
 def test_the_house_rule_says_which_lines_fail_and_which_warn():
-    assert house_result("J1") == "fail"  # C, and its words give a number
-    for line in ("T9", "J2", "N2", "L15", "L1"):
+    # J1 is C and its words give a number, but every J and K line warns by default (the owner's ruling, 12/4).
+    for line in ("J1", "T9", "J2", "N2", "L15", "L1"):
         assert house_result(line) == "warn", line
+
+
+def test_a_project_file_turns_a_j_line_back_to_fail(tmp_path):
+    d = project(tmp_path, {"style.css": ".a {\n  padding: 13px;\n}\n"})
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "warn"
+    (d / "ui-ux.json").write_text(json.dumps({"design_file": "design/tokens.json", "lines": {
+        "J1": {"to": "fail", "reason": "This made-up project holds every gap to its scale."}}}), encoding="utf-8")
+    res = run("--app", "phone", "--line", "J1", "--project", d)
+    assert res.returncode == 1 and result(res, "J1") == "fail", res.stdout + res.stderr
 
 
 # --- the design file -------------------------------------------------------------------------------
@@ -246,7 +255,7 @@ def test_t9_leaves_out_a_noted_spacing_exception_as_j1_does(tmp_path):
 def test_the_word_exception_in_a_url_is_no_note(tmp_path):
     css = '.a {\n  padding: 2px; background: url(http://x.test/exception.png);\n}\n'
     d = project(tmp_path, {"style.css": css})
-    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "fail"
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "warn"
 
 
 def test_a_raw_color_variable_used_twice_over_is_one_l15_finding(tmp_path):
@@ -287,7 +296,7 @@ def test_a_color_whose_alpha_comes_from_a_variable_is_not_read_as_opaque(tmp_pat
 def test_an_apostrophe_in_jsx_text_does_not_hide_a_tag(tmp_path):
     jsx = "export const A = () => (\n  <p>Don't <b style={{ padding: 13 }}>bold</b> it's fine</p>\n);\n"
     d = project(tmp_path, {"App.jsx": jsx})
-    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "fail"
+    assert result(run("--app", "phone", "--line", "J1", "--project", d), "J1") == "warn"
 
 
 def test_a_protocol_relative_url_or_a_longer_word_is_no_note(tmp_path):

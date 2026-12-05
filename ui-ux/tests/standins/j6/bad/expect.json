@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "h2 \"Socks and hats\"", "value": "above 16 px, below 16 px", "result": "fail"}
+{"kind": "probe", "app": "phone", "part": "h2 \"Socks and hats\"", "value": "above 16 px, below 16 px", "result": "warn"}

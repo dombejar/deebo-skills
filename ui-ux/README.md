@@ -100,7 +100,7 @@ The command refuses a project file with an unknown field, a changed line with no
 
 ## Fail or warn: the house rule
 
-A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
+A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. Every line of groups J (space) and K (type) warns, by the owner's ruling of 12/4; a project file can still move any of them to fail. The access floors, such as E6 (200% text), contrast and tap size, are not J or K lines, and still fail. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
 
 So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
@@ -118,7 +118,7 @@ The page checks for spacing and type (the Probe lines of groups J and K, and C21
 
 T9 and the Scan halves of J1, J2, N2, L15 and L1 share one reader in `scanlib.py`, `value_sites()`. It reads every value a project types: CSS rules and `<style>` blocks, `style="..."` attributes, JSX and Vue style objects, SVG `fill` and `stroke` attributes, and Tailwind classes that type a value in brackets, such as `p-[13px]`. A CSS variable is read through to each of its definitions, in each theme, and a raw value is named where it is typed: `--gap-odd: 10px (for gap)`. A definition used many times is one finding. A definition no rule uses is not read. Text in comments, strings and `url()` is never a value, and the design file is never read as code.
 
-- J1 (fail): a margin, padding, scroll margin or gap off the space scale. J2 (warn): a top, right, bottom, left or inset off the space scale; off-screen text, at -999px or less, is left out. A comment on the same line that notes an exception, such as `/* exception: centres the dot */`, leaves the value out of both.
+- J1 (warn, as every J line): a margin, padding, scroll margin or gap off the space scale. J2 (warn): a top, right, bottom, left or inset off the space scale; off-screen text, at -999px or less, is left out. A comment on the same line that notes an exception, such as `/* exception: centres the dot */`, leaves the value out of both.
 - N2 (warn): a border radius off the radius scale. A pill or a circle, 999px or more or a %, is left out.
 - L15 (warn): a raw color. A color typed in a rule is raw even when the design file has it, as it cannot follow a theme; the finding names the design file's name for it. A color in a variable's definition is raw only when the design file does not name it, among its colors or inside one of its shadows.
 - L1 (warn): an opaque pure black or pure white: in hex, a name, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` or `color(srgb ...)`, and the Tailwind classes such as `text-black`. A color with any see-through in it is not pure. L1 needs no design file.
