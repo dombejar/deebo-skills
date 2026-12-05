@@ -151,6 +151,9 @@ def _screens(found, path: Path) -> dict[str, dict]:
         url, files = screen.get("url"), screen.get("files")
         if not isinstance(url, str) or not url.strip():
             raise ProjectError(f"{path.name}: screens: {name} has no url, the page that shows it")
+        if re.match(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//|\\\\)", url.strip()):
+            raise ProjectError(f"{path.name}: screens: {name} url must be a page of the app, such as \"note.html\", "
+                               "not a link to another host")
         if (not isinstance(files, list) or not files
                 or not all(isinstance(s, str) and _plain_path(s.strip()) for s in files)):
             raise ProjectError(f"{path.name}: screens: {name} files must be a list of paths in the project")

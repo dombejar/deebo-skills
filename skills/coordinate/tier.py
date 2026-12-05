@@ -75,12 +75,18 @@ def changed_paths(text):
     return sorted({line for line in lines if line})
 
 
-def _relative(paths, app, repo):
-    """(app paths, outside). Paths come from the repo root; the project names them from the app folder."""
+def app_prefix(app, repo):
+    """The app folder from the repo root, such as apps/board, or "" when they are the same folder."""
     try:
         prefix = app.resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
         raise ValueError("the app folder %s is not inside the repo %s" % (app, repo))
+    return "" if prefix == "." else prefix
+
+
+def _relative(paths, app, repo):
+    """(app paths, outside). Paths come from the repo root; the project names them from the app folder."""
+    prefix = app_prefix(app, repo)
     inside, outside = [], []
     for path in paths:
         if prefix in ("", "."):
@@ -124,9 +130,16 @@ def load_map(path):
     return entries
 
 
-def click_tests(entries, files):
-    """The map's entries that touch any of these files, in map order."""
-    return [e["id"] for e in entries if any(_matches(t, files) for t in e["touches"])]
+def click_tests(entries, files, prefix=""):
+    """The map's entries that touch any of these files, in map order.
+
+    A map's Touches may name a file from the app folder or from the repo root (with the app's prefix).
+    """
+    def mine(touch):
+        if prefix and touch.startswith(prefix + "/"):
+            touch = touch[len(prefix) + 1:]
+        return _matches(touch, files)
+    return [e["id"] for e in entries if any(mine(t) for t in e["touches"])]
 
 
 def map_files(app, map_path):
@@ -174,7 +187,7 @@ def decide(paths, app, repo=None, map_path=None):
                 screens.append(screen)
         files.append(row)
     kinds = {row["kind"] for row in files}
-    if why_none and inside:
+    if why_none:
         reasons.insert(0, why_none)
     elif "unknown" in kinds:
         reasons.append("the project file does not know " + ", ".join(r["path"] for r in files if r["kind"] == "unknown"))
@@ -188,7 +201,7 @@ def decide(paths, app, repo=None, map_path=None):
         if entries is None:
             reasons.append("no feature map at %s, so the screen's click tests are unknown" % map_path)
         else:
-            tests = click_tests(entries, spec.screens[screens[0]]["files"])
+            tests = click_tests(entries, spec.screens[screens[0]]["files"], app_prefix(app, repo))
             if not tests:
                 reasons.append("no click test on the feature map opens %s" % screens[0])
     if reasons:

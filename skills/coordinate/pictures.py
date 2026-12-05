@@ -196,6 +196,8 @@ def run(a):
     spec = tier.Spec(screens=proj.screens, look=proj.look, shared=proj.shared)
     named = touched_screens(a.diff, app, a.repo, spec) if a.diff else None
     out = Path(a.out)
+    if (out / "pictures.json").is_file():  # a run that fails later must not leave an old summary behind
+        (out / "pictures.json").unlink()
     for side in SIDES:
         if (out / side).exists():
             shutil.rmtree(out / side)

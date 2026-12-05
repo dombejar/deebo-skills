@@ -89,6 +89,14 @@ class Refusals(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("no project file", res.stderr)
 
+    def test_a_failed_run_leaves_no_old_summary(self):
+        out = self.tmp / "out"
+        out.mkdir()
+        (out / "pictures.json").write_text('{"changed": ["old"]}', encoding="utf-8")
+        res = run_pictures("--project", APP, "--before", self.tmp / "nope", "--after", APP / "site", "--out", out)
+        self.assertEqual(res.returncode, 2)
+        self.assertFalse((out / "pictures.json").exists())
+
     def test_a_missing_folder_is_refused(self):
         res = run_pictures("--project", APP, "--before", self.tmp / "nope", "--after", APP / "site", "--out", self.tmp / "out")
         self.assertEqual(res.returncode, 2)

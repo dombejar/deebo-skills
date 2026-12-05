@@ -75,6 +75,25 @@ class TheMapItself(TierCase):
     def test_the_map_alone_is_tier_one(self):
         self.assertEqual(self.tier_of("FEATURE-MAP.md")["tier"], 1)
 
+    def test_the_map_alone_with_no_project_file_is_tier_three(self):
+        bare = self.tmp / "bare-map"
+        shutil.copytree(APP, bare)
+        (bare / "ui-ux.json").unlink()
+        got = self.tier_of("FEATURE-MAP.md", app=bare)
+        self.assertEqual(got["tier"], 3)
+        self.assertIn("no project file", got["why"])
+
+    def test_repo_relative_touches_still_find_the_click_tests(self):
+        repo = self.tmp / "repo"
+        app = repo / "apps" / "board"
+        shutil.copytree(APP, app)
+        m = app / "FEATURE-MAP.md"
+        m.write_text(m.read_text(encoding="utf-8").replace("Touches: site/", "Touches: apps/board/site/")
+                     .replace(" site/", " apps/board/site/"), encoding="utf-8")
+        got = self.tier_of("apps/board/site/note.js", app=app, extra=("--repo", repo))
+        self.assertEqual(got["tier"], 2)
+        self.assertEqual(got["click_tests"], ["read-note"])
+
 
 class OneScreenIsTierTwo(TierCase):
     def test_one_screen_script_is_tier_two_with_its_click_tests(self):
@@ -192,6 +211,16 @@ class Paths(TierCase):
     def test_a_missing_diff_file_is_refused(self):
         res = run_tier("--project", APP, "--diff", self.tmp / "nope.txt")
         self.assertEqual(res.returncode, 2)
+
+    def test_a_screen_url_on_another_host_is_refused(self):
+        app = self.tmp / "far"
+        shutil.copytree(APP, app)
+        pf = json.loads((app / "ui-ux.json").read_text(encoding="utf-8"))
+        pf["screens"]["note"]["url"] = "http://example.invalid/note.html"
+        (app / "ui-ux.json").write_text(json.dumps(pf), encoding="utf-8")
+        res = run_tier("--project", app, "--diff", self.changed("site/note.js"))
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("url", res.stderr)
 
     def test_a_bad_project_file_is_refused(self):
         app = self.tmp / "bad"
