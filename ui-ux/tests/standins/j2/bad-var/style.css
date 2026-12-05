@@ -1,0 +1,6 @@
+:root {
+  --nudge: 3px;
+}
+.badge {
+  left: var(--nudge);
+}

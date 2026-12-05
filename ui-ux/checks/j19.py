@@ -15,7 +15,8 @@ for the gap between them), each must be 20 to 30% of the dialog's width, and
 the main one must be the right one. The main
 one is the button marked type=submit, the one whose class holds "primary", or, when only
 one has a filled background, that one. Each fault is named.
-Leaves out: hidden dialogs, buttons with no words (a close icon), a last row
+Leaves out: hidden dialogs, text in an svg or a canvas (a chart label or a
+logo is part of a picture), buttons with no words (a close icon), a last row
 with 1 button or 3 or more, and the main-button check when the page gives no
 way to tell which button is main.
 """
@@ -58,6 +59,7 @@ READ = r"""() => {
         continue;
       }
       if (el.closest('button, [role=button]')) continue;
+      if (el.closest('svg, canvas')) continue;   // a chart label or a logo drawn in a picture
       let box = null;
       for (const k of el.childNodes) if (k.nodeType === 3) box = L.join(box, L.textBox(k));
       if (box) info.texts.push({name: L.name(el), width: box.r - box.l});

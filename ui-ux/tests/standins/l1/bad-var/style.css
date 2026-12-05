@@ -1,0 +1,6 @@
+:root {
+  --ink: #000000;
+}
+.page {
+  color: var(--ink);
+}

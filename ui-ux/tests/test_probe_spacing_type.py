@@ -66,9 +66,13 @@ def test_the_group_is_twenty_three_probe_lines_and_each_has_its_check():
 @pytest.mark.parametrize("line", OURS)
 def test_each_line_has_a_bad_and_a_clean_page(line):
     folder = STANDINS / line.lower()
-    bads = list(folder.glob("bad*/expect.json"))
-    assert bads, folder
-    assert all(json.loads(b.read_text(encoding="utf-8"))["kind"] == "probe" for b in bads)
+    kinds = {b.parent.name: json.loads(b.read_text(encoding="utf-8"))["kind"] for b in folder.glob("bad*/expect.json")}
+    pages = [name for name, kind in kinds.items() if kind == "probe"]
+    assert pages, folder
+    if "scan" in kinds.values():
+        # A line with a scan half too (J1, with ticket 186's): its page stand-ins take 190's names.
+        assert all(name.startswith("bad-page") for name in pages), kinds
+        assert [p for p in folder.glob("clean-page*") if (p / "index.html").is_file()], folder
     assert [p for p in folder.glob("clean*") if (p / "index.html").is_file()], folder
 
 

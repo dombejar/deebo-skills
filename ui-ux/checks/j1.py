@@ -1,8 +1,15 @@
 """Line J1: Every gap and every padding is on one scale. The smallest step is 4, and most gaps are on 8.
 
-A page check. The scale is the project's "space" scale, from the design
-file the project file names; with none, the line is not measured.
-Reads two things on each page:
+Two halves. The scale is the project's "space" scale, from the design file
+the project file names; with none, the line is not measured.
+
+The scan half (ticket 186), scan_project: reads each margin, padding and gap
+the project types, through CSS variables to their definitions, and finds a
+length in px or rem (rem at 16) that is not a step of the scale. A comment on
+the same line that notes an exception leaves that value out, as J2 says.
+Zero, auto, %, em, viewport units and math such as calc() are left out.
+
+The page half (ticket 191), measure: reads two things on each page:
 - the padding of each box that shows an edge (a border, a background, a
   shadow, or a part the browser draws, such as a button): each side's
   padding as set, when it is more than 0;
@@ -19,17 +26,17 @@ Parts that overlap, inline parts, parts placed with position absolute or
 fixed, parts inside a block of running text, parts a box spreads apart
 (justify-content space-between and the like, or an auto margin: see layoutlib
 spread), and two inline-level parts with a space between them in the markup
-(the browser's word space) are left out. The line's
-scan half is another ticket's.
+(the browser's word space) are left out.
 """
 from __future__ import annotations
 
 import layoutlib
-from scanlib import house_result
-from uiux_core import FAIL, Finding, scale
+from scanlib import house_result, off_scale, value_sites
+from uiux_core import FAIL, Finding, number, scale
 
 LINE = "J1"
 HOUSE = house_result(LINE)
+KINDS = ("space",)
 SLACK = 0.5
 MAX_FINDINGS = 30
 
@@ -74,6 +81,16 @@ READ = r"""() => {
   }
   return out;
 }"""
+
+
+def scan_project(files):
+    steps = scale("space")
+    limit = "on the space scale: " + ", ".join(number(s) for s in steps)
+    for site in value_sites(files):
+        if site.kind in KINDS and not site.noted:
+            off = off_scale(site, steps)
+            if off:
+                yield Finding(LINE, FAIL, {"file": site.path, "line": site.line}, site.shown, limit)
 
 
 def _off(value: float, steps: list[float]) -> bool:

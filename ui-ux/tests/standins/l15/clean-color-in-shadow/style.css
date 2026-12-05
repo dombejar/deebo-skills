@@ -1,0 +1,8 @@
+:root {
+  --brand: #0a7a5c;
+  --shadow-card: 0 2px 4px rgba(26, 26, 46, 0.12);
+}
+.btn {
+  background: var(--brand);
+  box-shadow: var(--shadow-card), 0 0 0 0 var(--brand);
+}

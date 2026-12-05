@@ -1,1 +1,1 @@
-{"kind": "probe", "app": "phone", "part": "div#deal", "value": "padding top 10 px"}
+{"kind": "scan", "app": "phone", "part": "style.css:2", "value": "padding: 13px", "limit": "space scale"}
