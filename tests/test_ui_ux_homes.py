@@ -335,4 +335,15 @@ def test_selfcheck_runs_the_homes_lint():
     rules = set(sc.ui_ux_rules_lint())
     assert not rules & {p[len("homes: "):] for p in got}   # no problem said twice
     assert [p for p in got if p.startswith("homes: ")] == [
-        "homes: " + p for p in homes.lint(DATA, rules=False)[0]]
+        "homes: " + p for p in homes.lint(DATA, hq=None, rules=False)[0]]
+
+
+def test_selfcheck_passes_with_an_hq_checkout_that_lacks_the_screen_questions(tmp_path, monkeypatch):
+    root = hq(tmp_path, "# No screen questions here yet.\n", "# None here either.\n")
+    monkeypatch.setenv("HQ_ROOT", str(root))
+    assert any("with no question in HQ" in p for p in homes.lint(DATA, rules=False)[0])   # lint.py reads HQ
+    sc = load(REPO / "scripts" / "selfcheck.py", "selfcheck_stale_hq")
+    assert [p for p in sc.ui_ux_lint() if p.startswith("homes: ")] == []
+    r = subprocess.run([sys.executable, str(REPO / "scripts" / "selfcheck.py")], capture_output=True, text=True,
+                       env={**os.environ, "HQ_ROOT": str(root)}, cwd=str(REPO))
+    assert r.returncode == 0, r.stdout + r.stderr

@@ -33,7 +33,7 @@ Each record:
 
 The lint fails on a line with a kind that has no home, and names the line. It also fails when a piece holds a line the list does not have, or a line of another kind: a check file, a stand-in folder, the rule file, a coordinate script, a method copy's `Explains rules:` list, or an HQ question. Then it prints the count of lines by kind, and each line whose kind changed, with its note.
 
-The Ask lines are read only when an HQ checkout is found: `$HQ_ROOT`, or a walk up from the folder the lint runs in. Without one, the lint says so and does not fail on them. A `$HQ_ROOT` that is not a folder is a problem. Each Ask line needs exactly one question with words. HQ's own `shared/screen_questions.py` checks the same file.
+The Ask lines are read only when an HQ checkout is found: `$HQ_ROOT`, or a walk up from the folder the lint runs in. Without one, the lint says so and does not fail on them. `scripts/selfcheck.py` never reads HQ, so a stale HQ checkout cannot fail it. A `$HQ_ROOT` that is not a folder is a problem. Each Ask line needs exactly one question with words. HQ's own `shared/screen_questions.py` checks the same file.
 
 ## The check command
 

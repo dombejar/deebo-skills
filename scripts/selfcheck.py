@@ -92,7 +92,9 @@ def iter_files():
 
 def ui_ux_lint() -> list[str]:
     """Run ui-ux/lint.py on the UI and UX list, and ui-ux/homes.py: every line has a home (ticket 201).
-    The rule file's part of the homes is left to ui_ux_rules_lint, so no problem is said twice."""
+    The rule file's part of the homes is left to ui_ux_rules_lint, so no problem is said twice. HQ is not
+    read here: a stale HQ checkout must not fail the plugin. HQ's own screen_questions.py checks the Ask
+    lines, and `python ui-ux/lint.py` with HQ_ROOT set reads them on request."""
     lint_py = ROOT / "ui-ux" / "lint.py"
     spec = importlib.util.spec_from_file_location("ui_ux_lint", lint_py)
     mod = importlib.util.module_from_spec(spec)
@@ -101,7 +103,7 @@ def ui_ux_lint() -> list[str]:
     homes = importlib.util.module_from_spec(homes_spec)
     homes_spec.loader.exec_module(homes)
     return (mod.lint_file(mod.DEFAULT) + ["questions.jsonl: " + p for p in mod.lint_questions_file(mod.QUESTIONS)]
-            + ["homes: " + p for p in homes.lint(mod.DEFAULT, rules=False)[0]])
+            + ["homes: " + p for p in homes.lint(mod.DEFAULT, hq=None, rules=False)[0]])
 
 
 def ui_ux_rules_lint() -> list[str]:
