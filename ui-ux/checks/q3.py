@@ -1,0 +1,100 @@
+"""Line Q3: in a dialog, Tab stays inside, Escape closes it, and focus returns to what opened it.
+It opens with the focus on its first field.
+
+Taps each button that is safe to tap (probe_kit's risky-control guard), each on
+a fresh copy of the page. When a dialog shows that was not there before
+(<dialog>, role="dialog" or "alertdialog", or aria-modal="true"), it checks:
+the focus moved into it; Tab, pressed more times than it has parts, never
+lands on a part outside it; Escape hides it; and the focus is back on the
+button that opened it. Each dialog is judged once.
+"""
+from __future__ import annotations
+
+import time
+
+from probe_kit import controls, fresh, risky_finding, settle, tap
+from probelib import BUDGET_S, KEY_NAME, MAX_PARTS
+from scanlib import house_result
+from uiux_core import FAIL, Finding
+
+LINE = "Q3"
+HOUSE = house_result(LINE)
+LIMIT = "Tab stays inside, Escape closes it, focus goes back"
+
+DIALOGS = r"""() => {
+""" + KEY_NAME + r"""
+  const q = 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true]';
+  return [...document.querySelectorAll(q)].filter(uiuxShown).map((el, i) => {
+    el.setAttribute('data-uiux-d', uiuxKeyName(el).split(' "')[0]);
+    return el.getAttribute('data-uiux-d');
+  });
+}"""
+
+WHERE = r"""(name) => {
+  const box = document.querySelector('[data-uiux-d="' + name + '"]');
+  const a = document.activeElement;
+  const parts = box ? box.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])').length : 0;
+  const onPage = a && a !== document.body && a !== document.documentElement;
+  return {inside: !!(box && a && box.contains(a)), outside: !!(onPage && box && !box.contains(a)), parts,
+          shown: !!box && box.isConnected && (() => { for (let up = box; up && up.nodeType === 1; up = up.parentElement) {
+            const s = getComputedStyle(up); if (s.display === 'none' || s.visibility === 'hidden') return false; }
+            const r = box.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()};
+}"""
+
+IS_OPENER = r"""(i) => {
+  const q = 'button, [role=button], input[type=button], input[type=submit]';
+  const els = [...document.querySelectorAll(q)].filter(el => {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    return !el.disabled && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 1 && r.height > 1;
+  });
+  return document.activeElement === els[i];
+}"""
+
+
+def _first_inside(page, name):
+    page.evaluate("""(name) => { const box = document.querySelector('[data-uiux-d="' + name + '"]');
+      const f = box && box.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (f) f.focus(); }""", name)
+
+
+def _judge(page, run, i, opener, name):
+    part = {"page": run.label, "element": name}
+    w = page.evaluate(WHERE, name)
+    if not w["inside"]:
+        yield Finding(LINE, FAIL, part, "focus did not move into the dialog", LIMIT)
+        _first_inside(page, name)
+    for _ in range(w["parts"] + 2):
+        page.keyboard.press("Tab")
+        if page.evaluate(WHERE, name)["outside"]:
+            yield Finding(LINE, FAIL, part, "Tab left the dialog", LIMIT)
+            break
+    _first_inside(page, name)
+    page.keyboard.press("Escape")
+    settle(page)
+    if page.evaluate(WHERE, name)["shown"]:
+        yield Finding(LINE, FAIL, part, "Escape did not close it", LIMIT)
+    elif not page.evaluate(IS_OPENER, i):
+        short = opener.split(' "')[0]
+        yield Finding(LINE, FAIL, part, f"focus did not go back to {short}", LIMIT)
+
+
+def measure(page, run):
+    settle(page)
+    before = set(page.evaluate(DIALOGS))
+    judged, start = set(), time.monotonic()
+    for i, c in enumerate(controls(page)[:MAX_PARTS]):
+        if time.monotonic() - start > BUDGET_S:
+            break
+        if c["risky"]:
+            yield risky_finding(LINE, run, c)
+            continue
+        if i:
+            fresh(page, run)
+        if not tap(page, run, i):
+            continue
+        settle(page)
+        opened = [d for d in page.evaluate(DIALOGS) if d not in before and d not in judged]
+        if not opened:
+            continue
+        judged.add(opened[0])
+        yield from _judge(page, run, i, c["name"], opened[0])

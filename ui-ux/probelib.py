@@ -476,3 +476,39 @@ def tab_stops(page, most: int = MAX_TABS) -> list[dict]:
         seen.add(f["key"])
         stops.append(f)
     return stops
+
+
+def rgba(text: str) -> tuple[float, float, float, float] | None:
+    """A computed color, such as "rgb(26, 79, 138)" or "rgba(0, 0, 0, 0.5)", as (r, g, b, a). None for others."""
+    m = re.match(r"rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", text or "")
+    if not m:
+        return None
+    a = m.group(4)
+    alpha = 1.0 if a is None else (float(a[:-1]) / 100 if a.endswith("%") else float(a))
+    return float(m.group(1)), float(m.group(2)), float(m.group(3)), alpha
+
+
+def contrast(fore: tuple, back: tuple) -> float:
+    """The contrast of two colors, from 1 to 21. A see-through front color is laid on the back one first."""
+    a = fore[3] if len(fore) > 3 else 1.0
+    f = [fore[i] * a + back[i] * (1 - a) for i in range(3)]
+
+    def lum(c):
+        ch = [v / 255 for v in c[:3]]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+    hi, lo = sorted((lum(f), lum(back)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# The first color with some paint behind a part: its own parents' backgrounds, or white.
+BACKDROP = r"""(key) => {
+  let el = document.querySelector('[data-uiux-f="' + key + '"]');
+  for (el = el && el.parentElement; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor;
+    const m = c.match(/[\d.]+/g);
+    if (m && (m.length < 4 || parseFloat(m[3]) > 0)) return c;
+  }
+  return 'rgb(255, 255, 255)';
+}"""
