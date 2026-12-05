@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q6 tabs are plain buttons</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<div role="tablist" id="tabs" aria-label="Made-up parts"><button role="tab" id="t1" aria-selected="true" aria-controls="p1">First</button><button role="tab" id="t2" aria-selected="false" aria-controls="p2">Second</button><button role="tab" id="t3" aria-selected="false" aria-controls="p3">Third</button></div>
+<div role="tabpanel" id="p1">Made-up first part. <a href="#x">A link in the part</a></div><div role="tabpanel" id="p2" hidden>Made-up second part.</div><div role="tabpanel" id="p3" hidden>Made-up third part.</div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P11 a kind note</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}.wrap{position:relative;display:inline-block;margin:40px}.tip{position:absolute;left:0;top:100%;padding:6px;background:#222;color:#fff;white-space:nowrap}</style>
+</head>
+<body>
+<span class="wrap"><button type="button" id="b1" aria-describedby="tip1">Part 1</button><span role="tooltip" id="tip1" class="tip" hidden>Made-up hint 1</span></span> <span class="wrap"><button type="button" id="b2" aria-describedby="tip2">Part 2</button><span role="tooltip" id="tip2" class="tip" hidden>Made-up hint 2</span></span> <script>
+let last = -Infinity, timer = null;
+for (const w of document.querySelectorAll('.wrap')) {
+  const tip = w.querySelector('.tip'), hold = w;
+  const open = () => { const wait = (performance.now() - last < 1000) ? 0 : 0; clearTimeout(timer); timer = setTimeout(() => { tip.hidden = false; }, wait); };
+  const close = () => { clearTimeout(timer); if (!tip.hidden) last = performance.now(); tip.hidden = true; };
+  hold.addEventListener('mouseenter', open);
+  hold.addEventListener('mouseleave', close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+</script>
+</body>
+</html>

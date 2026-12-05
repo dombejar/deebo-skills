@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S4 a row with no checkbox</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<div id="batch" role="toolbar" aria-label="Made-up batch actions" hidden><button type="button">Move</button><button type="button">Tag</button></div>
+<table id="items"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Item</th><th>Count</th></tr></thead><tbody><tr><td><input type="checkbox" class="pick" aria-label="Pick item 1"></td><td>Made-up item 1</td><td>2</td></tr><tr><td><input type="checkbox" class="pick" aria-label="Pick item 2"></td><td>Made-up item 2</td><td>4</td></tr><tr><td></td><td>Made-up item 3</td><td>6</td></tr><tr><td><input type="checkbox" class="pick" aria-label="Pick item 4"></td><td>Made-up item 4</td><td>8</td></tr></tbody></table><script>for (const b of document.querySelectorAll('.pick')) b.addEventListener('change', () => { document.getElementById('batch').hidden = ![...document.querySelectorAll('.pick')].some(x => x.checked); });</script>
+</body>
+</html>

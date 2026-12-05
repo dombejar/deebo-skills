@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3 a popover is not modal</title>
+<style>body{font-family:sans-serif;margin:0;padding:16px;color:#1a1a1a;background:#fff}</style>
+</head>
+<body>
+<button type="button" id="share" aria-expanded="false" aria-controls="pop">Share</button>
+<div id="pop" role="dialog" aria-label="Made-up share" hidden><a href="#a">Copy the link</a></div>
+<a href="#b">A link after</a>
+<script>const b = document.getElementById('share'), p = document.getElementById('pop'); b.addEventListener('click', () => { p.hidden = false; b.setAttribute('aria-expanded', 'true'); }); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !p.hidden) { p.hidden = true; b.focus(); } });</script>
+</body>
+</html>

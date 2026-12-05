@@ -407,6 +407,182 @@ def motions(found: dict, press: bool = False):
             yield e, f"after tapping {step['part']['name']}"
 
 
+# --- keys and focus (ticket 193) ------------------------------------------------
+# What the keyboard checks share: press Tab and read where the focus went, name
+# a part as the other checks do, and say whether a part can be seen.
+
+# The most Tab presses a check makes on one page.
+MAX_TABS = 40
+
+# Names a part the way probe_kit names a button: tag#id or tag.class, then its words.
+KEY_NAME = r"""
+function uiuxKeyName(el) {
+  if (!el || !el.tagName) return '';
+  let name = el.tagName.toLowerCase();
+  if (el.id) name += '#' + el.id;
+  else if (el.classList && el.classList.length) name += '.' + [...el.classList].slice(0, 2).join('.');
+  const text = (el.getAttribute('aria-label') || el.innerText || el.value || '')
+    .trim().replace(/\s+/g, ' ').slice(0, 30);
+  return text ? name + ' "' + text + '"' : name;
+}
+function uiuxShown(el) {
+  if (!el || !el.isConnected) return false;
+  for (let up = el; up && up.nodeType === 1; up = up.parentElement) {
+    const s = getComputedStyle(up);
+    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+  }
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+"""
+
+FOCUSED = r"""() => {
+""" + KEY_NAME + r"""
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  if (!el.hasAttribute('data-uiux-f')) el.setAttribute('data-uiux-f', String(document.querySelectorAll('[data-uiux-f]').length + 1));
+  const r = el.getBoundingClientRect();
+  return {key: el.getAttribute('data-uiux-f'), name: uiuxKeyName(el), tag: el.tagName.toLowerCase(),
+          x: r.x, y: r.y, w: r.width, h: r.height};
+}"""
+
+
+def focused(page) -> dict | None:
+    """The part that has the focus: {key, name, tag, x, y, w, h}, or None on the page itself.
+    Each focused part gets a data-uiux-f key, so a check can find it again."""
+    return page.evaluate(FOCUSED)
+
+
+def find_focused(page, key: str):
+    """A focused part found again by its key, as a Playwright element, or None."""
+    return page.query_selector('[data-uiux-f="%s"]' % key)
+
+
+def tab(page, back: bool = False) -> dict | None:
+    """Presses Tab (Shift+Tab with back) and returns the part that took the focus."""
+    page.keyboard.press("Shift+Tab" if back else "Tab")
+    return focused(page)
+
+
+def tab_stops(page, most: int = MAX_TABS) -> list[dict]:
+    """Each part Tab stops on from the top of the page, in order, until the focus
+    comes back to a part it met before or leaves the page. At most `most` presses."""
+    page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); window.scrollTo(0, 0); }")
+    stops, seen = [], set()
+    for _ in range(most):
+        f = tab(page)
+        if f is None or f["key"] in seen:
+            break
+        seen.add(f["key"])
+        stops.append(f)
+    return stops
+
+
+def rgba(text: str) -> tuple[float, float, float, float] | None:
+    """A computed color, such as "rgb(26, 79, 138)" or "rgba(0, 0, 0, 0.5)", as (r, g, b, a). None for others."""
+    m = re.match(r"rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", text or "")
+    if not m:
+        return None
+    a = m.group(4)
+    alpha = 1.0 if a is None else (float(a[:-1]) / 100 if a.endswith("%") else float(a))
+    return float(m.group(1)), float(m.group(2)), float(m.group(3)), alpha
+
+
+def contrast(fore: tuple, back: tuple) -> float:
+    """The contrast of two colors, from 1 to 21. A see-through front color is laid on the back one first."""
+    a = fore[3] if len(fore) > 3 else 1.0
+    f = [fore[i] * a + back[i] * (1 - a) for i in range(3)]
+
+    def lum(c):
+        ch = [v / 255 for v in c[:3]]
+        ch = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in ch]
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+    hi, lo = sorted((lum(f), lum(back)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# The first color with some paint behind a part: its own parents' backgrounds, or white.
+BACKDROP = r"""(key) => {
+  let el = document.querySelector('[data-uiux-f="' + key + '"]');
+  for (el = el && el.parentElement; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor;
+    const m = c.match(/[\d.]+/g);
+    if (m && (m.length < 4 || parseFloat(m[3]) > 0)) return c;
+  }
+  return 'rgb(255, 255, 255)';
+}"""
+
+
+# Hover notes: each part whose aria-describedby names a role="tooltip" element.
+HOVER_NOTES = r"""() => {
+""" + KEY_NAME + r"""
+  const out = [];
+  for (const el of document.querySelectorAll('[aria-describedby]')) {
+    const tip = (el.getAttribute('aria-describedby') || '').split(/\s+/).map(id => document.getElementById(id))
+      .find(t => t && t.getAttribute('role') === 'tooltip');
+    if (!tip || !uiuxShown(el)) continue;
+    if (!el.hasAttribute('data-uiux-h')) el.setAttribute('data-uiux-h', String(out.length + 1));
+    out.push({key: el.getAttribute('data-uiux-h'), tip: tip.id, name: uiuxKeyName(el)});
+  }
+  return out;
+}"""
+
+NOTE_SHOWN = r"""(id) => {
+""" + KEY_NAME + r"""
+  return uiuxShown(document.getElementById(id));
+}"""
+
+
+def hover_notes(page) -> list[dict]:
+    """Each part with a hover note: {key, tip (the note's id), name}. The part gets a data-uiux-h key."""
+    return page.evaluate(HOVER_NOTES)
+
+
+def note_shown(page, tip: str) -> bool:
+    return page.evaluate(NOTE_SHOWN, tip)
+
+
+def wait_note(page, tip: str, most_ms: int = 1500) -> float | None:
+    """How long, in ms, until the note shows; None when it does not show in `most_ms`."""
+    start = time.monotonic()
+    while (time.monotonic() - start) * 1000 < most_ms:
+        if note_shown(page, tip):
+            return (time.monotonic() - start) * 1000
+        page.wait_for_timeout(20)
+    return None
+
+
+# A page wider than its view: how far it scrolls sideways, and the part that pushes it out
+# (the first part past the edge whose parent is not, and that no box clips or scrolls).
+SIDEWAYS = r"""() => {
+""" + KEY_NAME + r"""
+  const root = document.scrollingElement || document.documentElement;
+  const cw = root.clientWidth, over = root.scrollWidth - cw;
+  if (over <= 1) return null;
+  const clips = (el) => {
+    for (let up = el.parentElement; up && up !== document.body && up !== document.documentElement; up = up.parentElement)
+      if (getComputedStyle(up).overflowX !== 'visible') return true;
+    return false;
+  };
+  for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (r.right <= cw + 1 || r.width === 0 || clips(el)) continue;
+    const p = el.parentElement && el.parentElement.getBoundingClientRect();
+    if (p && p.right > cw + 1 && el.parentElement !== document.body) continue;
+    return {over: over, name: uiuxKeyName(el).split(' "')[0]};
+  }
+  return {over: over, name: 'body'};
+}"""
+
+
+def sideways(page, width: int, height: int) -> dict | None:
+    """Lays the page out at this size and returns {over, name} when it scrolls sideways, else None."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    return page.evaluate(SIDEWAYS)
+
+
 # --- For the checks that act on a page (ticket 194) --------------------------------
 # A check that taps, types or submits asks the guard first. The guard is one
 # list, ticket 189's (probe_kit.RISKY_JS), with the project's safe_to_tap.

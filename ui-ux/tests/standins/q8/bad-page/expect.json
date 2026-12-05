@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "p#mail-error", "value": "an error shows but is not announced", "result": "warn"}
