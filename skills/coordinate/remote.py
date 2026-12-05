@@ -42,7 +42,7 @@ import run  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-SCRIPTS = ("run.py", "page.py", "kit.py", "style.css", "featuremap.py", "prose.py", "chartline.py")  # what run.py needs at import and for pick/report; page.py reads style.css; a builder runs it on itself (HQ #23)
+SCRIPTS = ("run.py", "page.py", "kit.py", "style.css", "featuremap.py", "older.py", "prose.py", "chartline.py")  # what run.py needs at import and for pick/report; page.py reads style.css; a builder runs it on itself (HQ #23)
 HQ_PATHS = HERE.parent / "hq_paths.py"  # needed by page.py and run.py to find charts and machines
 COPIED = ("BUILD-RULES.md", "coordinator.txt", "run-state.json")
 # alive: the saved PID runs and is a claude process, so a PID reused after a reboot is not taken for the builder.
