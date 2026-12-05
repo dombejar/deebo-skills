@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "div#tag", "value": "the text runs out of its box", "result": "warn"}

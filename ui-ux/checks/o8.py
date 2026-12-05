@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from probelib import looks
+from probelib import pictures
 from scanlib import STYLE_FILES, blank_comments, css_rules, house_result, line_of
 from uiux_core import FAIL, Finding, NoScale, number, scale
 
@@ -63,34 +63,14 @@ def scan_file(path: str, text: str):
                       "a picture keeps its shape: object-fit or aspect-ratio")
 
 
-PICTURES = r"""() => {
-  const L = __looks, out = [];
-  for (const img of document.querySelectorAll('img')) {
-    if (out.length >= 40) break;
-    const cs = getComputedStyle(img), r = img.getBoundingClientRect();
-    let hidden = false;
-    for (let e = img; e && e.nodeType === 1; e = e.parentElement) {
-      const s = getComputedStyle(e);
-      if (s.display === 'none' || s.visibility === 'hidden') { hidden = true; break; }
-    }
-    if (hidden) continue;
-    const src = (img.getAttribute('src') || img.currentSrc || '').slice(0, 80);
-    out.push({name: L.name(img), src, broken: img.complete && img.naturalWidth === 0 && !!src,
-              w: r.width, h: r.height, nw: img.naturalWidth, nh: img.naturalHeight, fit: cs.objectFit});
-  }
-  return out;
-}"""
-
 
 def measure(page, run):
     try:
         sizes = sorted(scale("picture"))
     except NoScale:
         sizes = None
-    looks(page)
-    page.wait_for_load_state("load")
     found = 0
-    for p in page.evaluate(PICTURES):
+    for p in pictures(page):
         part = {"page": run.label, "element": p["name"]}
         if p["broken"]:
             value, limit = f'did not load: "{p["src"]}"', "a picture that shows"

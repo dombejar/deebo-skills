@@ -977,3 +977,34 @@ PAIRS = r"""() => {
   }
   return out;
 }"""
+
+
+# --- pictures, shared by O8 and E7 (ticket 205) -----------------------------------
+# Each picture on the page that is not hidden: its name, where it comes from, whether
+# it failed to load, the box it is drawn in, its own size and its object-fit.
+PICTURES = r"""() => {
+  const L = __looks, out = [];
+  for (const img of document.querySelectorAll('img')) {
+    if (out.length >= 40) break;
+    const cs = getComputedStyle(img), r = img.getBoundingClientRect();
+    let hidden = false;
+    for (let e = img; e && e.nodeType === 1; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden') { hidden = true; break; }
+    }
+    if (hidden) continue;
+    const src = (img.getAttribute('src') || img.currentSrc || '').slice(0, 80);
+    out.push({name: L.name(img), src, broken: img.complete && img.naturalWidth === 0 && !!src,
+              w: r.width, h: r.height, nw: img.naturalWidth, nh: img.naturalHeight, fit: cs.objectFit});
+  }
+  return out;
+}"""
+
+
+def pictures(page) -> list[dict]:
+    """Each shown <img> on the page, once the page has loaded (at most 40):
+    {name, src, broken, w, h, nw, nh, fit}. Broken is a picture that came back
+    with no pixels. O8 reads its shape and size; E7 names a broken one."""
+    looks(page)
+    page.wait_for_load_state("load")
+    return page.evaluate(PICTURES)
