@@ -1,7 +1,7 @@
 """Line C16: mark the optional fields "(optional)". No star for required.
 
 Faults: a <label> whose words hold a star; an element whose only word is a
-star, outside any label; and a CSS `content` that is a star.
+star, outside any label (not <sup>, which marks a footnote); and a CSS `content` that is a star.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def scan_file(path: str, text: str):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
                           f'label "{el.text or "*"}" marks a required field with a star', LIMIT)
     spans = labels(text).spans
-    for el in elements(text, ["span", "abbr", "sup", "strong", "b", "i", "em"]):
+    for el in elements(text, ["span", "abbr", "strong", "b", "i", "em"]):
         if STAR.fullmatch(el.text) and not any(a < el.tag.start < b for a, b, _ in spans):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
                           "a star beside a field", LIMIT)

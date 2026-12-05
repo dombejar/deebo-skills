@@ -17,7 +17,9 @@ HOUSE = WARN
 LIMIT = "a type, a keyboard and an autofill name"
 FILES = MARKUP_FILES
 
-NUMBERS = re.compile(r"\b(?:zip|postcode|postal|otp|pin|cvc|cvv|phone|tel|mobile|amount|qty|quantity|verification)\b")
+# A field for a number, even run together ("zipcode", "phonenumber").
+NUMBERS = re.compile(r"zip|postcode|postal|otp|\bpin\b|cvc|cvv|phone|\btel\b|mobile|amount|\bqty\b|quantity|verification")
+NUMBER_AUTOFILL = re.compile(r"^(?:postal-code|tel(?:-[\w-]+)?|one-time-code|cc-number|cc-csc|bday-(?:day|month|year))$")
 
 
 def scan_file(path: str, text: str):
@@ -34,7 +36,8 @@ def scan_file(path: str, text: str):
         if not t.has("autocomplete", "autoComplete"):
             missing.append("no autocomplete")
         if ((kind or "text").strip().lower() == "text" and not t.has("inputmode", "inputMode")
-                and NUMBERS.search(plain_name(t.attr("name"), t.attr("id")))):
+                and (NUMBERS.search(plain_name(t.attr("name"), t.attr("id")))
+                     or NUMBER_AUTOFILL.match((t.attr("autocomplete", "autoComplete") or "").strip().lower()))):
             missing.append("no inputmode")
         if missing:
             shown = t.attr("name") or t.attr("id") or "input"

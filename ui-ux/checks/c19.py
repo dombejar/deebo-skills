@@ -2,8 +2,8 @@
 browser's "required" check.
 
 A <form> with no `novalidate` that holds a field with `required`, `pattern`
-or `minlength` is a fault: the browser's own bubble shows the error. A file whose script sets
-`noValidate = true` is left out.
+or `minlength` is a fault: the browser's own bubble shows the error. A file whose
+script sets `noValidate = true` is left out.
 """
 from __future__ import annotations
 

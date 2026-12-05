@@ -14,12 +14,12 @@ from uiux_core import FAIL, WARN, Finding
 LINE = "A8"
 # The house rule: sure R, and no number in its words, so a broken A8 warns.
 HOUSE = WARN
-LIMIT = "a sheet with Done also has Cancel or Back"
+LIMIT = "a sheet with Done also has Cancel, Back or Close"
 FILES = MARKUP_FILES
 
 SHEET = re.compile(r"(?<![\w-])(?:sheet|bottom-sheet|modal|drawer|dialog)(?![\w-])", re.I)
 # A way out that keeps nothing. Close (often an X with aria-label="Close") counts.
-BACK = {"cancel", "back", "go back", "close"}
+BACK = {"cancel", "back", "go back", "close", "x", "×", "✕", "&times;"}
 
 
 def _sheet(t) -> bool:

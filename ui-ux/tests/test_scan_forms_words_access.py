@@ -204,6 +204,28 @@ QUIET = [
     ("A8", "a.html", '<div role="dialog"><button aria-label="Close">x</button><button>Done</button></div>'),
     ("D3", "a.html", '<span class="badge badge-danger">Failed</span>'),
     ("Q7", "a.html", "<script>\n// document.addEventListener('keydown', (e) => { if (e.key === 'n') go(); });\n</script>"),
+    # the second review
+    ("B11", "a.css", ".app {\n  height: 100vh;\n  height: 100dvh;\n  &.x { color: red; }\n}\n"),
+    ("B10", "a.css", ".bar {\n  position: fixed;\n  bottom: 0;\n}\n.bar {\n  padding-bottom: env(safe-area-inset-bottom);\n}\n"),
+    ("B10", "a.css", ":root {\n  --sab: env(safe-area-inset-bottom);\n}\n.bar {\n  position: fixed;\n  bottom: 0;\n"
+                     "  padding-bottom: var(--sab);\n}\n"),
+    ("A2", "a.html", '<button class="btn-primary">Save</button><button class="btn-primary">Send</button>'
+                     '<dialog><button class="btn-primary">Delete the note</button></dialog>'),
+    ("B5", "a.html", '<nav class="tab-bar"><a href="/"><span class="material-icons">home</span><span>Home</span></a>'
+                     '<a href="/i">Inbox <span class="badge">3</span></a></nav>'),
+    ("P11", "a.html", '<div class="tooltip" data-tip="Saved"><button>Hover me</button></div>'),
+    ("D1", "a.html", "<button>Export CSV</button><button>Download PDF</button>"),
+    ("D2", "a.js", 'const confirm = useConfirm();\nconfirm({ description: "Sure?" });\n'),
+    ("C3", "a.vue", '<select name="c"><option value="a">A</option><option value="b">B</option>'
+                    '<option v-for="c in countries" :value="c">{{ c }}</option></select>'),
+    ("C7", "a.html", "".join('<form><div class="inline"><label><input type="radio" name="a" value="y"> Yes</label>'
+                             '<label><input type="radio" name="a" value="n"> No</label></div></form>' for _ in range(2))),
+    ("C16", "a.html", "<p>Price<sup>*</sup></p>"),
+    ("C6", "a.html", '<label>Number of results per page <select name="pp"><option>10</option></select></label>'),
+    ("B12", "a.css", "html {\n  overscroll-behavior: none;\n}\n.spreadsheet {\n  overflow: auto;\n}\n"),
+    ("Q8", "a.jsx", '<Label htmlFor="e">Email</Label><input id="e" type="email" />'),
+    ("A8", "a.html", '<div role="dialog"><button class="close">&times;</button><button>Done</button></div>'),
+    ("D2", "a.js", 'const h = { Accept: "*/*" };\nfetch(u, { headers: h });\n/* done */\n'),
 ]
 
 CAUGHT = [
@@ -221,6 +243,23 @@ CAUGHT = [
     ("Q7", "a.js", "document.addEventListener('keydown', (e) => {\n  if (e.metaKey && e.key === 'k') open();\n\n\n"
                    "  if (e.key === 'j') next();\n});\n"),
     ("B11", "a.jsx", '<div className="md:h-screen">x</div>'),
+    # the second review
+    ("B10", "a.scss", ".tabbar {\n  position: fixed;\n  bottom: 0;\n  & a { color: red; }\n}\n"),
+    ("D2", "a.js", 'const h = { Accept: "*/*" };\nif (confirm("Sure?")) go();\n/* done */\n'),
+    ("C16", "a.scss", ".a { background: url(//cdn.example/a.png); }\nlabel.req::after { content: \"*\"; }\n"),
+    ("C6", "a.html", '<input type="date" name="birthdate">'),
+    ("C6", "a.html", '<select id="dateofbirth"><option>1</option></select>'),
+    ("C12", "a.html", '<input type="text" name="zipcode" autocomplete="postal-code">'),
+    ("C12", "a.html", '<input type="text" name="otc" autocomplete="one-time-code">'),
+    ("C1", "a.html", '<form><label class="switch"><input type="checkbox" name="a"></label><button>Save</button></form>'),
+    ("C13", "a.jsx", '<input onPaste={(e) => { e.preventDefault(); setError("Paste is off"); }} />'),
+    ("C13", "a.js", "field.onpaste = () => false;\n"),
+    ("Q7", "a.js", "const handleKey = useCallback((e) => {\n  if (e.key === 'k') open();\n}, []);\n"
+                   "document.addEventListener('keydown', handleKey);\n"),
+    ("Q7", "a.js", "document.addEventListener('keydown', (e) => {\n  if (e.key.toLowerCase() === 'k') open();\n});\n"),
+    ("Q8", "a.jsx", '<button onClick={go}><Icon name="x" size={16} /></button>'),
+    ("Q8", "a.vue", '<div @click.stop="go">Open</div>'),
+    ("A2", "a.jsx", "".join(f'<Button variant="contained">Step {i}</Button>' for i in range(3))),
 ]
 
 
@@ -245,8 +284,22 @@ def test_a_fault_from_the_review_is_caught(lid, name, text):
 
 
 def test_q7_names_only_the_letter_with_no_modifier():
-    text = CAUGHT[-2][2]  # the Meta K and bare J handler
+    text = next(c[2] for c in CAUGHT if c[0] == "Q7" and "metaKey" in c[2])
     assert [f.value for f in run_one("Q7", "a.js", text)] == ['one-letter shortcut "j" on the whole page']
+
+
+def test_a_nested_list_item_does_not_end_its_parent():
+    outer, inner = markup.elements("<ul><li>Outer <ul><li>Inner</li></ul> tail</li></ul>", ["li"])
+    assert outer.text == "Outer Inner tail" and inner.text == "Inner"
+
+
+def test_a_long_one_line_file_is_read_fast():
+    import time
+    text = ".a{height:100vh;height:100dvh}" * 20000 + "\n" + "x='100vh';" * 20000
+    began = time.perf_counter()
+    run_one("B11", "a.css", text)
+    run_one("B11", "a.js", text)
+    assert time.perf_counter() - began < 5
 
 
 def test_many_unclosed_tags_are_read_in_one_pass():

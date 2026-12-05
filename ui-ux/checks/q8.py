@@ -5,8 +5,8 @@ The scan half only. Faults: a button or link with no name (no words, no
 aria-label, aria-labelledby or title, no image with alt text, no svg title);
 a field with no label; a div, span or li that takes a click with no role;
 and a heading that skips a level. Whether errors are announced needs the
-probe, which comes later. A name written as an expression ({...}) counts as
-a name, since the scan cannot read it.
+probe, which comes later. A name written as an expression ({...}) in the text
+counts as a name, since the scan cannot read it; one inside a tag does not.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ ORDER = "headings in order"
 FILES = MARKUP_FILES
 
 NOT_FIELDS = {"hidden", "submit", "button", "reset", "image"}
-CLICK = re.compile(r"(?<![\w-])(?:onclick|onClick|@click|v-on:click|on:click)\s*=")
+CLICK = re.compile(r"(?<![\w-])(?:onclick|onClick|@click(?:\.\w+)*|v-on:click(?:\.\w+)*|on:click(?:\|\w+)*)\s*=")
 ALT = re.compile(r"""<img\b[^>]*\balt\s*=\s*(["'])\s*[^"'\s]""", re.I)
 SVG_TITLE = re.compile(r"<title>\s*\S", re.I)
 
@@ -33,7 +33,8 @@ def _named(el) -> bool:
     t = el.tag
     if name_of(el) or t.has("aria-labelledby", "ariaLabelledby", "aria-labelledBy"):
         return True
-    return "{" in el.inner or bool(ALT.search(el.inner) or SVG_TITLE.search(el.inner))
+    # A {...} in the text (not in a tag such as <Icon size={16}/>) is a name the scan cannot read.
+    return "{" in re.sub(r"<[^>]*>", " ", el.inner) or bool(ALT.search(el.inner) or SVG_TITLE.search(el.inner))
 
 
 def scan_file(path: str, text: str):

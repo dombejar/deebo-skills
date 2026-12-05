@@ -18,7 +18,7 @@ HOUSE = WARN
 LIMIT = "overscroll-behavior on the shell, and contain inside sheets"
 
 SHELL = re.compile(r"^(?:html|body|:root|#app|#root|#__next|\.app|\.shell|\.app-shell)$")
-SHEET = re.compile(r"sheet|modal|drawer|dialog|popover", re.I)
+SHEET = re.compile(r"(?<![a-z])(?:sheet|modal|drawer|dialog|popover)(?![a-z])", re.I)
 CLASS = re.compile(r"(?<![\w:-])overscroll(?:-[xy])?-(?:none|contain)(?![\w-])")
 
 

@@ -6,6 +6,8 @@ radio group of more than 15.
 """
 from __future__ import annotations
 
+import re
+
 from markup import MARKUP_FILES, blank_comments, elements, line_of, tags
 from uiux_core import FAIL, WARN, Finding
 
@@ -14,6 +16,7 @@ LINE = "C5"
 HOUSE = WARN
 LIMIT = "over 15 options: a search field that filters a list"
 FILES = MARKUP_FILES
+LOOP = re.compile(r"\bv-for\s*=|\.map\s*\(|\{#each\b|\*ngFor")
 MOST = 15
 
 
@@ -21,7 +24,7 @@ def scan_file(path: str, text: str):
     text = blank_comments(path, text)
     for el in elements(text, ["select"]):
         n = sum(1 for t in tags(el.inner, ["option"]) if t.attr("value") != "" and not t.on("disabled", "hidden"))
-        if not el.tag.on("multiple") and n > MOST:
+        if not el.tag.on("multiple") and n > MOST and not LOOP.search(el.inner):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, el.tag.start)},
                           f"a dropdown with {n} options", LIMIT)
     forms = [(f.tag.start, f.inner_start + len(f.inner)) for f in elements(text, ["form"])]

@@ -1,8 +1,9 @@
 """Line C6: what the person knows by heart is typed, not picked: a date of
 birth, a count.
 
-Faults: a <select> whose name, id, aria-label or label speaks of a birth
-date, an age or a count; and a date picker (`type="date"`) for a birth date.
+Faults: a <select> whose name, id, aria-label, autocomplete or label speaks
+of a birth date, an age or a count (a quantity); and a date picker
+(`type="date"`) for a birth date.
 """
 from __future__ import annotations
 
@@ -17,12 +18,13 @@ HOUSE = WARN
 LIMIT = "typed, not picked: a date of birth, a count"
 FILES = MARKUP_FILES
 
-BIRTH = re.compile(r"\b(?:birth|dob|bday|birthday)\b")
-BY_HEART = re.compile(r"\b(?:birth|dob|bday|birthday|age|count|quantity|qty|how many|number of)\b")
+# A birth date, even run together ("birthdate", "dateofbirth"), or autocomplete="bday".
+BIRTH = re.compile(r"birth|\bdob|bday")
+BY_HEART = re.compile(r"birth|\bdob|bday|\b(?:age|count|quantity|qty)\b")
 
 
 def _key(t, labs) -> str:
-    return plain_name(t.attr("name"), t.attr("id"), t.attr("aria-label"), labs.of(t))
+    return plain_name(t.attr("name"), t.attr("id"), t.attr("aria-label"), t.attr("autocomplete"), labs.of(t))
 
 
 def _shown(t) -> str:

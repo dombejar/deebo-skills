@@ -2,7 +2,7 @@
 button. It stays while the pointer is on it. Escape closes it.
 
 The scan half only: a hover note (role="tooltip", a tooltip-text or
-tooltip-content class, or a bare tooltip class with no such part inside) that
+tooltip-content class, or a bare tooltip class with no such part inside and no data-tip or title) that
 holds a link, a button or a field is a fault. Whether it stays and whether
 Escape closes it needs the probe, which comes later.
 """
@@ -31,7 +31,8 @@ def scan_file(path: str, text: str):
     for el in elements(text, ["div", "span", "p", "section", "aside"]):
         t = el.tag
         note = (t.attr("role") or "").lower() == "tooltip" or CONTENT.search(t.classes())
-        if not note and not (WRAPPER.search(t.classes()) and not CONTENT.search(el.inner)):
+        wrapper = WRAPPER.search(t.classes()) and not CONTENT.search(el.inner) and not t.has("data-tip", "title")
+        if not note and not wrapper:
             continue
         inside = [i for i in tags(el.inner, list(KINDS)) if i.name != "a" or i.has("href")]
         if inside:

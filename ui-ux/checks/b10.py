@@ -3,7 +3,8 @@ the notch and the home bar.
 
 Two faults: a viewport meta tag with no `viewport-fit=cover`, and a CSS rule
 with `position: fixed` against the top or bottom edge that never uses
-`env(safe-area-inset-*)`.
+`env(safe-area-inset-*)`: not in itself, not in another rule for the same
+selector, and not through a variable that holds it.
 """
 from __future__ import annotations
 
@@ -39,7 +40,12 @@ def scan_file(path: str, text: str):
                 if "viewport-fit=cover" not in (t.attr("content") or "").replace(" ", "").lower():
                     yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, t.start)},
                                   "viewport with no viewport-fit=cover", LIMIT)
-    for rule in css_rules(path, text):
-        if (rule.get("position") or "").lower() == "fixed" and _at_edge(rule) and "safe-area-inset" not in rule.body:
+    rules = list(css_rules(path, text))
+    padded = {r.selector for r in rules if "safe-area-inset" in r.body}
+    safe_vars = {p for r in rules for p, v, _ in r.decls() if p.startswith("--") and "safe-area-inset" in v}
+    for rule in rules:
+        uses_var = any(f"var({v}" in rule.body for v in safe_vars)
+        if ((rule.get("position") or "").lower() == "fixed" and _at_edge(rule)
+                and rule.selector not in padded and not uses_var):
             yield Finding(LINE, FAIL, {"file": path, "line": line_of(text, rule.start)},
                           f"{rule.selector}: a fixed bar with no safe-area padding", LIMIT)

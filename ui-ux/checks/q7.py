@@ -2,7 +2,7 @@
 A shortcut is never the only way. The shortcuts are listed.
 
 Finds a one-letter shortcut on the whole page: a key handler on `document`
-or `window` (given inline, or by the name of a function in the same file)
+or `window` (given inline, or by the name of a function or useCallback in the same file)
 that tests one letter with no Ctrl, Meta or Alt test on that line or the two
 before it; and a hotkey library bound to one letter. A handler on one element
 works only with focus, so it is left out. Whether the shortcut can be turned
@@ -24,7 +24,7 @@ FILES = MARKUP + SCRIPTS
 LISTEN = re.compile(r"(?<![\w$])(?:document|window|document\.body)\s*\.\s*addEventListener\(\s*(['\"`])key(?:down|up|press)\1\s*,\s*")
 PROPERTY = re.compile(r"(?<![\w$])(?:document|window)\s*\.\s*onkey(?:down|up|press)\s*=\s*")
 NAME = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
-LETTER = re.compile(r"""\.key\s*===?\s*(['"`])(?P<a>[A-Za-z])\1"""
+LETTER = re.compile(r"""\.key(?:\.toLowerCase\(\)|\.toUpperCase\(\))?\s*===?\s*(['"`])(?P<a>[A-Za-z])\1"""
                     r"""|(['"`])(?P<b>[A-Za-z])\3\s*===?\s*[\w.]*\.key\b"""
                     r"""|\bcase\s+(['"`])(?P<c>[A-Za-z])\5\s*:"""
                     r"""|\.code\s*===?\s*(['"`])Key(?P<d>[A-Z])\7""")
@@ -39,10 +39,15 @@ def _body(text: str, at: int):
     m = NAME.match(text, at)
     if m and m.group(0) not in ("function", "async") and not re.match(r"\s*(?:=>|\()", text[m.end():]):
         name = re.escape(m.group(0).split(".")[-1])
-        found = re.search(r"function\s+" + name + r"\s*\(|(?<![\w$])" + name + r"\s*=\s*(?:async\s*)?(?:function\b|\(|[\w$]+\s*=>)", text)
+        found = re.search(r"function\s+" + name + r"\s*\(|(?<![\w$])" + name
+                          + r"\s*=\s*(?:useCallback\s*\(\s*)?(?:async\s*)?(?:function\b|\(|[\w$]+\s*=>)", text)
         if not found:
             return None
         at = found.end()
+    arrow = re.match(r"\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>\s*", text[at:])
+    if arrow and text[at + arrow.end():at + arrow.end() + 1] != "{":
+        end = text.find("\n", at)
+        return at, len(text) if end < 0 else end  # e => go(e): its body is the rest of the line
     brace = text.find("{", at)
     if brace < 0 or brace > at + 200:
         return None

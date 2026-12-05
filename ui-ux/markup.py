@@ -40,24 +40,60 @@ def _blank(m: re.Match) -> str:
 
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
-# A // comment in a script: not in a URL (http://), not right after a quote mark.
-_LINE_COMMENT = re.compile(r"(?<![:\"'`\\/])//[^\n]*")
+# A // comment in SCSS or Less: not in a URL (http://, url(//cdn...)).
+_LINE_COMMENT = re.compile(r"(?<![:\"'`\\/(])//[^\n]*")
+_SCRIPT_BLOCK = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.S | re.I)
+_STYLE_BLOCK = re.compile(r"(<style\b[^>]*>)(.*?)(</style\s*>)", re.S | re.I)
 
 
-_SCRIPT_BLOCK = re.compile(r"(<script\b[^>]*>)(.*?)</script\s*>", re.S | re.I)
+def _blank_script(text: str) -> str:
+    """A script with its /* */ and // comments turned to spaces. Quoted text is
+    skipped, so "*/*" or "http://" in a string is kept. A ' or " string ends at
+    its line's end; a template string may run on."""
+    out, i, n = list(text), 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"`":
+            j = i + 1
+            while j < n and text[j] != ch and not (ch != "`" and text[j] == "\n"):
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        else:
+            i += 1
+            continue
+        for k in range(i, end):
+            if out[k] != "\n":
+                out[k] = " "
+        i = end
+    return "".join(out)
+
+
+def _inner(rx, fix, text: str) -> str:
+    return rx.sub(lambda m: m.group(1) + fix(m.group(2)) + m.group(3), text)
 
 
 def blank_comments(path: str, text: str) -> str:
-    """The text with its comments turned to spaces. Newlines stay. A markup
-    file's <script> blocks lose their // comments too."""
+    """The text with its comments turned to spaces. Newlines stay, so line
+    numbers hold. Each kind of file loses its own kind of comment: a script its
+    /* */ and //, a style sheet its /* */ (and // in SCSS and Less), markup its
+    <!-- -->, and the <style> and <script> blocks inside it theirs."""
     e = ext(path)
-    text = _CSS_COMMENT.sub(_blank, text)
+    if e in SCRIPTS:
+        return _blank_script(text)
+    if e in STYLE_SHEETS:
+        text = _CSS_COMMENT.sub(_blank, text)
+        return text if e == ".css" else _LINE_COMMENT.sub(_blank, text)
     if e in MARKUP:
         text = _HTML_COMMENT.sub(_blank, text)
-        text = _SCRIPT_BLOCK.sub(lambda m: m.group(1) + _LINE_COMMENT.sub(_blank, m.group(2))
-                                 + m.group(0)[len(m.group(1)) + len(m.group(2)):], text)
-    if e in SCRIPTS or e in (".scss", ".sass", ".less"):
-        text = _LINE_COMMENT.sub(_blank, text)
+        text = _inner(_STYLE_BLOCK, lambda s: _CSS_COMMENT.sub(_blank, s), text)
+        return _inner(_SCRIPT_BLOCK, _blank_script, text)
     return text
 
 
@@ -234,6 +270,17 @@ class Element:
 OPTIONAL_END = {"p", "li", "option", "dt", "dd", "tr", "td", "th"}
 
 
+_CONTAINER = re.compile(r"<(/?)(ul|ol|table|dl|select|tbody|thead)(?=[\s/>])", re.I)
+
+
+def _nested(text: str, start: int, end: int) -> bool:
+    """Whether a list or table opened between start and end is still open at end."""
+    depth = 0
+    for m in _CONTAINER.finditer(text, start, end):
+        depth += -1 if m.group(1) else 1
+    return depth > 0
+
+
 def elements(text: str, names):
     """Each element with one of these names, with its inner text up to the end
     tag that closes it, in the order the start tags come. Nested elements of the
@@ -248,7 +295,7 @@ def elements(text: str, names):
     for pos, kind, item in sorted(events, key=lambda e: e[0]):
         if kind == 0:
             stack = open_.setdefault(item.name, [])
-            if item.name in OPTIONAL_END and stack:
+            if item.name in OPTIONAL_END and stack and not _nested(text, stack[-1].end, pos):
                 ends[id(stack.pop())] = pos
             stack.append(item)
         else:
@@ -282,7 +329,7 @@ class Labels:
 
 def labels(text: str) -> Labels:
     by_id, spans = {}, []
-    for el in elements(text, ["label"]):
+    for el in elements(text, ["label", "Label"]):
         target = el.tag.attr("for", "htmlFor")
         if target:
             by_id[target] = el.text
@@ -303,9 +350,6 @@ def name_of(el: Element) -> str:
 
 
 # --- CSS ----------------------------------------------------------------------------
-
-_STYLE_BLOCK = re.compile(r"(<style\b[^>]*>)(.*?)</style\s*>", re.S | re.I)
-
 
 def css_parts(path: str, text: str):
     """(offset, css) for each piece of CSS in a file: the whole of a style
@@ -343,14 +387,42 @@ class Rule:
         return out
 
 
-_FLAT = re.compile(r"([^{};]*)\{([^{}]*)\}")
-
-
 def css_rules(path: str, text: str):
-    """Each innermost CSS block (no block inside it), as a Rule. A rule inside
-    @media is read on its own. `text` has its comments blank already."""
+    """Each CSS rule, as a Rule, in order: a rule, a rule inside @media, and a
+    nested rule (CSS nesting, SCSS, Less). An @ block is not a Rule. A rule's body holds only its own declarations:
+    the blocks nested in it are blanked. A selector is the text before its `{`,
+    as written: a nested `&` is not filled in. `text` has its comments blank already."""
     for offset, css in css_parts(path, text):
-        for m in _FLAT.finditer(css):
-            raw = m.group(1)
+        yield from _blocks(css, offset)
+
+
+def _blocks(css: str, offset: int):
+    stack, out, last, i, n = [], [], 0, 0, len(css)
+    while i < n:
+        ch = css[i]
+        if ch in "\"'":
+            end = css.find(ch, i + 1)
+            i = n if end < 0 else end + 1
+            continue
+        if ch == "{":
+            raw = css[last:i]
             lead = len(raw) - len(raw.lstrip())
-            yield Rule(" ".join(raw.split()), offset + m.start(1) + lead, m.group(2), offset + m.start(2))
+            stack.append((" ".join(raw.split()), last + lead, i, []))
+            last = i + 1
+        elif ch == "}":
+            if stack:
+                prelude, pstart, open_, kids = stack.pop()
+                body = list(css[open_ + 1:i])
+                for a, b in kids:
+                    for k in range(a - open_ - 1, b - open_):
+                        if body[k] != "\n":
+                            body[k] = " "
+                if not prelude.startswith("@"):
+                    out.append(Rule(prelude, offset + pstart, "".join(body), offset + open_ + 1))
+                if stack:
+                    stack[-1][3].append((pstart, i))
+            last = i + 1
+        elif ch == ";":
+            last = i + 1
+        i += 1
+    return sorted(out, key=lambda r: r.start)

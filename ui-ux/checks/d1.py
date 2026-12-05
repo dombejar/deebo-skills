@@ -27,7 +27,7 @@ SMALL = ("a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "for", "a
 
 def buttons(text: str):
     """(offset, words) of each button in the file."""
-    for el in elements(text, ["button"]):
+    for el in elements(text, ["button", "Button"]):
         yield el.tag.start, name_of(el)
     for t in tags(text, ["input"]):
         if (t.attr("type") or "").lower() in ("submit", "button"):
@@ -42,7 +42,8 @@ def not_sentence_case(name: str) -> bool:
     if len(letters) >= 4 and letters.isupper():
         return True
     rest = re.findall(r"[A-Za-z][\w']*", name)[1:]
-    big = [w for w in rest if w.lower() not in SMALL]
+    # An acronym (CSV, PDF) keeps its capitals in sentence case.
+    big = [w for w in rest if w.lower() not in SMALL and not (len(w) >= 2 and w.isupper())]
     small_capped = [w for w in rest if w.lower() in SMALL and w[0].isupper()]
     if not big or not all(w[0].isupper() for w in big):
         return False

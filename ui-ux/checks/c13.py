@@ -5,7 +5,7 @@ Vue `@paste.prevent` or Svelte `on:paste|preventDefault`, with any other
 modifiers; and a JSX `onPaste`, a paste listener or an `onpaste =` handler
 that calls preventDefault or returns false. A handler that stops the paste
 and then puts the cleaned text in itself (insertText, setRangeText, a
-`.value =`, a React setter) accepts the text, so it is left out.
+`.value =`, a React setter fed from the clipboard) accepts the text, so it is left out.
 """
 from __future__ import annotations
 
@@ -22,16 +22,20 @@ FILES = MARKUP + SCRIPTS
 
 ATTR = re.compile(r"""onpaste\s*=\s*(["'])([^"']*)\1""", re.I)
 FRAMEWORK = re.compile(r"(?:@|v-on:)paste(?:\.\w+)*\.prevent\b|on:paste(?:\|\w+)*\|preventDefault\b")
-STOPS = re.compile(r"preventDefault\s*\(|return\s+false")
-# The handler puts the text in itself: it accepts the paste.
-PUTS_BACK = re.compile(r"insertText|setRangeText|execCommand|\.value\s*\+?=|textContent\s*=|\bset[A-Z]\w*\s*\(")
+STOPS = re.compile(r"preventDefault\s*\(|return\s+false|=>\s*false\b")
+# The handler puts the text in itself: it accepts the paste. A React setter
+# counts only when the handler reads the clipboard, so setError("...") does not.
+PUTS_BACK = re.compile(r"insertText|setRangeText|execCommand|\.value\s*\+?=|textContent\s*=")
+SETTER = re.compile(r"\bset[A-Z]\w*\s*\(")
+READS = re.compile(r"clipboardData|getData\s*\(")
 JSX = re.compile(r"onPaste\s*=\s*\{")
 LISTENER = re.compile(r"addEventListener\(\s*(['\"`])paste\1")
 PROPERTY = re.compile(r"\.onpaste\s*=")
 
 
 def _blocks(body: str) -> bool:
-    return bool(STOPS.search(body)) and not PUTS_BACK.search(body)
+    puts_back = PUTS_BACK.search(body) or (SETTER.search(body) and READS.search(body))
+    return bool(STOPS.search(body)) and not puts_back
 
 
 def scan_file(path: str, text: str):
