@@ -17,8 +17,6 @@ HUE = 40        # hues further apart than this are different colors
 MOST = 4
 
 
-
-
 def measure(page, run):
     looks(page)
     cols = page.evaluate(PALETTE)

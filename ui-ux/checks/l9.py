@@ -24,7 +24,8 @@ BORDERS = r"""() => {
     const outside = L.bg(el, false), inside = L.bg(el);
     if (!outside || !inside) continue;
     const line = L.over(b, outside), [lb, li, lo] = [line, inside, outside].map(L.light);
-    const ok = dark ? lb > Math.max(li, lo) : lb < Math.min(li, lo);
+    const sides = L.hex(line) === L.hex(inside) ? [lo] : [li, lo];  // a border in its own fill: the outside only
+    const ok = dark ? lb > Math.max(...sides) : lb < Math.min(...sides);
     if (!ok) out.push({name: L.name(el), line: L.hex(line), inside: L.hex(inside), outside: L.hex(outside), dark});
   }
   return out;

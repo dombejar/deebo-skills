@@ -47,7 +47,12 @@ PICTURES = r"""() => {
   for (const img of document.querySelectorAll('img')) {
     if (out.length >= 40) break;
     const cs = getComputedStyle(img), r = img.getBoundingClientRect();
-    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    let hidden = false;
+    for (let e = img; e && e.nodeType === 1; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden') { hidden = true; break; }
+    }
+    if (hidden) continue;
     const src = (img.getAttribute('src') || img.currentSrc || '').slice(0, 80);
     out.push({name: L.name(img), src, broken: img.complete && img.naturalWidth === 0 && !!src,
               w: r.width, h: r.height, nw: img.naturalWidth, nh: img.naturalHeight, fit: cs.objectFit});

@@ -1,12 +1,14 @@
 """Line M6: a raised part is lighter than what is under it, in light and in dark.
 
-A raised part has a shadow and a fill of its own. Its fill is compared with
+A raised part has a shadow and a fill of its own, and is not a control (a
+filled button is dark on purpose). Its fill is compared with
 the color under it, first in light, then in dark when the page has a dark
-form. A raised part more than half a point darker is named.
+form, unless the page was dark already. A raised part more than half a
+point darker is named.
 """
 from __future__ import annotations
 
-from probelib import in_dark, looks
+from probelib import DARK_ALREADY, in_dark, looks
 from scanlib import house_result
 from uiux_core import FAIL, Finding
 
@@ -21,6 +23,7 @@ RAISED = r"""() => {
     if (++n > 2000 || out.length >= 40) break;
     const cs = getComputedStyle(el);
     if (cs.boxShadow === 'none' || L.rgba(cs.backgroundColor)[3] < 0.9 || !L.shown(el)) continue;
+    if (el.matches('button, a, input, select, textarea, label, [role=button], [role=tab], [role=switch]')) continue;
     const own = L.bg(el), under = L.bg(el, false);
     if (!own || !under) continue;
     const d = (L.light(own) - L.light(under)) * 100;
@@ -40,5 +43,5 @@ def _darker(page, run, mode):
 
 def measure(page, run):
     yield from _darker(page, run, "light")
-    if in_dark(page, run):
+    if not page.evaluate(DARK_ALREADY) and in_dark(page, run):
         yield from _darker(page, run, "dark")

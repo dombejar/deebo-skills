@@ -5,7 +5,7 @@ Opens the page as a device that asks for dark. For each grey text part
 lighter than what is under it, how much white over its background gives its
 color. Main and second text must sit within 4 points of 87% or 60%;
 greyed-out text within 4 points of 38%. Text in a color of its own (a link,
-a brand color) is left out.
+a brand color), or on a colored fill such as a button, is left out.
 """
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ def _hex(h: str) -> list[int]:
 
 def white_over(fg: str, bg: str) -> float | None:
     """How much white over bg gives fg, from the channel with most room; None
-    for a colored text or one darker than its background."""
+    for a colored text, a text on a colored fill, or one darker than its background."""
     f, b = _hex(fg), _hex(bg)
-    if max(f) - min(f) > 16:
-        return None
+    if max(f) - min(f) > 16 or max(b) - min(b) > 16:
+        return None  # a colored text, or a text on a colored fill
     k = max(range(3), key=lambda i: 255 - b[i])
     if f[k] <= b[k]:
         return None

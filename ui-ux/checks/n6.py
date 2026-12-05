@@ -4,7 +4,8 @@ round on top and square below.
 For each part with a seen box at least 40 px wide: a side that touches the
 screen's left or right edge, or the top or bottom when the part is fixed,
 must have square corners on that side. A part fixed to the top or bottom
-is docked there: only its corners on that edge must be square.
+is docked there: only its corners on that edge must be square. A part
+partly off the screen, as in a carousel, is left out.
 """
 from __future__ import annotations
 
@@ -24,7 +25,9 @@ EDGES = r"""() => {
     const r = el.getBoundingClientRect();
     if (r.width < 40 || r.height < 16) continue;
     const [tl, tr, br, bl] = L.radii(el), fixed = ['fixed', 'sticky'].includes(getComputedStyle(el).position);
-    const atL = r.left <= 0.5, atR = r.right >= w - 0.5, atT = fixed && r.top <= 0.5, atB = fixed && r.bottom >= h - 0.5;
+    if (r.left < -0.5 || r.right > w + 0.5) continue;  // partly off the screen, as in a carousel
+    const atL = r.left <= 0.5, atR = r.right >= w - 0.5, atT = fixed && Math.abs(r.top) <= 0.5,
+          atB = fixed && Math.abs(r.bottom - h) <= 0.5;
     // A part docked to the top or bottom keeps its free corners: a sheet is round on top.
     const corners = [['top-left', tl, atT ? 'top' : atL && !atB ? 'left' : ''],
                      ['top-right', tr, atT ? 'top' : atR && !atB ? 'right' : ''],

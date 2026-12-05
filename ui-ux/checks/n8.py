@@ -28,8 +28,8 @@ def measure(page, run):
             yield Finding(LINE, FAIL, part,
                           f"square corner shows through a {number(p['ro'])} px card corner",
                           "clipped by the card, or the card's corner")
-        else:
-            want = max(0.0, p["ro"] - p["gap"])
+        elif p["gap"] < p["ro"] and not p["full"]:
+            want = p["ro"] - p["gap"]
             if abs(p["ri"] - want) > EVEN:
                 yield Finding(LINE, FAIL, part,
                               f"set in {number(p['gap'])} px with a {number(p['ri'])} px corner",

@@ -2,7 +2,9 @@
 are all warm or all cool.
 
 Reads every text, fill and border color on the page. A grey is a color with
-under 25% saturation (HSL) that is not near black or white. A grey at 5% or
+under 25% saturation (HSL) that is not near black or white. Saturation is
+HSL's, as the line counts it, so a dark slate grey reads higher than it
+looks. A grey at 5% or
 more is named. Tinted greys on both sides (warm: red to yellow, cool: cyan
 to blue) are named once.
 """

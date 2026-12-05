@@ -305,3 +305,13 @@ def test_a_ramp_that_turns_back_is_named_and_short_ramps_are_left_out():
     got = list(l7.scan_file("t.css", ":root { --blue-100: #dbeafe; --blue-200: #bfdbfe; --blue-300: #93c5fd; "
                                      "--blue-400: #60a5fa; --blue-500: #a5c8ff; --red-1: #fff; --red-2: #000; --red-3: #fff; }"))
     assert len(got) == 1 and got[0].value == "--blue-500 #a5c8ff is lighter than --blue-400 #60a5fa", got
+
+
+@pytest.mark.browser
+def test_a_page_dark_in_both_modes_is_read_once(tmp_path):
+    f = tmp_path / "index.html"
+    f.write_text("<!doctype html><html lang='en'><head><meta charset='utf-8'><title>t</title>"
+                 "<style>body { background: #121212; } p { color: #555555; }</style></head>"
+                 "<body><p id='note'>Your changes are saved.</p></body></html>\n", encoding="utf-8")
+    hit = rows(run("--app", "phone", "--line", "R5", "--page", f).stdout, "R5 fail:")
+    assert len(hit) == 1 and "in light, 2.51 to 1" in hit[0], hit

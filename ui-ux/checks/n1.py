@@ -3,7 +3,9 @@
 For each part with a corner and a seen box inside it (a fill, a border, a
 picture), whose top-left corner sits in from the outer one by the same gap
 on both sides: the inner corner should be the outer one minus that gap. A
-picture that runs to the edge is N8's.
+gap as wide as the outer corner lets any inner corner fit, and a circle or
+pill keeps its own shape, so both are left out. A picture that runs to the
+edge is N8's.
 """
 from __future__ import annotations
 
@@ -21,8 +23,8 @@ def measure(page, run):
     looks(page)
     found = 0
     for p in page.evaluate(PAIRS):
-        if p["gap"] < 1:
-            continue
+        if p["gap"] < 1 or p["gap"] >= p["ro"] or p["full"]:
+            continue  # flush, set in past the corner (any inner corner fits), or a circle or pill
         want = max(0.0, p["ro"] - p["gap"])
         if abs(p["ri"] - want) <= EVEN:
             continue

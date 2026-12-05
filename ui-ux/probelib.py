@@ -562,6 +562,9 @@ def looks(page) -> None:
     page.evaluate(LOOKS)
 
 
+DARK_ALREADY = "() => __looks.light(__looks.page()) < 0.5"   # call looks(page) first
+
+
 def in_dark(page, run) -> bool:
     """Opens the page again as a device that asks for dark. True when the page
     then draws a dark page (its page color is dark); False when it has no dark form."""
@@ -659,7 +662,6 @@ def ratio_text(r: float) -> str:
     return f"{math.floor(r * 100) / 100:g} to 1"
 
 
-
 def low_texts(page) -> list[tuple[dict, float]]:
     """Each text part under its contrast limit, with that limit: 4.5, or 3
     for large text. Greyed-out text is left out."""
@@ -669,6 +671,7 @@ def low_texts(page) -> list[tuple[dict, float]]:
         if not t["disabled"] and t["ratio"] < need:
             out.append((t, need))
     return out
+
 
 # The saturated colors on the page (fills, text, borders): {hex, h, light, where}.
 PALETTE = r"""() => {
@@ -707,7 +710,7 @@ PAIRS = r"""() => {
     const dx = b.left - a.left, dy = b.top - a.top;
     if (dx < -0.5 || dy < -0.5 || Math.abs(dx - dy) > 2) continue;
     const cs = getComputedStyle(up);
-    out.push({outer: L.name(up), inner: L.name(kid), ro, ri: L.radii(kid)[0],
+    out.push({outer: L.name(up), inner: L.name(kid), ro, ri: L.radii(kid)[0], full: L.radii(kid)[0] >= Math.min(b.width, b.height) / 2 - 1,
               gap: Math.round(Math.min(dx, dy) * 10) / 10, picture: ['IMG', 'VIDEO', 'PICTURE', 'CANVAS'].includes(kid.tagName),
               clips: cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.clipPath !== 'none'});
   }

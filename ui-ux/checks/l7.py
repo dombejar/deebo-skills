@@ -4,7 +4,8 @@ quiet border, border of a control, strong border and focus ring.
 Each job needs a step of its own, and the steps go one way. The scan reads
 the color ramps in the project's CSS: custom properties with a shared name
 and a step number (--gray-1 to --gray-12, --blue-100 to --blue-900), five
-steps or more. A step that turns back (lighter after darker, or darker
+steps or more; only hex and rgb() colors are read, so a ramp in hsl() or
+oklch() is left out. A step that turns back (lighter after darker, or darker
 after lighter) is named. The probe reads the borders on the page in the
 order of their jobs: a quiet border (a divider, a card's edge), a control's
 border, and the focus ring. Each must stand out more than the one before

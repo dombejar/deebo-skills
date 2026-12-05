@@ -5,7 +5,9 @@ Finds each kind by its role: a popup (role menu or listbox), the dim
 layer (a fixed part that covers the screen with a see-through fill and holds
 no text), a dialog (role dialog or alertdialog), a notice (role status or
 alert, aria-live) and a hover note (role tooltip). Page parts are other fixed
-or sticky parts. Hidden parts count: their stacking is set before they show.
+or sticky parts. Only parts that float (fixed, absolute or sticky) are
+ranked: an alert in a form sits in the page's flow. Hidden parts count:
+their stacking is set before they show.
 Each kind's height is the z-index of its outermost stacked part; a native
 <dialog> or [popover] opens on the top layer and is left out. A part that
 sits below a kind named before it is named, with both heights; an even
@@ -24,6 +26,7 @@ ORDER = ["page part", "popup", "dim layer", "dialog", "notice", "hover note"]
 LAYERS = r"""() => {
   const L = __looks;
   const kindOf = (el, cs) => {
+    if (!['fixed', 'absolute', 'sticky'].includes(cs.position)) return '';  // in the page's flow: not a layer
     const role = (el.getAttribute('role') || '').toLowerCase();
     if (role === 'tooltip') return 'hover note';
     if (['status', 'alert'].includes(role) || ['polite', 'assertive'].includes(el.getAttribute('aria-live'))) return 'notice';

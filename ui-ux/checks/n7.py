@@ -2,7 +2,8 @@
 
 Gives each control focus. An outline or a box-shadow ring follows the
 part's corner on its own. A ring drawn by a ::before or ::after part, set
-out by a gap, should have the part's corner plus that gap.
+out by a gap, should have the part's corner plus that gap. A corner in %
+is read against the ring's own box, so a round ring on a round part fits.
 """
 from __future__ import annotations
 
@@ -24,7 +25,9 @@ RINGS = r"""() => {
       const drawn = parseFloat(ps.borderTopWidth) > 0 || parseFloat(ps.outlineWidth) > 0 || ps.boxShadow !== 'none';
       const gap = -parseFloat(ps.top), gapLeft = -parseFloat(ps.left);
       if (!drawn || !(gap > 0) || Math.abs(gap - gapLeft) > 0.5) continue;
-      out.push({name: L.name(el), pseudo, gap, ring: parseFloat(ps.borderTopLeftRadius) || 0, part: L.radii(el)[0]});
+      const r = el.getBoundingClientRect(), side = Math.min(r.width, r.height) + 2 * gap, raw = ps.borderTopLeftRadius.split(' ')[0];
+      const ring = Math.min(side / 2, raw.endsWith('%') ? parseFloat(raw) / 100 * side : parseFloat(raw) || 0);
+      out.push({name: L.name(el), pseudo, gap, ring, part: L.radii(el)[0]});
     }
     el.blur();
   }
