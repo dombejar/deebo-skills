@@ -226,6 +226,22 @@ QUIET = [
     ("Q8", "a.jsx", '<Label htmlFor="e">Email</Label><input id="e" type="email" />'),
     ("A8", "a.html", '<div role="dialog"><button class="close">&times;</button><button>Done</button></div>'),
     ("D2", "a.js", 'const h = { Accept: "*/*" };\nfetch(u, { headers: h });\n/* done */\n'),
+    # the coordinator's review
+    ("B2", "a.html", '<div class="tabbar" role="tablist"><button role="tab">Sign in</button>'
+                     '<button role="tab">Sign up</button></div>'),
+    ("B2", "a.html", '<div class="tabbar"><button>Sign in</button><button>Sign up</button></div>'),
+    ("B2", "a.html", '<div class="tab-bar"><a role="tab" href="/in">Sign in</a><a role="tab" href="/up">Sign up</a></div>'),
+    ("B2", "a.html", '<nav class="tab-bar"><a href="/">Home</a><a href="/s">Search</a><a href="/p">Profile</a></nav>\n'
+                     '<script>\nconst more = \'<div class="tab-bar"><button>More tab</button></div>\';\n</script>'),
+    ("B2", "a.vue", '<template><nav class="tab-bar"><a href="/">A</a><a href="/b">B</a><a href="/c">C</a></nav></template>\n'
+                    '<script>\nexport default { data: () => ({ html: `<nav class="tab-bar"><a href="/x">More</a></nav>` }) };\n'
+                    '</script>'),
+    ("B11", "a.html", "<p>Full width is 100%, never 100vw. Use 100dvh, not 100vh.</p>"),
+    ("B11", "a.html", '<p class="note">Avoid h-screen and w-screen.</p>'),
+    ("B11", "a.html", '<img alt="a 100vw banner" title="h-screen" src="a.png">'),
+    ("B11", "a.jsx", 'export const Tip = () => <p className="tip">never 100vw, avoid h-screen</p>;'),
+    ("B11", "a.jsx", "export const Tip = ({ name }) => <p>Use 100vh (not dvh) {name}</p>;"),
+    ("B11", "a.vue", "<template><p>Never 100vw here.</p></template>"),
 ]
 
 CAUGHT = [
@@ -260,6 +276,20 @@ CAUGHT = [
     ("Q8", "a.jsx", '<button onClick={go}><Icon name="x" size={16} /></button>'),
     ("Q8", "a.vue", '<div @click.stop="go">Open</div>'),
     ("A2", "a.jsx", "".join(f'<Button variant="contained">Step {i}</Button>' for i in range(3))),
+    # the coordinator's review
+    ("B2", "a.html", '<div class="tabbar" style="position: fixed; bottom: 0"><button>A</button><button>B</button></div>'),
+    ("B2", "a.html", '<div class="tabbar fixed bottom-0"><button>A</button><button>B</button></div>'),
+    ("B2", "a.html", '<div class="tab-bar"><a href="/a">A</a><a href="/b">B</a></div>'),
+    ("B2", "a.html", '<nav class="tab-bar">' + "".join(f'<a href="/{i}">T{i}</a>' for i in range(6)) + "</nav>"
+                     '\n<script>\nconst s = "<b>x</b>";\n</script>'),
+    ("B11", "a.html", '<div style="height: 100vh">x</div>'),
+    ("B11", "a.html", '<div class="shell h-screen">x</div>'),
+    ("B11", "a.vue", "<div :class=\"{ 'h-screen': full }\">x</div>"),
+    ("B11", "a.svelte", "<div class:h-screen={full}>x</div>"),
+    ("B11", "a.html", '<p>Text</p>\n<script>\nel.style.width = "100vw";\n</script>'),
+    ("B11", "a.jsx", 'const s = { width: "100vw" };\nexport const A = () => <div style={s}>x</div>;'),
+    ("B11", "a.jsx", '<div style={{ height: "100vh" }}>x</div>'),
+    ("B11", "a.jsx", '<div className={cn("h-screen", open && "x")}>x</div>'),
 ]
 
 

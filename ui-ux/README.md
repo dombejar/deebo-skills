@@ -102,6 +102,8 @@ So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others wa
 
 The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
 
+`markup.py`: the tag reader for groups A to D, P and Q; `scanlib.py`: the CSS and tag reader for G to I.
+
 ## How to add a check
 
 Every line with a Scan or a Probe already names its check in `lines.jsonl`: line I2 names `i2`. To add a check, add two things. You edit no shared file.

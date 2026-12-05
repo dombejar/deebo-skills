@@ -46,10 +46,11 @@ _SCRIPT_BLOCK = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.S | re.I)
 _STYLE_BLOCK = re.compile(r"(<style\b[^>]*>)(.*?)(</style\s*>)", re.S | re.I)
 
 
-def _blank_script(text: str) -> str:
+def _blank_script(text: str, strings: bool = False) -> str:
     """A script with its /* */ and // comments turned to spaces. Quoted text is
     skipped, so "*/*" or "http://" in a string is kept. A ' or " string ends at
-    its line's end; a template string may run on."""
+    its line's end; a template string may run on. With strings, the text inside
+    each string is turned to spaces too, and its quotes stay."""
     out, i, n = list(text), 0, len(text)
     while i < n:
         ch = text[i]
@@ -57,6 +58,10 @@ def _blank_script(text: str) -> str:
             j = i + 1
             while j < n and text[j] != ch and not (ch != "`" and text[j] == "\n"):
                 j += 2 if text[j] == "\\" else 1
+            if strings:
+                for k in range(i + 1, min(j, n)):
+                    if out[k] != "\n":
+                        out[k] = " "
             i = j + 1
             continue
         if text.startswith("/*", i):
@@ -79,11 +84,13 @@ def _inner(rx, fix, text: str) -> str:
     return rx.sub(lambda m: m.group(1) + fix(m.group(2)) + m.group(3), text)
 
 
-def blank_comments(path: str, text: str) -> str:
+def blank_comments(path: str, text: str, script_strings: bool = False) -> str:
     """The text with its comments turned to spaces. Newlines stay, so line
     numbers hold. Each kind of file loses its own kind of comment: a script its
     /* */ and //, a style sheet its /* */ (and // in SCSS and Less), markup its
-    <!-- -->, and the <style> and <script> blocks inside it theirs."""
+    <!-- -->, and the <style> and <script> blocks inside it theirs. With
+    script_strings, the strings inside markup's <script> blocks are blanked too,
+    so a tag written in a string is not read as markup."""
     e = ext(path)
     if e in SCRIPTS:
         return _blank_script(text)
@@ -93,7 +100,7 @@ def blank_comments(path: str, text: str) -> str:
     if e in MARKUP:
         text = _HTML_COMMENT.sub(_blank, text)
         text = _inner(_STYLE_BLOCK, lambda s: _CSS_COMMENT.sub(_blank, s), text)
-        return _inner(_SCRIPT_BLOCK, _blank_script, text)
+        return _inner(_SCRIPT_BLOCK, lambda b: _blank_script(b, script_strings), text)
     return text
 
 
@@ -159,6 +166,13 @@ _ATTR_NAME = re.compile(r"[^\s=/>\"'{]+")
 
 
 def _attributes(s: str) -> list:
+    return [(key, s[a:b]) for key, _, a, b in attribute_spans(s)]
+
+
+def attribute_spans(s: str) -> list:
+    """(name, name start, value start, value end) of each attribute in a tag's
+    attribute text, read as Tag.pairs reads them. The offsets are into s; a
+    value is s[value start:value end], and a bare attribute has an empty one."""
     out, i, n = [], 0, len(s)
     while i < n:
         ch = s[i]
@@ -167,14 +181,14 @@ def _attributes(s: str) -> list:
             continue
         if ch == "{":  # a JSX spread, {...props}
             end = matching(s, i)
-            out.append(("{...}", s[i + 1:end]))
+            out.append(("{...}", i, i + 1, end))
             i = end + 1
             continue
         m = _ATTR_NAME.match(s, i)
         if not m:
             i += 1  # a stray quote or `=`
             continue
-        key, i = m.group(0), m.end()
+        key, at, i = m.group(0), m.start(), m.end()
         j = i
         while j < n and s[j].isspace():
             j += 1
@@ -183,16 +197,19 @@ def _attributes(s: str) -> list:
             while j < n and s[j].isspace():
                 j += 1
             value = _value_at(s, j)
-            if j < n and s[j] in "\"'`":
-                close = s.find(s[j], j + 1)
-                i = n if close < 0 else close + 1
-            elif j < n and s[j] == "{":
-                i = matching(s, j) + 1
+            if j < n and s[j] in "\"'`{":
+                start = j + 1
+                if s[j] == "{":
+                    i = matching(s, j) + 1
+                else:
+                    close = s.find(s[j], j + 1)
+                    i = n if close < 0 else close + 1
             else:
+                start = j
                 i = j + len(value)
+            out.append((key, at, start, start + len(value)))
         else:
-            value = ""
-        out.append((key, value))
+            out.append((key, at, i, i))
     return out
 
 
@@ -234,7 +251,15 @@ def tags(text: str, names):
     """Each start tag with one of these names, as a Tag. A name matches as
     written, so the JSX component `<Input>` is not the tag `<input>`. Braces in
     a JSX attribute may hold `>`: they are skipped."""
-    rx = re.compile(r"<(" + "|".join(re.escape(n) for n in names) + r")(?=[\s/>])")
+    return _tags(text, re.compile(r"<(" + "|".join(re.escape(n) for n in names) + r")(?=[\s/>])"))
+
+
+def all_tags(text: str):
+    """Each start tag of any name, as a Tag."""
+    return _tags(text, re.compile(r"<([A-Za-z][\w:.-]*)(?=[\s/>])"))
+
+
+def _tags(text: str, rx):
     for m in rx.finditer(text):
         j = m.end()
         while j < len(text) and text[j] != ">":
