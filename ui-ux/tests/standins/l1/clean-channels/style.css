@@ -1,0 +1,10 @@
+:root {
+  --background: 0 0% 98%;
+  --shade: 26 26 46;
+}
+.card {
+  background: hsl(var(--background));
+  color: rgb(var(--shade) / 0.9);
+  border-color: hsl(var(--background) / 50%);
+  outline-color: oklch(from var(--brand) l c h);
+}
