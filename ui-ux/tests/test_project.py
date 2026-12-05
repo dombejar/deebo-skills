@@ -67,10 +67,10 @@ J1 = (
 def test_no_project_file_uses_house_lines_and_says_so(tmp_path):
     folder = project(tmp_path)
     res = run("--app", "phone", "--line", "I2", "--project", folder)
-    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.returncode == 0, res.stdout + res.stderr
     assert "no project file" in res.stdout.splitlines()[0]
     assert feel(res.stdout)[-1] == "no project file"
-    assert "I2 fail" in res.stdout
+    assert "I2 warn" in res.stdout
 
 
 def test_no_kind_of_app_anywhere_is_refused(tmp_path):
@@ -85,7 +85,7 @@ def test_no_kind_of_app_anywhere_is_refused(tmp_path):
 def test_kind_of_app_comes_from_the_project_file(tmp_path):
     folder = project(tmp_path, {"app": "desk"})
     res = run("--line", "I2", "--project", folder)
-    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.returncode == 0, res.stdout + res.stderr
     first = res.stdout.splitlines()[0]
     assert "app desk" in first and "from ui-ux.json" in first, first
 

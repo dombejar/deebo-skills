@@ -42,10 +42,10 @@ What it prints, for example:
 ui-ux check: app phone (from --app), no project file, house lines
 scan: my-app
 probe: my-app/index.html at 375x812
-I2 fail: style.css:4: transition: all 200ms ease (limit: name each property, never all)
+I2 warn: style.css:4: transition: all 200ms ease (limit: name each property, never all)
 H1 fail: button#close "Close" on my-app/index.html: 30 px (limit: 44 px)
-lines: I2 fail, H1 fail
-Feel: fail | scan yes | probe yes | fail 2 (I2, H1) | near 0 | not measured 0 | warn 0 | no project file
+lines: I2 warn, H1 fail
+Feel: fail | scan yes | probe yes | fail 1 (H1) | near 0 | not measured 0 | warn 1 (I2) | no project file
 ```
 
 Each finding names the line, the part (a file and line number, or an element on a page), the measured value and the line's limit. Each line gets one result:
@@ -98,7 +98,7 @@ The command refuses a project file with an unknown field, a changed line with no
 
 A broken line fails when its `sure` holds C (checked word for word) or R (read in full), holds neither E nor H, and its text has a number; every other broken line warns. `house_result(line)` in `scanlib.py` reads this from `lines.jsonl`. An E marks a part that was not checked, as line A11 says. An H marks a house line, one a house choice or an audit gave: 25 of the 27 H lines say so in `from`.
 
-So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. I2 and H1 came first and set no `HOUSE`, so they fail as before.
+So of the Scan lines in groups G, H and I, H4, I3 and I5 fail, and the others warn. H1 came first and sets no `HOUSE`; it fails by the rule. I2 sets `HOUSE` and warns, as its text has no number.
 
 The code-search checks for groups G, H and I share `scanlib.py`: it reads CSS rules, markup tags and JS objects out of a file's text. A line that is both Scan and Probe has its scan half only, for now. With `--page`, its probe half is "not measured: the check holds no probe yet". None of these lines needs a project's scale.
 
@@ -113,7 +113,7 @@ Every line with a Scan or a Probe already names its check in `lines.jsonl`: line
 
    A check that needs a scale calls `scale("space")` from `uiux_core.py`. It gets the steps from the project's design file. With none, the line is "not measured: no scale" for it. Even a check's own `except Exception` does not hide that. No house check reads a scale yet: the checks for J1, J2, K4, N2 and O8 come later.
 
-   A check sets `HOUSE = house_result(LINE)`, from `scanlib.py`, when its line may be a house warn line. Its file still gives `fail`, never `warn`: the command turns the fails of a house warn line into warns. A check with no `HOUSE` is a house fail line, as I2 and H1 are.
+   A check sets `HOUSE = house_result(LINE)`, from `scanlib.py`, when its line may be a house warn line. Its file still gives `fail`, never `warn`: the command turns the fails of a house warn line into warns. A check with no `HOUSE` is a house fail line, as H1 is.
 
    Each one yields a `Finding` for each fault. A scan finding has `part={"file": path, "line": n}`. A probe finding has `part={"page": run.label, "element": ...}`. Use `judge(value, limit, near)` from `uiux_core.py` to get pass, near or fail.
 2. Add `tests/standins/<name>/` with two kinds of folder:

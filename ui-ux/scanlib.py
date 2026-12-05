@@ -121,7 +121,12 @@ class Rule:
         return any(re.search(pattern, a, re.I) for a in self.at_rules)
 
 
+MAX_PARTS = 64   # a nested selector list joins at most this many parts
+
+
 def _join(parent: str, child: str) -> str:
+    """A nested selector in full. Comma lists multiply as they nest, so past
+    MAX_PARTS parts the rest are left out: real CSS never comes near it."""
     if not parent:
         return child
     outs = []
@@ -130,6 +135,8 @@ def _join(parent: str, child: str) -> str:
         for p in parent.split(","):
             p = p.strip()
             outs.append(c.replace("&", p) if "&" in c else f"{p} {c}")
+            if len(outs) >= MAX_PARTS:
+                return ", ".join(outs)
     return ", ".join(outs)
 
 
@@ -297,8 +304,13 @@ class Tag:
     def attr(self, name: str):
         """An attribute's value: the text inside its quotes or braces, "" when
         it stands alone (`fill`), None when it is not there. A Vue binding
-        (`:width`, `v-bind:width`) counts as the attribute."""
-        return self.attr_map().get(name)
+        (`:width`, `v-bind:width`) counts as the attribute. HTML names ignore
+        case (CLASS is class); an exact match wins, for JSX's className."""
+        m = self.attr_map()
+        if name in m:
+            return m[name]
+        low = name.lower()
+        return next((v for k, v in m.items() if k.lower() == low), None)
 
     def attr_map(self) -> dict[str, str]:
         """Each attribute name and its value. Words inside a value are never names."""
