@@ -8,20 +8,29 @@ the checks what the project is. Standard library only.
       "pictures": ["refs/home.png"],         # screens the project likes, for the reviewer
       "questions": "review/questions.md",    # the project's own question list
       "lines": {"J2": {"to": "warn", "reason": "Why this project differs."}},
-      "safe_to_tap": ["button#send-test"]  # risky-looking controls a probe may tap
+      "safe_to_tap": ["button#send-test"],  # risky-looking controls a probe may tap
+      "screens": {"note": {"url": "note.html", "files": ["site/note.js"]}},  # each screen's own files
+      "look": ["site/*.css"],                # style files: a change to these alone is test tier 1
+      "shared": ["site/frame.js", "server.py"]  # frame and server files: test tier 3
     }
 
 Every field is optional. Paths are relative to the project file.
+`screens`, `look` and `shared` tell skills/coordinate/tier.py which file is which.
+A file in none of them is unknown, and an unknown file is test tier 3.
 """
 from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 NAME = "ui-ux.json"
-FIELDS = ("app", "design_file", "icon_family", "pictures", "questions", "lines", "safe_to_tap")
+FIELDS = ("app", "design_file", "icon_family", "pictures", "questions", "lines", "safe_to_tap",
+          "screens", "look", "shared")
+SCREEN_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+SCREEN_FIELDS = ("url", "files")
 # What a project may move a line to. The house result of a broken line is fail.
 MOVES = ("warn", "fail")
 
@@ -41,6 +50,10 @@ class Project:
     questions: Path | None = None
     changed: dict[str, dict] = field(default_factory=dict)  # line id -> {"to", "reason"}
     safe_to_tap: list[str] = field(default_factory=list)  # controls a probe may tap though they look risky
+    screens: dict[str, dict] = field(default_factory=dict)  # screen name -> {"url", "files"}
+    look: list[str] = field(default_factory=list)  # style file paths or patterns
+    shared: list[str] = field(default_factory=list)  # frame and server file paths or patterns
+    has_files: bool = False  # the project file names screens, look or shared
 
     def changed_text(self) -> str:
         """For the Feel line: "changed J2 to warn, K4 to fail", or "changed none"."""
@@ -56,6 +69,7 @@ class Project:
             "pictures": [str(p) for p in self.pictures],
             "questions": str(self.questions) if self.questions else None,
             "changed": self.changed, "safe_to_tap": self.safe_to_tap,
+            "screens": self.screens, "look": self.look, "shared": self.shared,
         }
 
 
@@ -108,6 +122,42 @@ def _scales(design: Path) -> dict[str, list[float]]:
     return out
 
 
+def _plain_path(text: str) -> bool:
+    """A path relative to the project file, with no `./`, `..`, root or drive. `*` may stand for any text."""
+    if not text or text.startswith(("/", "\\", "~")) or "\\" in text or ":" in text:
+        return False
+    return all(part not in ("", ".", "..") for part in text.split("/"))
+
+
+def _patterns(data: dict, key: str, path: Path) -> list[str]:
+    found = data.get(key, [])
+    if not isinstance(found, list) or not all(isinstance(s, str) and _plain_path(s.strip()) for s in found):
+        raise ProjectError(f"{path.name}: {key} must be a list of paths in the project, such as \"site/*.css\"")
+    return [s.strip() for s in found]
+
+
+def _screens(found, path: Path) -> dict[str, dict]:
+    if not isinstance(found, dict):
+        raise ProjectError(f"{path.name}: screens must map a screen name to its url and files")
+    out = {}
+    for name, screen in found.items():
+        if not isinstance(name, str) or not SCREEN_NAME.match(name):
+            raise ProjectError(f"{path.name}: screens: {name!r} is not a plain name, such as \"note\"")
+        if not isinstance(screen, dict):
+            raise ProjectError(f"{path.name}: screens: {name} must be {{\"url\": ..., \"files\": [...]}}")
+        extra = sorted(set(screen) - set(SCREEN_FIELDS))
+        if extra:
+            raise ProjectError(f"{path.name}: screens: {name}: unknown field {', '.join(extra)}")
+        url, files = screen.get("url"), screen.get("files")
+        if not isinstance(url, str) or not url.strip():
+            raise ProjectError(f"{path.name}: screens: {name} has no url, the page that shows it")
+        if (not isinstance(files, list) or not files
+                or not all(isinstance(s, str) and _plain_path(s.strip()) for s in files)):
+            raise ProjectError(f"{path.name}: screens: {name} files must be a list of paths in the project")
+        out[name] = {"url": url.strip(), "files": [s.strip() for s in files]}
+    return out
+
+
 def read(path: Path, line_ids) -> Project:
     """Reads and checks a project file. Raises ProjectError on anything it cannot use."""
     data = _json(path, "project file")
@@ -134,6 +184,10 @@ def read(path: Path, line_ids) -> Project:
     if not isinstance(safe, list) or not all(isinstance(s, str) and s.strip() for s in safe):
         raise ProjectError(f"{path.name}: safe_to_tap must be a list of control names, such as \"button#send-test\"")
     p.safe_to_tap = [s.strip() for s in safe]
+    p.look = _patterns(data, "look", path)
+    p.shared = _patterns(data, "shared", path)
+    p.screens = _screens(data.get("screens", {}), path)
+    p.has_files = any(k in data for k in ("screens", "look", "shared"))
 
     lines = data.get("lines", {})
     if not isinstance(lines, dict):

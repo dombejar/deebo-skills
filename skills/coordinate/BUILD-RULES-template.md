@@ -9,7 +9,7 @@ The coordinator fills in this section once.
 - Integration branch: `<name>`
 - Run folder: `<full path>`
 - Implement skill: `<SKILL.md path inside your worktree, or the full path of a user-level copy, or none>`
-- Tests: `<the commands to run, and the rule file, ticket or machine file that gives the test tiers>`
+- Tests: `<the commands to run, with the whole-tree command for tier 3>`. A script names each ticket's tier: see Test tiers.
 - Stay off: `<anything else builders in this run must not touch, or none>`
 - App model: `<the model the app calls. If the project's rules say the app calls no model, write none and where they say so, like this: none (CLAUDE.md)>`
 - Coordinate scripts: `<full path of skills/coordinate in the HQ repo>`
@@ -51,6 +51,26 @@ The coordinator fills in this section once.
 - Before you report, merge the tip of the integration branch into your branch, fix conflicts, and run the tests again.
 - Run each new test 3 times before you report. All 3 must pass. A click test waits for the element, never for a fixed sleep.
 - Send all test output to a file named with your ticket id. Read only the summary and the failures, never the whole output.
+
+## Test tiers
+
+A script names your ticket's test tier from its changed files. You do not choose it.
+
+1. After your last logic commit, save `git diff --name-only <integration branch>...HEAD` to a scratch file, such as `t<id>-changed.txt`.
+2. Run `python <coordinate scripts>/tier.py --project <app folder> --diff t<id>-changed.txt --repo <your worktree>`. Its first line is `Tier: 1 (look)`, `Tier: 2 (one screen: <screen>)` or `Tier: 3 (frame or server)`.
+3. Put that first line at the start of the report's `Test:` line, then the tests you ran.
+
+Which file is which comes from the project file (`ui-ux.json`: `screens`, `look` and `shared`) and the app's `FEATURE-MAP.md`. A file the script does not know is tier 3. So is a change to two screens, a screen with no click test on the map, and an app with no project file or no map.
+
+- Tier 1, look: style files alone. Run the ticket's own click test, the check command, and pictures of every screen before and after.
+- Tier 2, one screen: one screen's own files, with or without style files. Run all of tier 1, and the click tests that open that screen. The script lists them, and prints the driver command that runs them.
+- Tier 3, frame or server: a shared script, a server file, or a file the script does not know. Run the whole tree, which needs the test slot.
+
+Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --before <the app at the integration tip> --after <the app on your branch> --out <scratch folder> --diff t<id>-changed.txt`. Each side is a running app's URL, or a folder the command serves. It takes every screen the project file names, before and after, at the walkthrough's phone or desk size. It lists each screen as same or changed. A changed screen the diff does not touch is marked, because a style change can spoil a screen the ticket never named. Give the changed screens' pictures to the design reviewer.
+
+Pictures run on a stand-in app with made-up data only. Never point them at an app that holds real data.
+
+Every tier still gets both reviews, Standards+Spec and Codex. One house ruling let a past run skip the second review, and it covered that run only.
 
 ## Size
 
