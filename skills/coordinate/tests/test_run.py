@@ -257,7 +257,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Severe is empty", r.stderr)
 
     def test_screen_lines_may_be_left_out_but_not_empty(self):
-        all_three = "Browser: 3 PASS, 0 FAIL\nDesign: 9/9 yes\nDom check: off\nAcceptance:"
+        all_three = ("Browser: 3 PASS, 0 FAIL\nFeel: pass | scan yes | probe yes | fail 0 | near 0 | not measured 0\n"
+                     "Design: 9/9 yes\nDom check: off\nAcceptance:")
         self.assertEqual(self.check(GOOD_REPORT.replace("Acceptance:", all_three)).returncode, 0)
         r = self.check(GOOD_REPORT.replace("Acceptance:", all_three.replace("9/9 yes", "")))
         self.assertNotEqual(r.returncode, 0)
