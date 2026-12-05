@@ -75,12 +75,12 @@ def test_the_new_page_lines_follow_the_house_rule():
 
 @pytest.mark.browser
 def test_a_tappable_part_with_no_pressed_look_is_named(tmp_path):
-    f = page(tmp_path, '<button id="buy" class="go">Buy</button> <span role="button" tabindex="0" id="more">More</span>',
+    f = page(tmp_path, '<button id="add" class="go">Add</button> <span role="button" tabindex="0" id="more">More</span>',
              ".go, #more { display: inline-block; min-width: 48px; min-height: 48px; }")
     res = run("--app", "phone", "--line", "H4", "--page", f)
     assert res.returncode == 1, res.stdout + res.stderr
     hits = lines_of(res.stdout, "H4 fail")
-    assert any('button#buy "Buy"' in ln and "with no pressed look" in ln for ln in hits), res.stdout
+    assert any('button#add "Add"' in ln and "with no pressed look" in ln for ln in hits), res.stdout
     assert any('span#more "More"' in ln for ln in hits), res.stdout
 
 
@@ -156,8 +156,8 @@ class Run:
 
 @pytest.mark.browser
 def test_a_press_never_clicks(tmp_path, browser_page):
-    f = page(tmp_path, '<button id="buy" onclick="document.title = \'clicked\'">Buy</button>',
-             "#buy { min-height: 48px; transition: transform 120ms; } #buy:active { transform: scale(0.97); }")
+    f = page(tmp_path, '<button id="add" onclick="document.title = \'clicked\'">Add</button>',
+             "#add { min-height: 48px; transition: transform 120ms; } #add:active { transform: scale(0.97); }")
     browser_page.goto(f.as_uri())
     probelib.start(browser_page)
     (part,) = probelib.parts(browser_page)
@@ -255,7 +255,7 @@ def test_a_menu_closed_by_its_backdrop_is_closed_and_timed(tmp_path):
 
 @pytest.mark.browser
 def test_a_pressed_look_on_a_child_counts(tmp_path):
-    f = page(tmp_path, '<button class="b"><span>Buy</span></button>',
+    f = page(tmp_path, '<button class="b"><span>Add</span></button>',
              ".b { min-height: 48px; } .b span { display: inline-block; transition: transform 120ms; }"
              " .b:active span { transform: scale(0.96); }")
     res = run("--app", "phone", "--line", "H4", "--page", f)
@@ -287,9 +287,9 @@ def test_a_hover_on_a_card_around_the_part_is_not_what_the_tap_opened(tmp_path):
 @pytest.mark.browser
 def test_a_press_on_any_part_clicks_nothing_even_with_a_part_in_the_corner(tmp_path, browser_page):
     f = page(tmp_path, '<button id="corner" onclick="document.title = \'corner\'">Menu</button>'
-                       '<button id="buy" onclick="document.title = \'buy\'">Buy</button>',
+                       '<button id="add" onclick="document.title = \'add\'">Add</button>',
              "#corner { position: fixed; left: 0; top: 0; width: 48px; height: 48px; }"
-             " #buy { margin-top: 80px; min-height: 48px; }")
+             " #add { margin-top: 80px; min-height: 48px; }")
     browser_page.goto(f.as_uri())
     probelib.start(browser_page)
     for part in probelib.parts(browser_page):
