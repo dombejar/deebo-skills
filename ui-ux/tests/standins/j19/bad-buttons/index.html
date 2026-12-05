@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J19 stand-in</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; line-height: 24px; margin: 16px; }
+h1 { font-size: 32px; line-height: 40px; margin: 0 0 16px; }
+p { margin: 0 0 16px; }
+dialog { width: 480px; border: 1px solid #555; padding: 24px; }
+dialog h2 { font-size: 20px; line-height: 28px; margin: 0 0 16px; }
+dialog p { margin: 0 0 24px; }
+.actions { display: flex; gap: 8px; }
+.actions button { font: inherit; padding: 8px 16px; border: 1px solid #555; background: #fff; }
+.actions button.primary { background: #234; color: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. The dialog breaks line J19 on purpose: its text fills its width, its buttons sit on the left, and the main button is the left one.</p>
+</main>
+<dialog open id="confirm" style="width: 800px">
+  <h2>Remove the socks?</h2>
+  <p>The wool socks will leave your basket.</p>
+  <div class="actions" style="justify-content: flex-end"><button class="primary" type="submit" style="order: 1">Remove</button><button style="width: 40px">Keep</button></div>
+</dialog>
+</body>
+</html>
