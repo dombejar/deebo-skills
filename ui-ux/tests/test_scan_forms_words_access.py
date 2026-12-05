@@ -34,6 +34,8 @@ def records():
 
 
 LINES = {r["id"]: r for r in records() if r["group"] in GROUPS and "Scan" in r["kinds"]}
+# Lines with a Probe half too (ticket 193): their check also holds measure.
+PROBE_HALF = {lid for lid, r in LINES.items() if "Probe" in r["kinds"]}
 
 
 def house(rec) -> str:
@@ -86,7 +88,8 @@ def test_only_b2_and_b11_fail():
 def test_each_check_holds_its_scan_half_only(lid):
     mod = load(lid.lower())
     assert hasattr(mod, "scan_file") or hasattr(mod, "scan_project")
-    assert not hasattr(mod, "measure")
+    if lid not in PROBE_HALF:
+        assert not hasattr(mod, "measure")
 
 
 @pytest.mark.parametrize("lid", sorted(WORD_LISTS))
@@ -103,6 +106,8 @@ def test_each_check_names_its_line_on_its_bad_standin(lid):
     mod = load(lid.lower())
     for exp_file in sorted((STANDINS / lid.lower()).glob("bad*/expect.json")):
         exp = json.loads(exp_file.read_text(encoding="utf-8"))
+        if exp.get("kind") == "probe":  # a probe half's page stand-in: test_check runs it in the browser
+            continue
         got = list(findings(mod, exp_file.parent))
         assert any(f"{f.part['file']}:{f.part['line']}" == exp["part"] and exp["value"] in f.value
                    for f in got), (exp_file, [f.text() for f in got])
