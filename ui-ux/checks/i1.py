@@ -7,6 +7,11 @@ initial, animate, exit, whileHover, whileTap or whileInView object with a
 layout key. Reads Tailwind `transition-[height]` classes on markup tags.
 Leaves out `transition: all` (line I2 holds it), transform, opacity,
 clip-path and colors, and any text in comments.
+
+The page check opens the page and taps each part that may open something
+(see probelib), and reads each motion the browser runs: at load and after
+each tap. A motion that changes a layout property is named with its element,
+property and time. A motion drawn frame by frame in a script is not seen.
 """
 from __future__ import annotations
 
@@ -14,6 +19,7 @@ import re
 
 from scanlib import (ALL_FILES, STYLE_SHEETS, blank_comments, css_rules, jsx_prop_object, keyframes,
                      line_of, tags, top_keys, transitions, house_result)
+import probelib
 from uiux_core import FAIL, Finding
 
 LINE = "I1"
@@ -79,3 +85,14 @@ def scan_file(path: str, text: str):
             m = TW_TRANSITION.search(cls)
             if m and any(_is_layout(p) for p in re.split(r"[,_]", m.group(1))):
                 yield _find(path, line_of(text, tag.start), f"class {m.group(0)}")
+
+
+def measure(page, run):
+    seen = set()
+    for e, when in probelib.motions(probelib.explore(page, run)):
+        layout = [p for p in probelib.props_of(e) if _is_layout(p)]
+        if not layout or (e["element"], tuple(layout)) in seen:
+            continue
+        seen.add((e["element"], tuple(layout)))
+        yield Finding(LINE, FAIL, {"page": run.label, "element": f"{e['element']} {when}"},
+                      f"{', '.join(layout)} {e['duration']:g}ms", LIMIT)

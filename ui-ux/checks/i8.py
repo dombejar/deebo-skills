@@ -10,11 +10,17 @@ than, its entrance:
 - a JSX motion tag with an `exit` transition duration and a `transition` duration.
 Leaves out: durations set through variables or variants, and pairs where only
 one side names a duration.
+
+The page check taps each part that may open something, then taps it again
+(or presses Escape) to close it. The longest motion of the close is the exit
+and the longest of the open is the entrance. A part whose open or close runs
+no motion is left out.
 """
 from __future__ import annotations
 
 import re
 
+import probelib
 from uiux_core import FAIL, Finding
 from scanlib import (STYLE_FILES, MARKUP_FILES, SCRIPTS, animations, blank_comments, css_rules,
                      house_result, jsx_prop_object, line_of, tags, top_keys, transitions)
@@ -126,3 +132,15 @@ def scan_file(path: str, text: str):
         yield from _keyframe_pairs(path, text, rules)
         yield from _transition_pairs(path, text, rules)
     yield from _motion_tags(path, text)
+
+
+def measure(page, run):
+    for step in probelib.explore(page, run, close=True)["steps"]:
+        opened, closed = probelib.timed(step["open"]), probelib.timed(step["close"])
+        if not opened or not closed:
+            continue
+        enter = max(opened, key=lambda e: e["duration"])
+        leave = max(closed, key=lambda e: e["duration"])
+        if leave["duration"] >= enter["duration"]:
+            yield Finding(LINE, FAIL, {"page": run.label, "element": f"{leave['element']} from {step['part']['name']}"},
+                          f"exit {leave['duration']:g}ms, entrance {enter['duration']:g}ms", LIMIT)

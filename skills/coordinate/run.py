@@ -7,7 +7,10 @@
         [--handover] [--size-note "1 h 40, 210 tool uses"] [--machine studio] [--mark small|hard|none] [--model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--rules BUILD-RULES.md]]
     python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word]
     python run.py picks  --state run-state.json
-    python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--design design/t-24.txt] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
+    python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--design design/t-24.txt] [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
+    python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree>
+    python run.py older list  --dir <run folder>/older
+    python run.py older filed --dir <run folder>/older --id older-1 --issue "#57"
     python run.py map check --map FEATURE-MAP.md
     python run.py map maintain --map FEATURE-MAP.md --was old-map.md --diff ticket.diff --source source.md --live live.md --app <app repo>
     python run.py digest --dir <run folder>/reports [--dir <run folder>/reports/old] [--file reports/t-24.md]
@@ -33,12 +36,20 @@ check sets run.checked, the coordinator's last check, to the clock (or --at), an
 report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing. A Design line names the picture size, whether the screen follows the design file, and the yes count (ticket 196).
     With the design reviewer's verdict (--design, or <run folder>/design/<ticket id>.txt beside reports/), the Design and Dom check lines must carry its size, design file answer, counts and marks. A "new" the builder moved to "older" is refused; the coordinator rules a mark with a "ruled:" line in the verdict.
     A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
+    An older mark needs an Older line that lists each marked line with its file, line numbers and ticket. With --diff, an Older item in a file the diff changed is refused.
+older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
+    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. The scanned folder comes from the check's own project field, read against --repo; run check.py and this command from the worktree.
+    A --folder that is not that folder is refused, and so is an absolute file path or an older path that is not a file in --repo, so a wrong folder cannot pass a changed file as older. --ticket must be a plain id.
+    The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
+    An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
+older list prints a gh issue create --body-file command for each ticket not filed yet, or "nothing to file".
+older filed records the tracker's number for a ticket, so later reports name it. A ticket is filed once.
     With --map and --diff, it also refuses a missing or empty Entries ran line when the diff touches a mapped entry. A map with no entries is "no map" and does not pass.
     An entry may name a path in a registered chart. Entries ran then also names the moves that path exercised. States and moves with no map entry and no test are listed, and that list is not a pass. Pass --charts with --map when the map names a path.
     With --charts and --diff, it refuses a missing or empty Charts line when the diff touches a covered file, and unchanged with no reason. The last-confirmed commit moves in that same change only when the line says the chart still describes the code.
 map check reads a feature map and writes nothing. A map with no entries is "no map" and does not pass.
 map maintain checks one source pass and one live pass against the map. It accepts at most one proved correction and writes nothing. A stale map fails.
-digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
+digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Older, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
     It is how a coordinator reads reports: the summary stays in its window and the full file does not. It writes nothing. A file with none of those lines prints its first line.
 reviewers prints, for each reviewer in that report shape, how often it ran, gave no verdict and found something (HQ #96). No verdict on more than one ticket is flagged by name. It also lists test layers that ran and caught nothing. It writes nothing. Every reviewer stays. A line marked reviewer or test layer after its placeholder is counted. A line whose placeholder says verdict, reviewer or stand-in counts as a reviewer too, so a later reviewer line is included.
 pick checks one pick against the routing table, as ticket does, and writes nothing. start-builder.ps1 calls it.
@@ -94,6 +105,7 @@ hq_paths = _load_hq_paths()
 
 sys.path.insert(0, str(Path(__file__).parent))
 import featuremap  # noqa: E402
+import older  # noqa: E402
 import page  # noqa: E402
 
 TOKEN_FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
@@ -225,7 +237,10 @@ def check_pick(table, role, model, effort, reason, doms_word):
 
 
 def _shape_kind(line):
-    """required, screen (leave the whole group out), mapped, or covered (only when a ticket touches one)."""
+    """required, screen (leave the whole group out), mapped, or covered (only when a ticket touches one), or older
+    (only when the Feel line marks older)."""
+    if "when Feel marks older" in line:
+        return "older"
     if "screen changes only" in line:
         return "screen"
     if "mapped feature" in line:
@@ -255,6 +270,7 @@ FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near
               "then its parts split on \" | \", with scan, probe, fail, near and not measured parts, "
               "its first word the worst result its counts show")
 FEEL_LINE = re.compile(r"^Feel\s*:")
+OLDER_LINE = re.compile(r"^Older\s*:")
 FEEL_IDS = r"[A-Z]\d+(?:, [A-Z]\d+)*"  # check.py joins the line numbers with ", "
 _COUNT = r"(0|[1-9]\d*)"
 FEEL_PARTS = {
@@ -518,6 +534,10 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     pulled_feel, pulled_feel_n = None, 0
     if "Feel" not in keys:
         pulled_feel, body, pulled_feel_n = take_top_line(body, FEEL_LINE)
+    # an old run copy of the rules has no Older line either, so pull one a builder wrote and still check it
+    pulled_older, pulled_older_n = None, 0
+    if "Older" not in keys:
+        pulled_older, body, pulled_older_n = take_top_line(body, OLDER_LINE)
     found = re.split(r"^(%s):" % "|".join(re.escape(k) for k in keys), body, flags=re.M)
     pairs = list(zip(found[1::2], found[2::2]))  # a value runs to the next key, so a list under a key counts
     order = [list(keys).index(k) for k, _ in pairs]
@@ -543,6 +563,15 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
         problems.append("Feel is empty")
     if feel is not None and feel.strip():
         problems += feel_problems(feel)
+    # the Older line lists each fault Feel marks older (ticket 197); an old run copy of the rules has none, so skip it
+    have_older = dict(pairs).get("Older") if "Older" in keys else pulled_older
+    if pulled_older_n > 1:
+        problems.append("Older is repeated")
+    if ("Older" in keys or pulled_older_n) and (have_older is None or have_older.strip()):
+        changed = older.changed_files(diff) if diff is not None else None
+        problems += older.report_problems(feel, have_older, changed)
+    elif pulled_older_n:
+        problems.append("Older is empty")
     why = page.prose.problem(text, surface="report")
     if why:
         problems.append(why)
@@ -1130,11 +1159,11 @@ def edit_live(state, a):
 # Field names in BUILD-RULES-template.md's report shape. A shown list runs up to the next one of these.
 REPORT_KEYS = (
     "Ticket", "State", "Branch/commit", "Test", "New tests", "Entries ran", "Charts", "Range reviewed",
-    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Feel", "Design", "Dom check",
+    "Merge conflict", "Standards+Spec", "Codex", "Browser", "Feel", "Older", "Design", "Dom check",
     "Acceptance", "Severe", "Known limits", "Needs Dom",
 )
 # Design and Dom check carry a new "no" (SKILL.md section 2: look at the screenshots, and reject one left with no ticket).
-DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Feel", "Design", "Dom check", "Severe", "Needs Dom")
+DIGEST_KEYS = ("Ticket", "State", "Branch/commit", "Merge conflict", "Feel", "Older", "Design", "Dom check", "Severe", "Needs Dom")
 ITEM_KEYS = ("Design", "Dom check", "Severe", "Needs Dom")  # a list under one of these is shown, up to 5 items
 
 
@@ -1598,6 +1627,20 @@ def main(argv=None):
     r.add_argument("--charts", help="the project repo whose charts cover the diff")
     r.add_argument("--diff")
     r.add_argument("--design", help="the design reviewer's verdict file; default: <run folder>/design/<ticket id>.txt")
+    od = sub.add_parser("older")
+    os_ = od.add_subparsers(dest="older_cmd", required=True)
+    om = os_.add_parser("mark")
+    om.add_argument("--check", required=True, help="ui-ux/check.py --json output")
+    om.add_argument("--diff", required=True, help="the ticket's diff, or its git diff --name-only list")
+    om.add_argument("--dir", required=True, help="<run folder>/older: the ledger and the ticket bodies")
+    om.add_argument("--ticket", required=True, help="the ticket whose report this is")
+    om.add_argument("--folder", default="", help="optional: refused unless it is the folder the check scanned, its project field")
+    om.add_argument("--repo", required=True, help="the repo root (your worktree); an older path must be a file in it")
+    os_.add_parser("list").add_argument("--dir", required=True)
+    of = os_.add_parser("filed")
+    of.add_argument("--dir", required=True)
+    of.add_argument("--id", required=True)
+    of.add_argument("--issue", required=True, help="the tracker's number or link, such as #57")
     mp = sub.add_parser("map")
     ms = mp.add_subparsers(dest="map_cmd", required=True)
     ms.add_parser("check").add_argument("--map", required=True)
@@ -1786,14 +1829,37 @@ def main(argv=None):
             raise SystemExit("run.py: %s" % e)
         print(msg)
         return
+    if a.cmd == "older":
+        try:
+            if a.older_cmd == "filed":
+                hit = older.filed(a.dir, a.id, a.issue)
+                print("%s filed as %s" % (hit["id"], hit["issue"]))
+                return
+            if a.older_cmd == "list":
+                rows = older.to_file(a.dir)
+                for tid, title, f in rows:
+                    print('%s: gh issue create --title "%s" --body-file "%s"' % (tid, title, f))
+                if not rows:
+                    print("nothing to file")
+                return
+            check = json.loads(Path(a.check).read_text(encoding="utf-8-sig"))
+            changed = older.changed_files(Path(a.diff).read_text(encoding="utf-8-sig"))
+            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder, a.repo)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            raise SystemExit("run.py: %s" % e)
+        print(feel)
+        print(line)
+        if still:
+            print("still failing: %s" % ", ".join(still))
+        for tid, title, f in new:
+            print('new ticket %s: gh issue create --title "%s" --body-file "%s"' % (tid, title, f))
+        return
     if a.cmd == "report":
         try:
             if a.map and not a.diff:
                 raise ValueError("report takes --map and --diff together")
             if a.charts and not a.diff:
                 raise ValueError("report takes --charts and --diff together")
-            if a.diff and not a.map and not a.charts:
-                raise ValueError("report takes --diff with --map or --charts")
             feature_map = Path(a.map).read_text(encoding="utf-8-sig") if a.map else None  # PowerShell's Out-File adds a BOM
             diff = Path(a.diff).read_text(encoding="utf-8-sig") if a.diff else None
             charts = None
