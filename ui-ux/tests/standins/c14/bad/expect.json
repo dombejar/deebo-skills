@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "input#email", "value": "2 fields in one row: input#email and input#phone", "result": "warn"}

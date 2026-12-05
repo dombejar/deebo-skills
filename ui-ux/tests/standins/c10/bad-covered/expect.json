@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "desk", "part": "button#size", "value": "its label is covered by ul#size-list while the list is open", "result": "warn"}

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B3 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+body { margin: 0; } main { padding: 16px; } .bar { left: 0; right: 0; bottom: 0; height: 56px; display: flex; justify-content: space-around; align-items: center; background: #eee; } .bar a { padding: 12px; } .bar { position: absolute; } .sheet { position: fixed; left: 0; right: 0; bottom: 0; height: 200px; background: #fff; border-top: 1px solid #888; padding: 16px; }
+</style>
+</head>
+<body>
+<main><h1>Sample shop</h1><p>A made-up page. It keeps line B3: the bar scrolls away, but an open sheet covers it.</p><p>Filler</p><div style="height:2000px"></div><p>End of the sample page.</p></main><nav id="bar" class="bar"><a href="#a">Shop</a><a href="#b">Cart</a><a href="#c">Me</a></nav>
+<div role="dialog" aria-modal="true" aria-label="Cart" class="sheet"><p>Your cart</p><a href="#x">Close</a></div>
+</body>
+</html>

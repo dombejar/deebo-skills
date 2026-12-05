@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A14 stand-in: a job of three taps</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+button { font: inherit; min-height: 44px; padding: 8px 16px; margin: 0 8px 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page of socks.</p>
+  <button id="add" type="button">Add socks</button>
+  <button id="basket" type="button">Basket</button>
+  <button id="done" type="button">Done</button>
+  <p id="thanks" hidden>Your socks are in the basket</p>
+</main>
+<script>document.getElementById('done').onclick = () => document.getElementById('thanks').hidden = false;</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"kind": "probe", "app": "phone", "part": "input#pass", "value": "label 22 px from its field, fields 14 px apart", "limit": "label gap under the gap between fields", "result": "warn"}

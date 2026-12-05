@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C17 stand-in: an email field</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+label { display: block; margin-bottom: 4px; }
+input { display: block; font: inherit; padding: 8px; border: 1px solid #888; width: 280px; }
+input[aria-invalid=true] { border-color: #c00; }
+.field-error { color: #900; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <form id="news" novalidate>
+    <label for="email">Email</label>
+    <input id="email" type="email" aria-describedby="email-error">
+    <p class="field-error" id="email-error" hidden>Enter an email like name@example.com</p>
+    <label for="note">Note for the shop</label>
+    <input id="note" type="text">
+  </form>
+</main>
+<script>
+const f = document.getElementById('email'), err = document.getElementById('email-error');
+f.addEventListener('input', () => {
+  const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.value);
+  err.hidden = ok;
+  f.setAttribute('aria-invalid', ok ? 'false' : 'true');
+});
+</script>
+</body>
+</html>

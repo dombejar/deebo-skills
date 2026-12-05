@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C14 stand-in: a checkout form with short pairs</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+form { max-width: 340px; }
+.row { display: flex; gap: 8px; margin-bottom: 12px; }
+.row > div { flex: 1; }
+label { display: block; margin-bottom: 4px; }
+input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="checkout">
+    <div class="row"><div><label for="first">First name</label><input id="first" name="first"></div><div><label for="last">Last name</label><input id="last" name="last"></div></div>
+    <div class="row"><div><label for="city">City</label><input id="city" name="city"></div><div><label for="zip">Zip</label><input id="zip" name="zip"></div></div>
+    <div class="row"><div><label for="month">Month</label><input id="month" name="month"></div><div><label for="year">Year</label><input id="year" name="year"></div><div><label for="cvc">CVC</label><input id="cvc" name="cvc"></div></div>
+  </form>
+</main>
+</body>
+</html>

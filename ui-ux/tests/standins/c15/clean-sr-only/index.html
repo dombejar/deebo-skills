@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C15 stand-in</title>
+<style>
+body { font-family: sans-serif; margin: 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+form { display: flex; gap: 8px; max-width: 340px; }
+input { font-size: 16px; height: 40px; box-sizing: border-box; padding: 0 8px; flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sample shop</h1>
+  <p>A made-up page. It keeps line C15: the label of the search field is hidden for sighted people and read aloud only.</p>
+  <form role="search"><label for="q" class="sr-only">Search the catalog</label><input id="q" type="search" placeholder="Search"></form>
+</main>
+</body>
+</html>

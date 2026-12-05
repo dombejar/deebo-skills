@@ -78,6 +78,13 @@ def use_project(project) -> None:
     _PROJECT = project
 
 
+def jobs():
+    """The project's main jobs (project.Job), for line A14; None with no project file."""
+    if _PROJECT is None:
+        return None
+    return list(getattr(_PROJECT, "jobs", []) or [])
+
+
 def scale(name: str) -> list[float]:
     """The steps of one scale from the project's design file, such as scale("space").
 
