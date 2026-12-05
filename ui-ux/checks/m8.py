@@ -55,7 +55,9 @@ def measure(page, run):
             el.hover(timeout=2000)
             page.wait_for_timeout(400)
             hover = el.evaluate(LIFT)
-        except Exception:
+        except Exception as exc:
+            yield Finding(LINE, NOT_MEASURED, {"page": run.label, "element": name},
+                          note=f"could not hover or press it ({str(exc).splitlines()[0][:120]})")
             continue
         if hover["reach"] > rest["reach"] + 0.5 or hover["top"] < rest["top"] - 0.5:
             continue

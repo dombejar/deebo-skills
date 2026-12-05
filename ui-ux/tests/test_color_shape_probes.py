@@ -331,3 +331,66 @@ def test_a_chart_series_palette_is_not_a_ramp():
     l7 = module("l7")
     css = ":root { --series-1: #e41a1c; --series-2: #377eb8; --series-3: #4daf4a; --series-4: #984ea3; --series-5: #ff7f00; }"
     assert not list(l7.scan_file("t.css", css))
+
+
+# --- Fix round: L8 never presses a risky button, and says what it could not press
+
+def _served(folder: Path):
+    """Serves a folder and keeps each path asked for, as a made-up server."""
+    import functools
+    import http.server
+    import threading
+    asked = []
+
+    class Keep(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            if "made-up" in self.path:
+                self.send_response(204)
+                self.end_headers()
+                return
+            super().do_GET()
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Keep, directory=str(folder)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}/index.html", asked
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("app", ["phone", "desk"])
+def test_l8_never_presses_a_risky_button_and_blocks_clicks_while_it_holds_one(app):
+    srv, url, asked = _served(STANDINS / "l8" / "risky-delete")
+    try:
+        res = run("--app", app, "--line", "L8", "--page", url)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    out = res.stdout
+    assert any('button#delete "Delete"' in r and "risky control" in r and "its words say delete" in r
+               for r in rows(out, "L8 not measured:")), out
+    assert any('button#save "Save"' in r for r in rows(out, "L8 warn:")), out   # the safe button is still pressed
+    assert not [p for p in asked if "made-up" in p], asked                     # no pointerdown, no click reached the page
+
+
+@pytest.mark.browser
+def test_a_risky_button_listed_as_safe_to_tap_is_pressed(tmp_path):
+    pf = tmp_path / "ui-ux.json"
+    pf.write_text(json.dumps({"safe_to_tap": ['button#delete "Delete"']}), encoding="utf-8")
+    srv, url, asked = _served(STANDINS / "l8" / "risky-delete")
+    try:
+        res = run("--app", "desk", "--line", "L8", "--page", url, "--project-file", pf)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert not rows(res.stdout, "L8 not measured:"), res.stdout
+    assert any('button#delete "Delete"' in r for r in rows(res.stdout, "L8 warn:")), res.stdout
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("line", ["L8", "M8"])
+def test_a_button_that_cannot_be_hovered_is_not_measured_with_the_reason(line):
+    res = run("--app", "desk", "--line", line, "--page", STANDINS / "l8" / "covered" / "index.html")
+    hit = rows(res.stdout, f"{line} not measured:")
+    assert any('button#save "Save"' in r and "could not hover or press it" in r for r in hit), res.stdout
