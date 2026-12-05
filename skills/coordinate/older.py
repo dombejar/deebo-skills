@@ -14,7 +14,9 @@ Builders share one ledger, so a lock file guards each change to it.
 """
 import json
 import os
+import posixpath
 import re
+import uuid
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,7 +52,7 @@ def _clean(path):
 def _path(folder, file):
     """The repo path of a file the scan names under the scanned folder."""
     folder, file = _clean(folder), _clean(file)
-    return "%s/%s" % (folder, file) if folder else file
+    return _clean(posixpath.normpath("%s/%s" % (folder, file) if folder else file))
 
 
 def _fails(check):
@@ -72,6 +74,11 @@ def split(check, changed, folder=""):
             if path is None or path in changed:
                 where = None
                 break
+            if not _clean(folder):
+                deeper = sorted(c for c in changed if c.endswith("/" + path))
+                if deeper:
+                    raise ValueError("the scan names %s and the diff names %s; pass --folder %s"
+                                     % (path, deeper[0], deeper[0][:-len(path) - 1]))
             where.setdefault(path, [])
             if isinstance(part.get("line"), int) and part["line"] not in where[path]:
                 where[path].append(part["line"])
@@ -112,6 +119,7 @@ def locked(folder):
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
     lock = out / LOCK
+    token = uuid.uuid4().hex
     waited = 0.0
     while True:
         try:
@@ -123,17 +131,19 @@ def locked(folder):
                     lock.unlink()
                     continue
             except OSError:
-                continue  # the other run let go just now
+                pass  # the other run let go just now, or the file is held: wait and look again
             if waited > 60:
                 raise ValueError("%s is held by another run; if none is running, delete it" % lock)
             time.sleep(0.05)
             waited += 0.05
     try:
+        os.write(fd, token.encode())
         os.close(fd)
         yield
     finally:
         try:
-            lock.unlink()
+            if lock.read_text(encoding="utf-8") == token:  # never remove a lock another run holds now
+                lock.unlink()
         except OSError:
             pass
 

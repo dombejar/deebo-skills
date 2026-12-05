@@ -13,6 +13,7 @@ COORD = Path(__file__).resolve().parent.parent
 RUN = COORD / "run.py"
 RULES = COORD / "BUILD-RULES-template.md"
 REPO = COORD.parent.parent
+sys.path.insert(0, str(COORD))
 CHECK = REPO / "ui-ux" / "check.py"
 STANDIN = REPO / "ui-ux" / "tests" / "standins" / "i5" / "bad"
 
@@ -248,7 +249,8 @@ class Mark(Base):
         self.assertEqual(self.lines(self.mark(data, "web/app/css/style.css\n", folder="web/app"))[0], FEEL_I2)
         out = self.lines(self.mark(data, "css/style.css\n", folder=None))
         self.assertEqual(out[0], FEEL_I2)
-        self.assertEqual(self.lines(self.mark(data, "app/css/style.css\n", folder=None))[0], FEEL_I2 + " | older (I2)")
+        self.assertEqual(self.lines(self.mark(data, "app/main.js\n", folder=None))[0], FEEL_I2 + " | older (I2)")
+        self.assertNotEqual(self.mark(data, "app/css/style.css\n", folder=None, ok=False).returncode, 0)
 
     def test_a_folder_written_with_dots_or_backslashes_still_maps(self):
         data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
@@ -347,6 +349,26 @@ class Mark(Base):
         self.mark(check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2), "app/main.js\n")
         self.assertFalse(lock.exists())
 
+    def test_a_missing_folder_that_would_hide_a_fail_is_refused(self):
+        data = check_json({"I2": [finding("I2", "style.css", 4)]}, FEEL_I2)
+        r = self.mark(data, "app/style.css\n", folder=None, ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--folder app", r.stderr)
+
+    def test_a_path_with_dot_dot_matches_the_diff(self):
+        data = check_json({"I2": [finding("I2", "../shared/a.css", 4)]}, FEEL_I2)
+        self.assertEqual(self.lines(self.mark(data, "shared/a.css\n", folder="app"))[0], FEEL_I2)
+
+    def test_a_run_leaves_another_runs_lock_alone(self):
+        import older
+        import os
+        self.dir.mkdir(parents=True)
+        lock = self.dir / "ledger.lock"
+        with older.locked(self.dir):
+            os.remove(lock)
+            lock.write_text("someone else", encoding="utf-8")
+        self.assertEqual(lock.read_text(encoding="utf-8"), "someone else")
+
 
 class ReportCheck(Base):
     OLDER = "Older: I2 app/style.css:4 (ticket older-1)"
@@ -390,6 +412,15 @@ class ReportCheck(Base):
         rules = self.write("OLD-RULES.md", old)
         r = self.check_report(report([FEEL_I2 + " | older (I2)"]), rules=rules)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_an_old_rules_copy_still_checks_an_older_line_it_is_given(self):
+        old = "".join(l for l in RULES.read_text(encoding="utf-8").splitlines(keepends=True) if not l.startswith("Older:"))
+        rules = self.write("OLD-RULES.md", old)
+        good = self.check_report(report([FEEL_I2 + " | older (I2)", self.OLDER]), rules=rules)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        bad = self.check_report(report([FEEL_I2 + " | older (I2)", "Older: none"]), rules=rules)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("Older says none", bad.stderr)
 
     def test_a_long_older_line_passes_the_word_limit(self):
         ids = ["A1", "A2", "B1", "C3", "D4", "E5"]

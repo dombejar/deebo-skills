@@ -36,7 +36,7 @@ check sets run.checked, the coordinator's last check, to the clock (or --at), an
 report checks a builder's report against the shape in the run's BUILD-RULES.md, and writes nothing. A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
     An older mark needs an Older line that lists each marked line with its file, line numbers and ticket. With --diff, an Older item in a file the diff changed is refused.
 older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
-    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. --folder is the scanned folder's path in the repo.
+    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. --folder is the scanned folder's path in the repo. Left out, a fail whose file the diff names under a folder is refused, not marked older.
     The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
     An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
 older list prints a gh issue create --body-file command for each ticket not filed yet, or "nothing to file".
@@ -267,6 +267,7 @@ FEEL_SHAPE = ("Feel is not the last line of ui-ux/check.py: a result (pass, near
               "then its parts split on \" | \", with scan, probe, fail, near and not measured parts, "
               "its first word the worst result its counts show")
 FEEL_LINE = re.compile(r"^Feel\s*:")
+OLDER_LINE = re.compile(r"^Older\s*:")
 FEEL_IDS = r"[A-Z]\d+(?:, [A-Z]\d+)*"  # check.py joins the line numbers with ", "
 _COUNT = r"(0|[1-9]\d*)"
 FEEL_PARTS = {
@@ -361,6 +362,10 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     pulled_feel, pulled_feel_n = None, 0
     if "Feel" not in keys:
         pulled_feel, body, pulled_feel_n = take_top_line(body, FEEL_LINE)
+    # an old run copy of the rules has no Older line either, so pull one a builder wrote and still check it
+    pulled_older, pulled_older_n = None, 0
+    if "Older" not in keys:
+        pulled_older, body, pulled_older_n = take_top_line(body, OLDER_LINE)
     found = re.split(r"^(%s):" % "|".join(re.escape(k) for k in keys), body, flags=re.M)
     pairs = list(zip(found[1::2], found[2::2]))  # a value runs to the next key, so a list under a key counts
     order = [list(keys).index(k) for k, _ in pairs]
@@ -387,9 +392,14 @@ def report_problems(text, rules, feature_map=None, diff=None, charts=None, regis
     if feel is not None and feel.strip():
         problems += feel_problems(feel)
     # the Older line lists each fault Feel marks older (ticket 197); an old run copy of the rules has none, so skip it
-    if "Older" in keys and (dict(pairs).get("Older") is None or dict(pairs)["Older"].strip()):
+    have_older = dict(pairs).get("Older") if "Older" in keys else pulled_older
+    if pulled_older_n > 1:
+        problems.append("Older is repeated")
+    if ("Older" in keys or pulled_older_n) and (have_older is None or have_older.strip()):
         changed = older.changed_files(diff) if diff is not None else None
-        problems += older.report_problems(feel, dict(pairs).get("Older"), changed)
+        problems += older.report_problems(feel, have_older, changed)
+    elif pulled_older_n:
+        problems.append("Older is empty")
     why = page.prose.problem(text, surface="report")
     if why:
         problems.append(why)
