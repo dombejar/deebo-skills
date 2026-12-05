@@ -20,13 +20,6 @@ MAX_PARTS = 12
 # The longest wait for motions to end after a tap, in ms.
 SETTLE_MS = 2500
 
-LAYOUT = {"width", "height", "min-width", "min-height", "max-width", "max-height", "top", "left",
-          "right", "bottom", "inset", "margin", "margin-top", "margin-right", "margin-bottom",
-          "margin-left", "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
-          "inset-block", "inset-inline", "block-size", "inline-size"}
-MOVES = {"transform", "translate", "scale", "rotate", "top", "left", "right", "bottom", "inset",
-         "margin", "margin-top", "margin-left", "margin-right", "margin-bottom"}
-
 # Records each motion once, as it starts. `mark` says which step started it.
 RECORDER = r"""(() => {
   if (window.__uiux) return;
@@ -108,6 +101,8 @@ PARTS = r"""(max) => {
   return out;
 }"""
 
+# The look of a part, and the size of the first few parts inside it (a
+# pressed look may scale a child, as `.btn:active span`).
 LOOK = r"""(key) => {
   const el = document.querySelector('[data-uiux-n="' + key + '"]');
   if (!el) return null;
@@ -116,8 +111,17 @@ LOOK = r"""(key) => {
   for (const p of ['transform', 'scale', 'opacity', 'background-color', 'background-image', 'box-shadow',
                    'filter', 'color', 'border-color', 'outline-color', 'translate'])
     out[p] = cs.getPropertyValue(p);
+  out.kids = [...el.querySelectorAll('*')].slice(0, 8).map(k => {
+    const ks = getComputedStyle(k);
+    return {transform: ks.transform, scale: ks.scale};
+  });
   return out;
 }"""
+
+# A motion on one of these inside a tapped part is the part's own press look
+# (an icon or a label that scales); one on any other element inside it, such
+# as a submenu the part holds, is what the tap opened.
+PRESS_TAGS = {"span", "svg", "path", "g", "img", "picture", "i", "b", "strong", "em", "small", "label"}
 
 SETTLED = r"""() => !document.getAnimations().some(a => {
   if (a.playState !== 'running') return false;
@@ -220,12 +224,25 @@ def press(page, key: str, n: int | None = None):
     return before, during
 
 
+def _is_press(entry: dict, key: str) -> bool:
+    return entry["key"] == key or (entry["inside"] == key and entry["tag"] in PRESS_TAGS)
+
+
+def _rest(page) -> None:
+    """Moves the pointer off the last part and lets its hover look end, so
+    that motion is not taken for what the next tap opens."""
+    page.mouse.move(1, 1)
+    settle(page)
+
+
 def explore(page, run, close: bool = False) -> dict:
     """Opens each part a person taps, and closes it again when `close`.
 
-    Returns {"load": [motions at load], "steps": [{"part", "open", "close"}]},
-    where each motion is a recorder entry. A motion on the tapped part itself
-    is its press, and is kept apart in "press".
+    Returns {"load": [motions at load], "steps": [{"part", "press", "open", "close"}]},
+    where each motion is a recorder entry. A motion on the tapped part itself,
+    or on a small part inside it (PRESS_TAGS), is its press, kept apart in
+    "press". When a second tap cannot close what opened, it presses Escape,
+    then taps the page's top left corner, as on a backdrop.
     """
     start(page)
     home = page.url
@@ -235,22 +252,41 @@ def explore(page, run, close: bool = False) -> dict:
     for p in found:
         if p["submits"]:
             continue
+        _rest(page)
         mark(page, n)
         if not tap(page, p["key"], home):
             continue
         opened = log(page, n)
-        step = {"part": p, "press": [e for e in opened if e["inside"] == p["key"]],
-                "open": [e for e in opened if e["inside"] != p["key"]], "close": []}
+        step = {"part": p, "press": [e for e in opened if _is_press(e, p["key"])],
+                "open": [e for e in opened if not _is_press(e, p["key"])], "close": []}
         n += 1
         if close and step["open"]:
+            _rest(page)
             mark(page, n)
             if tap(page, p["key"], home) is False:
                 page.keyboard.press("Escape")
                 settle(page)
-            step["close"] = [e for e in log(page, n) if e["inside"] != p["key"]]
+            if not log(page, n):
+                # A menu closed by a backdrop over its opener: tap the backdrop.
+                page.mouse.click(2, 2)
+                settle(page)
+                if page.url.split("#")[0] != home.split("#")[0]:
+                    page.goto(home, wait_until="load")
+                    settle(page)
+                    parts(page)
+            step["close"] = [e for e in log(page, n) if not _is_press(e, p["key"])]
             n += 1
         out["steps"].append(step)
     return out
+
+
+def kid_ratio(before: dict, during: dict) -> float:
+    """How much the first part inside a pressed part that changed size grew or shrank, or 1."""
+    for a, b in zip(before.get("kids", []), during.get("kids", [])):
+        r = round(scale_of(b) / (scale_of(a) or 1), 3)
+        if r != 1:
+            return r
+    return 1.0
 
 
 def scale_of(seen: dict) -> float:
@@ -272,11 +308,6 @@ def scale_of(seen: dict) -> float:
 def timed(entries: list[dict]) -> list[dict]:
     """The motions that end: a spinner's endless turn and a 0 ms change are left out."""
     return [e for e in entries if not e["infinite"] and e["duration"] > 0]
-
-
-def subject(entry: dict) -> str:
-    """The words a motion's element is named by: its ARIA role, tag and classes."""
-    return " ".join(w for w in [entry.get("role", ""), entry.get("tag", ""), *entry.get("classes", "").split()] if w)
 
 
 def motions(found: dict, press: bool = False):

@@ -208,3 +208,55 @@ def test_each_probe_half_passes_a_still_page(tmp_path, line):
     f = page(tmp_path, '<p>Nothing moves here.</p>')
     res = run("--app", "phone", "--line", line, "--page", f)
     assert res.returncode == 0 and f"{line} pass" in res.stdout, res.stdout + res.stderr
+
+
+# --- Fix round 1: cases the review found ----------------------------------------
+
+@pytest.mark.browser
+def test_h2_leaves_out_a_part_inside_another_at_any_depth(tmp_path):
+    f = page(tmp_path, '<div role="button" tabindex="0" class="c"><div role="button" tabindex="0" class="c">'
+                       '<button id="deep">Deep</button></div></div>',
+             ".c { padding: 4px; } #deep { min-height: 48px; }")
+    res = run("--app", "phone", "--line", "H2", "--page", f)
+    assert res.returncode == 0 and "H2 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_submenu_inside_its_tapped_part_is_what_the_tap_opened(tmp_path):
+    f = page(tmp_path, '<div id="shop" role="button" tabindex="0" aria-haspopup="true" '
+                       'onclick="this.classList.toggle(\'open\')">Shop'
+                       '<ul class="sub menu"><li>Shoes</li><li>Bags</li></ul></div>',
+             "#shop { min-height: 48px; } .sub { max-height: 0; overflow: hidden; transition: max-height 600ms; }"
+             " #shop.open .sub { max-height: 200px; }")
+    res = run("--app", "phone", "--line", "I3", "--page", f)
+    assert any("ul.sub.menu" in ln and "max-height 600ms" in ln for ln in lines_of(res.stdout, "I3 fail")), res.stdout
+
+
+@pytest.mark.browser
+def test_a_hover_that_ends_is_not_taken_for_what_the_next_tap_opened(tmp_path):
+    f = page(tmp_path, '<button class="b">One</button> <button class="b">Two</button>',
+             ".b { min-height: 48px; background: #eee; transition: background-color 400ms; } .b:hover { background: #ccc; }")
+    res = run("--app", "desk", "--line", "I3", "--page", f)
+    assert res.returncode == 0 and "I3 pass" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_menu_closed_by_its_backdrop_is_closed_and_timed(tmp_path):
+    f = page(tmp_path, '<button id="open" aria-expanded="false" onclick="document.body.classList.add(\'on\')">Open</button>'
+                       '<div class="shade" onclick="document.body.classList.remove(\'on\')"></div>'
+                       '<div id="menu" class="menu">Orders</div>',
+             "#open { min-height: 48px; } .shade { position: fixed; inset: 0; display: none; }"
+             " .on .shade { display: block; } .menu { opacity: 0; transition: opacity 300ms; }"
+             " .on .menu { opacity: 1; transition: opacity 200ms; }")
+    res = run("--app", "phone", "--line", "I8", "--page", f)
+    assert any("div#menu" in ln and "exit 300ms, entrance 200ms" in ln for ln in lines_of(res.stdout, "I8 warn")), \
+        res.stdout + res.stderr
+
+
+@pytest.mark.browser
+def test_a_pressed_look_on_a_child_counts(tmp_path):
+    f = page(tmp_path, '<button class="b"><span>Buy</span></button>',
+             ".b { min-height: 48px; } .b span { display: inline-block; transition: transform 120ms; }"
+             " .b:active span { transform: scale(0.96); }")
+    res = run("--app", "phone", "--line", "H4", "--page", f)
+    assert res.returncode == 0 and "H4 pass" in res.stdout, res.stdout + res.stderr

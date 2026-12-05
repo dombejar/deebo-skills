@@ -39,11 +39,14 @@ BOXES = r"""() => {
               r: r.right + scrollX, b: r.bottom + scrollY, el: out.length});
     el.setAttribute('data-uiux-box', String(out.length - 1));
   }
-  // A part inside another part is left out of the pair.
+  // A part inside another part, at any depth, is left out of the pair.
   const inside = [];
   for (const el of document.querySelectorAll('[data-uiux-box]')) {
-    const up = el.parentElement && el.parentElement.closest('[data-uiux-box]');
-    if (up) inside.push([+el.getAttribute('data-uiux-box'), +up.getAttribute('data-uiux-box')]);
+    let up = el.parentElement && el.parentElement.closest('[data-uiux-box]');
+    while (up) {
+      inside.push([+el.getAttribute('data-uiux-box'), +up.getAttribute('data-uiux-box')]);
+      up = up.parentElement && up.parentElement.closest('[data-uiux-box]');
+    }
   }
   return {boxes: out, inside};
 }"""

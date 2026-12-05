@@ -17,8 +17,8 @@ summary, and parts that open something), holds the press, and slides off
 before letting go, so nothing is clicked. It compares the part's look before
 and while pressed: no change, or a change with no new size, is no pressed
 look. A new size must be 0.95 to 0.98 of the old, and the press motion on
-the part must run 100 to 160 ms. It reads the part itself, not a child that
-scales inside it, and at most 12 parts a page.
+the part must run 100 to 160 ms. When the part keeps its size, the first of its
+first 8 inner parts that changes size is read instead. At most 12 parts a page.
 """
 from __future__ import annotations
 
@@ -181,6 +181,8 @@ def measure(page, run):
         before, during = got
         where = {"page": run.label, "element": part["name"]}
         ratio = round(probelib.scale_of(during) / (probelib.scale_of(before) or 1), 3)
+        if ratio == 1:
+            ratio = probelib.kid_ratio(before, during)   # .btn:active span { scale } shrinks a child
         if ratio == 1:
             what = "with no pressed look" if before == during else "pressed with no change of size"
             yield Finding(LINE, FAIL, where, what, LIMIT)
