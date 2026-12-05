@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C18 stand-in: a delivery form</title>
+<style>
+body { font-family: sans-serif; font-size: 16px; margin: 16px; }
+label { display: block; margin: 12px 0 4px; }
+input { display: block; font: inherit; padding: 8px; width: 280px; }
+.error { color: #900; margin: 4px 0 0; }
+.summary { border: 2px solid #900; padding: 8px 12px; }
+button { font: inherit; padding: 8px 16px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sample shop</h1>
+<form id="delivery" novalidate>
+  <div class="summary" id="summary" tabindex="-1" role="alert" hidden>
+    <p>2 things to fix:</p>
+    <ul><li><a href="#name">Enter your name</a></li><li><a href="#street">Enter your street and house number</a></li></ul>
+  </div>
+  <div><label for="name">Name</label><input id="name" aria-describedby="name-error"><p class="error" id="name-error" hidden>Enter your name</p></div>
+  <div><label for="street">Street</label><input id="street" aria-describedby="street-error"><p class="error" id="street-error" hidden>Enter your street and house number</p></div>
+  <button id="go">Continue</button>
+</form>
+</main>
+<script>
+document.getElementById('delivery').addEventListener('submit', (e) => {
+  e.preventDefault();
+  let bad = 0;
+  for (const id of ['name', 'street']) {
+    const f = document.getElementById(id), ok = !!f.value.trim();
+    f.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    document.getElementById(id + '-error').hidden = ok;
+    if (!ok) bad += 1;
+  }
+  const s = document.getElementById('summary');
+  s.hidden = !bad;
+  if (bad) s.focus();
+});
+</script>
+</body>
+</html>
