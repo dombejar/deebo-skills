@@ -76,6 +76,42 @@ JOB_MAX_BYTES = 20_000
 SCRIPT_MAX_BYTES = 100_000
 BUNDLE_BACK_MAX = 50_000_000  # the most a failed push's work may be, to come back over ssh's output
 RETRY_PAUSE = 10  # seconds before the 2nd try of a push or pull request; 2x that before the 3rd
+# The agent writes its work into files the box made. Each bundle it writes there is at most OUT_MAX_BYTES (more, and
+# the work does not come back). Before the box reads them back it needs FREE_MIN_BYTES free, plus twice their size;
+# short of that, it first deletes every file of the agent's (its home and its files in the shared temp folders).
+OUT_MAX_BYTES = 1_000_000_000
+FREE_MIN_BYTES = 1_000_000_000
+JOIN_SUBJECT = "The agent left its work on more than one branch: this joins them (box job)"
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Seconds each bounded step on the box may take. Every step that waits on the network or on the agent has one,
+    so the box's whole script ends inside the agent's time plus budget()."""
+    clone: int = 300      # git clone of the repo from GitHub
+    fetch: int = 120      # git fetch of the starting commit by its sha, when no branch or tag holds it
+    setup: int = 600      # box-agent setup: clone the starting bundle, install Claude Code
+    run_extra: int = 60   # the run step's limit past the agent's own
+    save: int = 300       # box-agent save: bundle the work
+    clear: int = 60       # box-agent clear, only when the box is short of space
+    push: int = 120       # each of the three push tries
+    pr: int = 300         # opening the pull request, all three tries
+    grace: int = 30       # after any of these limits, the time a step gets to stop before it is killed
+    back: int = 270       # bringing the work back over ssh when the push fails, and the box's own short steps
+
+    def tail(self) -> int:
+        """Seconds kept after the last push try: the pull request, or bringing the work back."""
+        return self.pr + self.grace + self.back
+
+    def budget(self, pause: float = RETRY_PAUSE) -> int:
+        """The most the box's script takes past the agent's own time: every limit, a grace after each of the ten
+        bounded steps (four on agent's side, six on the network), the two pauses between push tries, and the tail."""
+        steps = self.clone + self.fetch + self.setup + self.run_extra + self.save + self.clear + 3 * self.push
+        return int(steps + 9 * self.grace + 3 * pause) + self.tail()
+
+
+LIMITS = Limits()
+SETUP_TIMEOUT = LIMITS.budget()  # 2700 s: the box's time past the agent's own (SKILL.md says this number)
 
 REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 REF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
@@ -210,17 +246,73 @@ AGENT_RUNNER = r'''#!/bin/bash
 # box-agent (HQ #215). The user `box` may run this one program as the user `agent`, and nothing else (sudoers). It
 # runs Claude Code for a box job in agent's own home. agent holds no GitHub credential, and as another user it cannot
 # read the processes or the home of `box`, which hold GITHUB_TOKEN_BOX.
-#   box-agent setup BUNDLE BRANCH            clone the starting commit from BUNDLE; install Claude Code if it is missing
-#   box-agent run LIMIT TOOLS PROMPT         run Claude Code for up to LIMIT s; its token is the first line of input
-#   box-agent save REPORT OUT START SUBJECT  copy the report into REPORT; write the work as a git bundle into OUT, with
-#                                            anything left uncommitted as one more commit named SUBJECT
-#   box-agent stop                           kill every process of agent's
+#   box-agent setup BUNDLE BRANCH       clone the starting commit from BUNDLE; install Claude Code if it is missing
+#   box-agent run LIMIT TOOLS PROMPT    run Claude Code for up to LIMIT s; its token is the first line of input
+#   box-agent save REPORT OUT OUT2 START SUBJECT JOIN MAX
+#                                       copy the report into REPORT. Write the agent's commits as a git bundle into
+#                                       OUT first; then, if it left work uncommitted, the commits and that work (one
+#                                       more commit named SUBJECT) into OUT2. Each bundle is at most MAX bytes.
+#   box-agent clear                     delete every file of agent's: its home, and its files in the temp folders
+#   box-agent stop                      kill every process of agent's
 set -u
 umask 022
 export PATH="$HOME/.local/bin:$PATH" GIT_TERMINAL_PROMPT=0
+cd "$HOME" || exit 1
 repo="$HOME/repo"
 say() { printf 'box-agent: %s\n' "$*"; }
-g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false \
+  -c user.name="Box agent" -c user.email=box-agent@users.noreply.github.com "$@"; }
+# pick HEAD: set tip to the one commit that holds all the agent's committed work: HEAD (a commit, or empty when the
+# repo has none checked out) and the tip of each branch. A tip that another holds drops out, and so does one the
+# starting commit holds. If more than one is left, a commit joins them, so every commit is in its history; its files
+# are the first one's (HEAD's when HEAD is left). If the starting commit is in none of them, it is joined in too, so
+# the pull request has a common base with the repo.
+pick() {
+  local c o i j held
+  local cands=() keep=() parents=()
+  [ -n "$1" ] && cands+=("$1")
+  while IFS= read -r c; do
+    c=$(g rev-parse -q --verify "$c^{commit}") && cands+=("$c")
+  done < <(g for-each-ref --count=50 --sort=-committerdate --format='%(objectname)' refs/heads/)
+  for i in "${!cands[@]}"; do
+    c=${cands[$i]} held=no
+    if [ "$c" = "$start" ] || { [ "$start_ok" = yes ] && g merge-base --is-ancestor "$c" "$start" 2>/dev/null; }; then continue; fi
+    for j in "${!cands[@]}"; do
+      [ "$i" = "$j" ] && continue
+      o=${cands[$j]}
+      if [ "$c" = "$o" ]; then [ "$j" -lt "$i" ] && { held=yes; break; }; continue; fi
+      g merge-base --is-ancestor "$c" "$o" 2>/dev/null && { held=yes; break; }
+    done
+    [ "$held" = no ] && keep+=("$c")
+  done
+  if [ ${#keep[@]} = 0 ]; then tip=$start; return 0; fi
+  local based=no
+  if [ "$start_ok" = yes ]; then
+    for c in "${keep[@]}"; do g merge-base --is-ancestor "$start" "$c" 2>/dev/null && { based=yes; break; }; done
+  else
+    based=yes
+  fi
+  if [ ${#keep[@]} = 1 ] && [ "$based" = yes ]; then tip=${keep[0]}; return 0; fi
+  for c in "${keep[@]}"; do parents+=(-p "$c"); done
+  [ "$based" = yes ] || parents+=(-p "$start")
+  tip=$(g commit-tree "${keep[0]}^{tree}" "${parents[@]}" -m "$join") || { say "could not join the agent's branches"; return 1; }
+}
+# bundle FILE: write the commits from the start to tip into FILE, at most max bytes. Nothing new: FILE stays empty.
+bundle() {
+  local f=$1 size st
+  : > "$f"
+  [ "$tip" = "$start" ] && return 0
+  if [ "$start_ok" = yes ] && g merge-base --is-ancestor "$tip" "$start" 2>/dev/null; then return 0; fi
+  g update-ref refs/box/out "$tip" || { say "could not mark the work"; return 1; }
+  if [ "$start_ok" = yes ]; then
+    g bundle create -q - refs/box/out "^$start" | head -c "$((max + 1))" > "$f"; st=${PIPESTATUS[0]}
+  else
+    g bundle create -q - refs/box/out | head -c "$((max + 1))" > "$f"; st=${PIPESTATUS[0]}
+  fi
+  size=$(wc -c < "$f")
+  if [ "$size" -gt "$max" ]; then : > "$f"; say "the work is over $max bytes, the most that may come back"; return 4; fi
+  [ "$st" = 0 ] || { : > "$f"; say "could not bundle the work"; return 1; }
+}
 mode=${1:-}
 [ $# -gt 0 ] && shift
 case "$mode" in
@@ -244,28 +336,40 @@ run)
   cd "$repo" || { say "the repo folder is gone"; exit 1; }
   exec timeout -k 30 "$1" claude -p "$3" --allowedTools "$2" --disallowedTools AskUserQuestion </dev/null ;;
 save)
-  [ $# = 4 ] || { say "save takes REPORT OUT START SUBJECT"; exit 2; }
-  report=$1 out=$2 start=$3 subject=$4 code=0
-  : > "$out"
+  [ $# = 7 ] || { say "save takes REPORT OUT OUT2 START SUBJECT JOIN MAX"; exit 2; }
+  report=$1 out=$2 out2=$3 start=$4 subject=$5 join=$6 max=$7 code=0 tip=
+  : > "$report"; : > "$out"; : > "$out2"
   if [ -f "$HOME/job-report.md" ]; then head -c 200000 "$HOME/job-report.md" > "$report"; fi
   cd "$repo" || { say "the repo folder is gone"; exit 1; }
-  head=$(g rev-parse -q --verify 'HEAD^{commit}') || { say "the repo has no commit checked out"; exit 1; }
-  tip=$head idx="$HOME/.box-save-index"
+  start_ok=no
+  g cat-file -e "$start^{commit}" 2>/dev/null && start_ok=yes
+  head=$(g rev-parse -q --verify 'HEAD^{commit}') || { head=; say "the repo has no commit checked out; its branches are saved"; }
+  # First the commits, which are quick to save: if the slow look for uncommitted work below runs out of time, they
+  # are already in OUT.
+  pick "$head" || exit 1
+  bundle "$out" || exit $?
+  first=$tip
+  # Then any work left uncommitted, as one more commit on HEAD (on the commits above when nothing is checked out).
+  idx="$HOME/.box-save-index"
   rm -f "$idx"
-  if GIT_INDEX_FILE=$idx g read-tree "$head" && GIT_INDEX_FILE=$idx g add -A . && tree=$(GIT_INDEX_FILE=$idx g write-tree); then
-    if [ "$tree" != "$(g rev-parse "$head^{tree}")" ]; then
-      tip=$(g -c user.name="Box agent" -c user.email=box-agent@users.noreply.github.com commit-tree "$tree" -p "$head" -m "$subject") \
-        || { tip=$head; code=3; say "could not commit the work the agent left uncommitted"; }
-    fi
-  else
-    code=3; say "could not gather the work the agent left uncommitted"
+  if [ -n "$head" ]; then GIT_INDEX_FILE=$idx g read-tree "$head"; else GIT_INDEX_FILE=$idx g read-tree --empty; fi \
+    && GIT_INDEX_FILE=$idx g add -A . && tree=$(GIT_INDEX_FILE=$idx g write-tree); ok=$?
+  rm -f "$idx"
+  if [ "$ok" != 0 ]; then say "could not gather the work the agent left uncommitted"; exit 3; fi
+  parent=${head:-$first}
+  [ "$tree" = "$(g rev-parse "$parent^{tree}")" ] && exit 0
+  left=$(g commit-tree "$tree" -p "$parent" -m "$subject") || { say "could not commit the work the agent left uncommitted"; exit 3; }
+  pick "$left" || exit 3
+  bundle "$out2" || exit $?
+  exit 0 ;;
+clear)
+  cd / || exit 1
+  find "$HOME" -mindepth 1 -delete 2>/dev/null
+  # In the shared temp folders, only the files of the user named agent: never anyone else's.
+  if [ "$(id -un 2>/dev/null)" = agent ]; then
+    find /tmp /var/tmp /dev/shm -xdev -mindepth 1 -user agent -delete 2>/dev/null
   fi
-  rm -f "$idx"
-  g update-ref refs/box/out "$tip" || { say "could not mark the work"; exit 1; }
-  [ "$tip" = "$start" ] && exit "$code"
-  g bundle create -q - refs/box/out "^$start" > "$out" 2>/dev/null \
-    || g bundle create -q - refs/box/out > "$out" || { say "could not bundle the work"; exit 1; }
-  exit "$code" ;;
+  exit 0 ;;
 stop)
   kill -KILL -1 2>/dev/null
   exit 0 ;;
@@ -281,7 +385,7 @@ import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 e = os.environ
 try:
     with open(e["BOX_REPORT"], encoding="utf-8", errors="replace") as f:
-        report = f.read().strip()
+        report = f.read(200000).strip()
 except OSError:
     report = ""
 done = e["BOX_DONE"] == "yes"
@@ -375,22 +479,38 @@ job_leftover=@@LEFTOVER@@
 job_empty=@@EMPTY@@
 job_pause=@@PAUSE@@
 job_back_max=@@BACK_MAX@@
+job_join=@@JOIN@@
+job_out_max=@@OUT_MAX@@
+job_free_min=@@FREE_MIN@@
+job_grace=@@GRACE@@
+# By job_end (seconds from this script's start) the last push try is over, leaving the time to open the pull request
+# or bring the work back before the box is deleted.
+job_end=@@END@@
 job_git="$HOME/job-repo.git"
 say() { printf 'box-job: %s\n' "$*"; }
 fail() { say "failed: $*"; exit 1; }
 indent() { while IFS= read -r job_l || [ -n "$job_l" ]; do printf '    %s\n' "$job_l"; done; }
 # Every git command here runs in box's own repo, which agent cannot write; still, none runs a hook, an fsmonitor, an
 # ssh or askpass program, a signing program or the ext transport, and only this job's credential helper is asked.
-sg() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=false \
-  -c core.askPass=/bin/false -c protocol.ext.allow=never -c commit.gpgSign=false -c tag.gpgSign=false \
-  -c credential.helper= "$@"; }
+job_sg=(git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=false
+  -c core.askPass=/bin/false -c protocol.ext.allow=never -c commit.gpgSign=false -c tag.gpgSign=false
+  -c credential.helper=)
+sg() { "${job_sg[@]}" "$@"; }
 safe_git() { sg -C "$job_git" "$@"; }
-gh_git() { safe_git -c "credential.helper=$job_helper" "$@"; }
+# net SECS ARGS...: a git command that talks to GitHub, with this job's credential helper, under a time limit of SECS,
+# cut to the time left before job_end. Exit 124 when it ran out of time, or when no time was left to start it.
+net() {
+  local job_t=$1 job_left=$((job_end - SECONDS)); shift
+  [ "$job_left" -lt "$job_t" ] && job_t=$job_left
+  if [ "$job_t" -lt 5 ]; then say "note: no time was left for git $(net_verb "$@")"; return 124; fi
+  timeout -k "$job_grace" "$job_t" "${job_sg[@]}" -c "credential.helper=$job_helper" "$@"
+}
+net_verb() { while [ $# -gt 0 ]; do case "$1" in -c|-C) shift 2 ;; *) echo "$1"; return ;; esac; done; }
 # One step on agent's side, under a time limit. Its lines are printed indented, so none can pass for a box-job: line.
 # Afterwards every process of agent's is killed, so nothing it left running can print or write later.
 agent_step() {
   local job_secs=$1; shift
-  { timeout -k 30 "$job_secs" sudo -n -H -u agent -- "$job_runner" "$@" 2>&1; echo "$?" > "$HOME/job-step-exit"
+  { timeout -k "$job_grace" "$job_secs" sudo -n -H -u agent -- "$job_runner" "$@" 2>&1; echo "$?" > "$HOME/job-step-exit"
     sudo -n -H -u agent -- "$job_runner" stop </dev/null >/dev/null 2>&1; } | indent
   return "$(cat "$HOME/job-step-exit" 2>/dev/null || echo 125)"
 }
@@ -418,37 +538,71 @@ job_hand=$(mktemp -d "${TMPDIR:-/tmp}/box-job.XXXXXX") || fail "could not make t
 trap 'rm -rf "$job_hand"' EXIT
 
 say "cloning $job_repo"
-sg -c "credential.helper=$job_helper" clone -q --bare "$job_url" "$job_git" || fail "could not clone $job_repo"
+net @@CLONE_SECS@@ clone -q --bare "$job_url" "$job_git"; job_rc=$?
+[ "$job_rc" = 124 ] && fail "could not clone $job_repo (no end in @@CLONE_SECS@@ s)"
+[ "$job_rc" = 0 ] || fail "could not clone $job_repo"
 if ! safe_git cat-file -e "$job_start^{commit}" 2>/dev/null; then
-  gh_git fetch -q "$job_url" "$job_start" || fail "could not fetch $job_start from $job_repo"
+  net @@FETCH_SECS@@ -C "$job_git" fetch -q "$job_url" "$job_start"; job_rc=$?
+  [ "$job_rc" = 124 ] && fail "could not fetch $job_start from $job_repo (no end in @@FETCH_SECS@@ s)"
+  [ "$job_rc" = 0 ] || fail "could not fetch $job_start from $job_repo"
 fi
 safe_git update-ref "refs/heads/$job_branch" "$job_start" || fail "could not make the branch $job_branch"
-# The hand-off folder is box's. agent may read the starting bundle and write the two empty files, nothing more.
+# The hand-off folder is box's. agent may read the starting bundle; it gets three empty files to write only after
+# its run, when every process of its own is gone, so only box-agent's save step writes them, each to a size limit.
 safe_git bundle create -q "$job_hand/start.bundle" "refs/heads/$job_branch" || fail "could not hand the repo to the agent"
-: > "$job_hand/report.md" && : > "$job_hand/out.bundle" || fail "could not make the hand-off files"
-chmod 755 "$job_hand" && chmod 644 "$job_hand/start.bundle" && chmod 666 "$job_hand/report.md" "$job_hand/out.bundle" \
-  || fail "could not open the hand-off folder to the agent"
+chmod 755 "$job_hand" && chmod 644 "$job_hand/start.bundle" || fail "could not open the hand-off folder to the agent"
 
 say "setting up the agent"
-agent_step 600 setup "$job_hand/start.bundle" "$job_branch" </dev/null || fail "could not set up the agent (the box-agent lines above say why)"
+agent_step @@SETUP_SECS@@ setup "$job_hand/start.bundle" "$job_branch" </dev/null || fail "could not set up the agent (the box-agent lines above say why)"
 
 say "agent starting as the user agent, for up to $job_limit s"
-printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | agent_step "$((job_limit + 60))" run "$job_limit" "$job_tools" "$job_prompt"
+printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | agent_step "$((job_limit + @@RUN_EXTRA@@))" run "$job_limit" "$job_tools" "$job_prompt"
 job_exit=$?
 say "agent stopped (exit $job_exit)"
 
-agent_step 300 save "$job_hand/report.md" "$job_hand/out.bundle" "$job_start" "$job_leftover" </dev/null
+for job_f in report.md out.bundle out-2.bundle; do : > "$job_hand/$job_f" || fail "could not make the hand-off files"; done
+chmod 666 "$job_hand/report.md" "$job_hand/out.bundle" "$job_hand/out-2.bundle" || fail "could not open the hand-off files to the agent"
+agent_step @@SAVE_SECS@@ save "$job_hand/report.md" "$job_hand/out.bundle" "$job_hand/out-2.bundle" "$job_start" \
+  "$job_leftover" "$job_join" "$job_out_max" </dev/null
 job_save=$?
-case "$job_save" in
-  0) ;;
-  3) say "note: the work the agent left uncommitted could not be saved; its commits were" ;;
-  *) say "note: the agent's work could not be saved (step exit $job_save); the box-agent lines above say why" ;;
-esac
-if [ -s "$job_hand/out.bundle" ]; then
-  safe_git fetch -q "$job_hand/out.bundle" "+refs/box/out:refs/heads/$job_branch" \
-    || say "note: the agent's work could not be read back; the branch holds only the starting commit"
+[ "$job_save" = 4 ] && say "note: the agent's work is over $job_out_max bytes, the most that may come back from it"
+job_size=0
+for job_f in out.bundle out-2.bundle; do
+  job_n=$(wc -c < "$job_hand/$job_f" 2>/dev/null || echo 0)
+  if [ "$job_n" -gt "$job_out_max" ]; then : > "$job_hand/$job_f"; job_n=0; fi
+  job_size=$((job_size + job_n))
+done
+free_bytes() { df --output=avail -B1 "$HOME" 2>/dev/null | tail -n 1 | tr -dc 0-9; }
+job_free=$(free_bytes)
+if [ "$job_size" -gt 0 ] && [ -n "$job_free" ] && [ "$job_free" -lt "$((job_free_min + 2 * job_size))" ]; then
+  say "note: the box had $job_free bytes free, too few to read back the agent's work; every file of the agent's was deleted to make room"
+  agent_step @@CLEAR_SECS@@ clear </dev/null
+  job_free=$(free_bytes)
+  if [ -n "$job_free" ] && [ "$job_free" -lt "$((job_free_min + 2 * job_size))" ]; then
+    say "note: the box still has only $job_free bytes free; reading back the agent's work may fail"
+  fi
 fi
-[ "$(safe_git log -1 --format=%s "refs/heads/$job_branch")" = "$job_leftover" ] && say "committed the work the agent left uncommitted"
+# The last bundle the save step wrote holds the most: try it first.
+job_got=
+for job_f in out-2.bundle out.bundle; do
+  if [ -s "$job_hand/$job_f" ] && safe_git fetch -q "$job_hand/$job_f" "+refs/box/out:refs/heads/$job_branch"; then
+    job_got=$job_f; break
+  fi
+done
+if [ "$job_got" = out.bundle ] && [ -s "$job_hand/out-2.bundle" ]; then
+  say "note: the agent's commits came back, but the work it left uncommitted could not be read back"
+elif [ "$job_got" = out.bundle ] && [ "$job_save" != 0 ]; then
+  say "note: the agent's commits came back, but the work it left uncommitted could not be saved (the save step exited $job_save)"
+elif [ -z "$job_got" ] && [ "$job_save" != 0 ]; then
+  say "note: the agent's work could not be saved (the save step exited $job_save; the box-agent lines above say why)"
+elif [ -z "$job_got" ] && [ "$job_size" -gt 0 ]; then
+  say "note: the agent's work could not be read back; the branch holds only the starting commit"
+fi
+[ -n "$job_got" ] && safe_git log --format=%s "$job_start..refs/heads/$job_branch" 2>/dev/null | grep -qxF "$job_leftover" \
+  && say "committed the work the agent left uncommitted"
+if [ -n "$job_got" ] && [ "$(safe_git log -1 --format=%s "refs/heads/$job_branch")" = "$job_join" ]; then
+  say "note: the agent left its commits on more than one branch; the pull request holds them all, with the files of one (the checked-out one when it could)"
+fi
 
 job_first=$(head -n 1 "$job_hand/report.md" 2>/dev/null | tr -d '*#_` \t\r' | tr '[:upper:]' '[:lower:]')
 if [ "$job_exit" = 124 ] || [ "$job_exit" = 137 ]; then job_done=no; job_why="the agent ran out of time after $job_limit s"
@@ -469,14 +623,16 @@ job_commits=$(safe_git rev-list --count "$job_start..$job_tip" 2>/dev/null || ec
 say "head $job_tip"
 say "finished $job_done $job_why"
 say "report begins"
-if [ -s "$job_hand/report.md" ]; then indent < "$job_hand/report.md"; else echo "    (The agent wrote no report.)"; fi
+if [ -s "$job_hand/report.md" ]; then head -c 200000 "$job_hand/report.md" | indent; else echo "    (The agent wrote no report.)"; fi
 say "report ends"
 
 say "pushing $job_branch ($job_commits commits)"
 job_pushed=no
 for job_try in 1 2 3; do
-  if gh_git push -q "$job_url" "refs/heads/$job_branch:refs/heads/$job_branch"; then job_pushed=yes; break; fi
-  if [ "$job_try" != 3 ]; then say "note: push try $job_try of 3 failed; trying again"; sleep "$((job_pause * job_try))"; fi
+  net @@PUSH_SECS@@ -C "$job_git" push -q "$job_url" "refs/heads/$job_branch:refs/heads/$job_branch"; job_rc=$?
+  if [ "$job_rc" = 0 ]; then job_pushed=yes; break; fi
+  [ "$job_rc" = 124 ] && job_how="had no end in time" || job_how=failed
+  if [ "$job_try" != 3 ]; then say "note: push try $job_try of 3 $job_how; trying again"; sleep "$((job_pause * job_try))"; fi
 done
 if [ "$job_pushed" != yes ]; then
   bring_back
@@ -484,24 +640,33 @@ if [ "$job_pushed" != yes ]; then
 fi
 job_pr=$(BOX_API="$job_api" BOX_REPO="$job_repo" BOX_HEAD="$job_branch" BOX_BASE="$job_base" BOX_JOB="$job_text" \
   BOX_START="$job_start" BOX_DONE="$job_done" BOX_WHY="$job_why" BOX_REPORT="$job_hand/report.md" \
-  BOX_COMMITS="$job_commits" BOX_PAUSE="$job_pause" python3 -c "$job_pr_py") \
+  BOX_COMMITS="$job_commits" BOX_PAUSE="$job_pause" timeout -k "$job_grace" @@PR_SECS@@ python3 -c "$job_pr_py") \
   || fail "could not open the pull request (the branch $job_branch is pushed)"
 say "pr $job_pr"
 '''
 
 
 def job_command(*, repo: str, start: str, base: str, branch: str, job: str, agent_timeout: float,
-                git_base: str = GIT, api_base: str = API, pause: float = RETRY_PAUSE,
-                back_max: int = BUNDLE_BACK_MAX) -> str:
+                setup_timeout: float | None = None, git_base: str = GIT, api_base: str = API,
+                pause: float = RETRY_PAUSE, back_max: int = BUNDLE_BACK_MAX, limits: Limits = LIMITS,
+                out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES) -> str:
     """The script the box runs. It holds no secret. Every @@NAME@@ in SCRIPT is replaced in one pass, so a marker
-    inside a value (the job may quote one) is left as it is."""
+    inside a value (the job may quote one) is left as it is. setup_timeout is the box's time past the agent's own
+    (default: limits.budget()); the last push try ends limits.tail() before that runs out."""
+    if setup_timeout is None:
+        setup_timeout = limits.budget(pause)
     values = {
         "REPO": repo, "URL": f"{git_base.rstrip('/')}/{repo}.git",
         "GIT_HOST": urllib.parse.urlsplit(git_base).hostname or "", "START": start, "BASE": base, "BRANCH": branch,
         "JOB": job, "PROMPT": PROMPT.format(repo=repo, start=start, branch=branch, job=job.strip()),
         "LIMIT": str(int(agent_timeout)), "API": api_base, "HELPER": CREDENTIAL_HELPER, "PR_PY": PR_PY,
         "RUNNER": AGENT_RUNNER_PATH, "TOOLS": AGENT_TOOLS, "LEFTOVER": LEFTOVER_SUBJECT, "EMPTY": EMPTY_SUBJECT,
-        "PAUSE": str(int(pause)), "BACK_MAX": str(int(back_max)),
+        "PAUSE": str(int(pause)), "BACK_MAX": str(int(back_max)), "JOIN": JOIN_SUBJECT,
+        "OUT_MAX": str(int(out_max)), "FREE_MIN": str(int(free_min)), "GRACE": str(limits.grace),
+        "END": str(int(agent_timeout + setup_timeout) - limits.tail()),
+        "CLONE_SECS": str(limits.clone), "FETCH_SECS": str(limits.fetch), "SETUP_SECS": str(limits.setup),
+        "RUN_EXTRA": str(limits.run_extra), "SAVE_SECS": str(limits.save), "CLEAR_SECS": str(limits.clear),
+        "PUSH_SECS": str(limits.push), "PR_SECS": str(limits.pr),
     }
     return PLACEHOLDER.sub(lambda m: shlex.quote(values[m.group(1)]), SCRIPT)
 
@@ -601,8 +766,9 @@ def save_bundle(chunks: list[str], branch: str, save_dir: Path) -> Path | None:
 
 
 def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[str, str], base: str | None = None,
-            branch: str | None = None, agent_timeout: float = 3600, setup_timeout: float = 1500, git_base: str = GIT,
-            api_base: str = API, retry_pause: float = RETRY_PAUSE, save_dir: Path | None = None,
+            branch: str | None = None, agent_timeout: float = 3600, setup_timeout: float | None = None,
+            git_base: str = GIT, api_base: str = API, retry_pause: float = RETRY_PAUSE, save_dir: Path | None = None,
+            limits: Limits = LIMITS, out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES,
             box_opts: dict | None = None, out=None, err=None, now: datetime | None = None) -> JobResult:
     """Check with GitHub, then rent a box that does the job and opens the pull request, then delete the box.
     Raises JobRefused before anything is rented; after that it never raises for a failed step."""
@@ -613,15 +779,17 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
         raise JobRefused(f"not set: {', '.join(missing)}")
     check_job(text)
     branch = branch or new_branch(now)
+    if setup_timeout is None:
+        setup_timeout = limits.budget(retry_pause)
+    sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
+                 pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min)
     # The size, before GitHub is asked: the script's size does not depend on the answers but for the sha's length.
-    probe = job_command(repo=repo, start="0" * 40, base=base or "main", branch=branch, job=text,
-                        agent_timeout=agent_timeout, git_base=git_base, api_base=api_base, pause=retry_pause)
+    probe = job_command(repo=repo, start="0" * 40, base=base or "main", branch=branch, job=text, **sizes)
     if len(probe.encode("utf-8")) > SCRIPT_MAX_BYTES:
         raise JobRefused(f"the box's script would be {len(probe.encode('utf-8'))} bytes, over the {SCRIPT_MAX_BYTES} "
                          "it may be. Shorten the job")
     sha, base = github.check(repo, commit, base)
-    command = job_command(repo=repo, start=sha, base=base, branch=branch, job=text, agent_timeout=agent_timeout,
-                          git_base=git_base, api_base=api_base, pause=retry_pause)
+    command = job_command(repo=repo, start=sha, base=base, branch=branch, job=text, **sizes)
     sent = {n: secrets[n] for n in SECRETS}  # the only GitHub credential that goes to the box is GITHUB_TOKEN_BOX
     opts = dict(box_opts or {})
     opts.update(secrets=sent, cmd_timeout=agent_timeout + setup_timeout, out=_HideBundle(out),

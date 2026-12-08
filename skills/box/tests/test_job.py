@@ -173,6 +173,15 @@ case "$FAKE_CLAUDE" in
   wreck)   commit; printf 'Finished: no\nI broke the repo.\n' > "$HOME/job-report.md"; cd ..; rm -rf repo; exit 1 ;;
   detached) commit; git checkout -q --detach; printf 'loose\n' > loose.txt; git add loose.txt; git commit -q -m "Commit on a detached head"
             printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"; exit 0 ;;
+  orphan)  commit; git checkout -q --orphan fresh; printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"; exit 0 ;;
+  side-only) start=$(git rev-parse HEAD); git checkout -q -b side; printf 'side\n' > side.txt; git add side.txt
+           git commit -q -m "Side work"; git checkout -q --detach "$start"
+           printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"; exit 0 ;;
+  two-branches) start=$(git rev-parse HEAD); commit; git checkout -q -b side "$start"; printf 'side\n' > side.txt
+           git add side.txt; git commit -q -m "Side work"; git checkout -q --detach "$start"
+           printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"; exit 0 ;;
+  big)     commit; head -c 300000 /dev/urandom > noise.bin; git add noise.bin; git commit -q -m "Big"
+           printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"; exit 0 ;;
 esac
 '''
 
@@ -199,13 +208,18 @@ shift
 if [ "${1:-}" = stop ]; then echo stop >> "$FAKE_LOGS/agent-stops.log"; exit 0; fi
 exec env -i HOME="$FAKE_AGENT_HOME" PATH="$FAKE_BIN:/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 FAKE_UID=1001 \
   FAKE_LOGS="$FAKE_LOGS" FAKE_CLAUDE="$FAKE_CLAUDE" GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+  FAKE_GIT_HANG="${FAKE_AGENT_GIT_HANG:-}" \
   bash "$FAKE_RUNNER" "$@"
 '''
 
 
 def logging_wrapper(real: str, log: Path) -> str:
-    """A stand-in for a box tool that writes its command line to a log off the box's disk, then runs the real one."""
-    return f'#!/bin/bash\nprintf "%s\\0" "$0" "$@" >> {log}\nprintf "\\n" >> {log}\nexec {real} "$@"\n'
+    """A stand-in for a box tool that writes its command line to a log off the box's disk, then runs the real one.
+    When FAKE_GIT_HANG names a word on its command line (`push`, `clone`, `-A`), it hangs instead, as a stalled
+    connection or a slow disk would, holding no pipe of its caller's."""
+    hang = ('if [ -n "${FAKE_GIT_HANG:-}" ]; then for a in "$@"; do [ "$a" = "$FAKE_GIT_HANG" ] && '
+            'exec sleep 30 </dev/null >/dev/null 2>&1; done; fi\n')
+    return f'#!/bin/bash\nprintf "%s\\0" "$0" "$@" >> {log}\nprintf "\\n" >> {log}\n{hang}exec {real} "$@"\n'
 
 
 @pytest.fixture
@@ -273,7 +287,7 @@ def jw(tmp_path, monkeypatch):
                         ssh_class=lambda *a: FakeSsh(*a, home=home, bin_dir=bin_dir))
         res = job.run_job(repo, commit, job_text, github=job.GitHub(GH_TOKEN, api=gh.url),
                           secrets={"GITHUB_TOKEN_BOX": GH_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN": OAUTH},
-                          agent_timeout=agent_timeout, setup_timeout=30, git_base=f"file://{root}", api_base=gh.url,
+                          agent_timeout=agent_timeout, git_base=f"file://{root}", api_base=gh.url,
                           retry_pause=0, save_dir=here, box_opts=box_opts, out=out, err=err, **kw)
         return res, out.getvalue(), err.getvalue(), account
     go.home, go.here, go.logs, go.gh, go.root, go.tmp = home, here, logs, gh, root, tmp_path
@@ -728,3 +742,148 @@ def test_main_exit_codes(monkeypatch, finished, pr, gone, code):
     assert job.main(["--repo", REPO, "--commit", "main", "--job", "do it", "--timeout", "120"]) == code
     assert seen["secrets"] == {"GITHUB_TOKEN_BOX": GH_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN": OAUTH}
     assert seen["agent_timeout"] == 120 and seen["text"] == "do it"
+
+
+# ---------------------------------------------------------------- fix round 2: no committed work is lost
+
+def test_commits_left_when_the_agent_checks_out_a_branch_with_no_commit_come_back(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "orphan")  # `git checkout --orphan`: HEAD has no commit, its work is on a branch
+    res, out, err, account = jw()
+    assert res.code == job.OK, out + err
+    assert branch_log(jw, res) == ["Add made-up fruit", "Start"]
+    assert git("show", f"refs/heads/{res.branch}:fruit.txt", cwd=jw.gh.bare(REPO)).startswith("apple")
+
+
+def test_commits_on_a_branch_come_back_when_the_head_is_left_at_the_start(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "side-only")
+    res, out, err, account = jw()
+    assert res.code == job.OK, out + err
+    assert branch_log(jw, res) == ["Side work", "Start"]
+    assert not any("more than one branch" in n for n in res.notes)
+
+
+def test_commits_on_two_branches_both_come_back_and_a_note_says_so(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "two-branches")
+    res, out, err, account = jw()
+    assert res.code == job.OK, out + err
+    log = branch_log(jw, res)
+    assert log[0] == job.JOIN_SUBJECT and set(log[1:]) == {"Add made-up fruit", "Side work", "Start"}
+    assert git("rev-list", "--count", f"{jw.start}..refs/heads/{res.branch}", cwd=jw.gh.bare(REPO)) == "3"
+    assert any("more than one branch" in n for n in res.notes)
+
+
+def test_commits_come_back_when_the_look_for_uncommitted_work_runs_out_of_time(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "timeout")      # a commit, and a file it never committed
+    monkeypatch.setenv("FAKE_AGENT_GIT_HANG", "-A")  # the save step's `git add -A` never ends
+    res, out, err, account = jw(agent_timeout=1, limits=job.Limits(save=3, grace=1))
+    assert res.code == job.UNFINISHED, out + err
+    assert branch_log(jw, res) == ["Add made-up fruit", "Start"]
+    assert any("commits came back, but the work it left uncommitted could not be saved (the save step exited 124)"
+               in n for n in res.notes), res.notes
+
+
+# ---------------------------------------------------------------- fix round 2: every network call has an end
+
+def test_a_push_that_never_ends_is_cut_off_tried_again_and_the_work_comes_back(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_GIT_HANG", "push")
+    res, out, err, account = jw(limits=job.Limits(push=2, grace=1))
+    assert res.code == job.NO_PR and "could not push" in res.why, out + err
+    assert [n for n in res.notes if "had no end in time" in n] == ["push try 1 of 3 had no end in time; trying again",
+                                                                   "push try 2 of 3 had no end in time; trying again"]
+    assert res.saved and res.saved.exists() and res.box.gone and account.ours() == []
+    assert res.box.seconds < 30
+
+
+def test_a_clone_that_never_ends_is_cut_off_and_said_plainly(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_GIT_HANG", "clone")
+    res, out, err, account = jw(limits=job.Limits(clone=2, grace=1))
+    assert res.code == job.NO_PR, out + err
+    assert f"could not clone {REPO} (no end in 2 s)" in res.why
+    assert res.box.gone and res.box.seconds < 30
+
+
+def test_no_push_starts_once_the_time_kept_for_it_is_gone_and_the_work_comes_back(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "timeout")  # the agent uses its 4 s; then 3 s are left before the push's end
+    lim = job.Limits(pr=1, grace=1, back=1)
+    res, out, err, account = jw(agent_timeout=4, setup_timeout=7, limits=lim)
+    assert res.code == job.NO_PR and "could not push" in res.why, out + err
+    assert res.notes.count("no time was left for git push") == 3
+    assert not (jw.logs / "box-argv.log").read_text().count("\0push\0")
+    assert res.saved and res.saved.exists() and res.box.gone
+
+
+def test_the_box_s_time_is_the_sum_of_its_limits_and_the_skill_says_it(monkeypatch):
+    assert job.SETUP_TIMEOUT == job.LIMITS.budget() == 2700
+    skill = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
+    assert f"{job.SETUP_TIMEOUT} s more" in skill
+    for secs in (job.LIMITS.clone, job.LIMITS.push, job.LIMITS.setup, job.LIMITS.save, job.LIMITS.pr):
+        assert f"{secs} s" in skill
+    seen = {}
+    monkeypatch.setattr(job.box, "run_box", lambda cmd, **kw: seen.update(kw, cmd=cmd) or box.Result(
+        code=1, output="", gone=True, label="l", box_id="x"))
+
+    class Gh:
+        def check(self, repo, commit, base):
+            return "c" * 40, "main"
+    job.run_job(REPO, "main", "x", github=Gh(), secrets={"GITHUB_TOKEN_BOX": "t", "CLAUDE_CODE_OAUTH_TOKEN": "o"},
+                agent_timeout=100, out=io.StringIO())
+    assert seen["cmd_timeout"] == 100 + job.SETUP_TIMEOUT
+    assert f"job_end={100 + job.SETUP_TIMEOUT - job.LIMITS.tail()}\n" in seen["cmd"]
+    for word in ("clone", "fetch", "push"):  # each network git call goes through net(), under `timeout`
+        assert f" {word} -q" in seen["cmd"]
+        assert all(ln.lstrip().startswith("net ") for ln in seen["cmd"].splitlines()
+                   if f" {word} -q" in ln and "$job_url" in ln)
+    assert "timeout -k" in seen["cmd"] and 'python3 -c "$job_pr_py"' in seen["cmd"]
+
+
+# ---------------------------------------------------------------- fix round 2: box-agent's folder
+
+def test_box_agent_works_from_its_own_home_whatever_folder_sudo_left_it_in(tmp_path):
+    runner = tmp_path / "box-agent"
+    runner.write_text(job.AGENT_RUNNER)
+    home = tmp_path / "agent-home"
+    home.mkdir()
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    git("init", "-q", "-b", "main", cwd=seed)
+    (seed / "a.txt").write_text("made up\n")
+    git("add", "a.txt", cwd=seed)
+    git("commit", "-q", "-m", "Start", cwd=seed)
+    git("bundle", "create", "-q", str(tmp_path / "start.bundle"), "main", cwd=seed)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "claude").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "claude").chmod(0o755)
+    env = {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": str(tmp_path / "none")}
+    # sudo keeps the caller's folder, which agent cannot read (here: one that is gone, which git also cannot use)
+    r = subprocess.run(["bash", "-c", 'mkdir gone && cd gone && rmdir ../gone && exec bash "$0" setup "$1" main',
+                        str(runner), str(tmp_path / "start.bundle")], cwd=tmp_path, env=env, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (home / "repo" / "a.txt").read_text() == "made up\n"
+
+
+# ---------------------------------------------------------------- fix round 2: what agent writes for box is capped
+
+def test_work_over_the_size_limit_does_not_come_back_and_a_note_says_so(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "big")
+    res, out, err, account = jw(out_max=100_000)
+    assert res.code == job.OK, out + err
+    assert "the agent's work is over 100000 bytes, the most that may come back from it" in res.notes
+    assert any("the agent's work could not be saved (the save step exited 4" in n for n in res.notes)
+    assert branch_log(jw, res) == [job.EMPTY_SUBJECT, "Start"]
+    assert "Done." in jw.gh.pulls[0]["body"]
+
+
+def test_a_box_short_of_space_deletes_the_agent_s_files_before_it_reads_the_work_back(jw, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "timeout")
+    res, out, err, account = jw(agent_timeout=1, free_min=10 ** 18)
+    assert res.code == job.UNFINISHED, out + err
+    assert any("too few to read back the agent's work; every file of the agent's was deleted" in n for n in res.notes)
+    assert any("still has only" in n for n in res.notes)
+    assert list(jw.agent_home.iterdir()) == []
+    # the work still came back: the commit and what it left uncommitted
+    assert branch_log(jw, res) == [job.LEFTOVER_SUBJECT, "Add made-up fruit", "Start"]
+    calls = [rec.split("\0")[:-1] for rec in (jw.logs / "sudo-argv.log").read_text().split("\x1e") if rec]
+    assert [c[c.index("--") + 2] for c in calls if "-l" not in c][-4:] == ["save", "stop", "clear", "stop"]

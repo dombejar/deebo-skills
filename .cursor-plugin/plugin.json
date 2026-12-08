@@ -1,7 +1,7 @@
 {
   "name": "deebo-skills",
   "displayName": "deebo-skills",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Dom Bejar's personal agent skills: coordinate long builds, walk through an app, draft and verify charts, take in content, and choose a Claude account. Installable in Cursor and Claude Code.",
   "author": {
     "name": "Dominic Bejar",
