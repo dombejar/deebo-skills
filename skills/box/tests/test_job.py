@@ -17,6 +17,7 @@ import base64
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -834,6 +835,56 @@ def test_the_box_s_time_is_the_sum_of_its_limits_and_the_skill_says_it(monkeypat
         assert all(ln.lstrip().startswith("net ") for ln in seen["cmd"].splitlines()
                    if f" {word} -q" in ln and "$job_url" in ln)
     assert "timeout -k" in seen["cmd"] and 'python3 -c "$job_pr_py"' in seen["cmd"]
+
+
+# ---------------------------------------------------------------- the sweep's limit (HQ #213) covers a job's box
+
+def _limit_seen(monkeypatch, agent_timeout, box_opts=None):
+    seen, asked = {}, []
+    monkeypatch.setattr(job.box, "run_box", lambda cmd, **kw: seen.update(kw) or box.Result(
+        code=1, output="", gone=True, label="l", box_id="x"))
+
+    class Gh:
+        def check(self, repo, commit, base):
+            asked.append(repo)
+            return "c" * 40, "main"
+    job.run_job(REPO, "main", "x", github=Gh(), secrets={"GITHUB_TOKEN_BOX": "t", "CLAUDE_CODE_OAUTH_TOKEN": "o"},
+                agent_timeout=agent_timeout, box_opts=box_opts, out=io.StringIO())
+    return seen, asked
+
+
+def test_a_default_job_s_box_gets_a_limit_that_outlives_its_whole_run(monkeypatch):
+    seen, _ = _limit_seen(monkeypatch, 3600)
+    assert seen["cmd_timeout"] == 3600 + 2700
+    # 900 s up + 6300 s run + 180 s gone + 45 s unseen = 7425 s -> 124 min, + 15 = 139, past the default 120
+    assert seen["limit"] == 139 > box.DEFAULT_LIMIT_MIN
+    assert seen["limit"] * 60 >= 900 + seen["cmd_timeout"] + 180 + 45
+    assert box.box_limit(seen["limit"], up_timeout=900, cmd_timeout=seen["cmd_timeout"]) == 139  # run_box agrees
+    assert "box-limit-139m" in box.mark(box.datetime.now(box.timezone.utc), "0" * 12, seen["limit"])[1]
+
+
+def test_a_short_job_s_box_keeps_the_sweep_s_default(monkeypatch):
+    seen, _ = _limit_seen(monkeypatch, 100)  # 900 + 2800 + 225 s -> 66 min, + 15 = 81, under 120
+    assert seen["limit"] is None
+
+
+@pytest.mark.parametrize("agent_timeout, opts, said", [
+    (86400, None, "at most 1440 min"),
+    (3600, {"limit": 60}, "a limit of 60 min is shorter than this job's timeouts need (139 min)"),
+])
+def test_a_limit_that_does_not_fit_stops_the_job_before_github_is_asked(monkeypatch, agent_timeout, opts, said):
+    with pytest.raises(job.JobRefused, match=re.escape(said)):
+        _limit_seen(monkeypatch, agent_timeout, opts)
+
+
+def test_job_py_s_limit_reaches_the_box(monkeypatch):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    seen = {}
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: seen.update(kw) or (_ for _ in ()).throw(job.JobRefused("x")))
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--limit", "300"]) == job.NOTHING_RENTED
+    assert seen["box_opts"]["limit"] == 300
 
 
 # ---------------------------------------------------------------- fix round 2: box-agent's folder

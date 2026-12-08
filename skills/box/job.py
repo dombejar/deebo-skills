@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import inspect
 import json
 import os
 import re
@@ -765,6 +766,23 @@ def save_bundle(chunks: list[str], branch: str, save_dir: Path) -> Path | None:
     return path
 
 
+_BOX_DEFAULTS = {k: p.default for k, p in inspect.signature(box.run_box).parameters.items()}
+
+
+def box_limit(agent_timeout: float, setup_timeout: float, opts: dict) -> int | None:
+    """The minutes the sweep (sweep.py, HQ #213) lets this job's box live, or None for its default (120). The box's
+    command runs for agent_timeout + setup_timeout, so the default covers a job only when the agent has under about
+    an hour; a longer job gets a limit tag of its own. A limit in opts shorter than that, or a job past the 24-hour
+    cap, is refused before anything is rented or GitHub is asked. Raises JobRefused."""
+    get = lambda k: opts.get(k, _BOX_DEFAULTS[k])  # noqa: E731
+    try:
+        return box.box_limit(opts.get("limit"), up_timeout=get("up_timeout"), cmd_timeout=agent_timeout + setup_timeout,
+                             gone_timeout=get("gone_timeout"), unseen_wait=get("unseen_wait"),
+                             unseen_tries=get("unseen_tries"))
+    except box.BoxError as e:
+        raise JobRefused(str(e)) from None
+
+
 def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[str, str], base: str | None = None,
             branch: str | None = None, agent_timeout: float = 3600, setup_timeout: float | None = None,
             git_base: str = GIT, api_base: str = API, retry_pause: float = RETRY_PAUSE, save_dir: Path | None = None,
@@ -781,6 +799,8 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     branch = branch or new_branch(now)
     if setup_timeout is None:
         setup_timeout = limits.budget(retry_pause)
+    opts = dict(box_opts or {})
+    opts["limit"] = box_limit(agent_timeout, setup_timeout, opts)
     sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
                  pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min)
     # The size, before GitHub is asked: the script's size does not depend on the answers but for the sha's length.
@@ -791,7 +811,6 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     sha, base = github.check(repo, commit, base)
     command = job_command(repo=repo, start=sha, base=base, branch=branch, job=text, **sizes)
     sent = {n: secrets[n] for n in SECRETS}  # the only GitHub credential that goes to the box is GITHUB_TOKEN_BOX
-    opts = dict(box_opts or {})
     opts.update(secrets=sent, cmd_timeout=agent_timeout + setup_timeout, out=_HideBundle(out),
                 agent_runner=AGENT_RUNNER)
     if err is not None:
@@ -858,6 +877,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan", default=box.PLAN)
     ap.add_argument("--os", type=int, default=box.OS_ID, dest="os_id")
     ap.add_argument("--up-timeout", type=float, default=900, help="seconds to rent the box and reach ssh")
+    ap.add_argument("--limit", type=int, default=None, metavar="MINUTES",
+                    help=f"minutes the sweep lets this box live (default {box.DEFAULT_LIMIT_MIN}, or longer when "
+                         f"the timeouts need it; at most {box.MAX_LIMIT_MIN})")
     a = ap.parse_args(argv)
 
     missing = [t for t in ("vultr-cli", "ssh", "ssh-keygen") if not box.shutil.which(t)]
@@ -877,7 +899,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         jr = run_job(a.repo, a.commit, text, github=GitHub(secrets["GITHUB_TOKEN_BOX"], api=API), secrets=secrets,
                      base=a.base, agent_timeout=a.timeout,
-                     box_opts=dict(region=a.region, plan=a.plan, os_id=a.os_id, up_timeout=a.up_timeout))
+                     box_opts=dict(region=a.region, plan=a.plan, os_id=a.os_id, up_timeout=a.up_timeout,
+                                   limit=a.limit))
     except JobRefused as e:
         print(f"job: {e}. Nothing was rented.", file=sys.stderr)
         return NOTHING_RENTED

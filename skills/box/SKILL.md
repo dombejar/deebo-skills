@@ -4,7 +4,8 @@ description: >-
   Rent a Vultr server for one job: one command rents it, runs a shell command or a headless Claude agent on it as a
   non-root user, prints the output, exits with the command's code, and deletes the server. Use when a session or
   script needs a clean throwaway Linux machine, or an agent run away from this machine. `job.py` has an agent on a
-  box do a job on a GitHub repo and open a pull request.
+  box do a job on a GitHub repo and open a pull request. `sweep.py` deletes any box past its time limit, hourly on
+  hq-bot, and tells Dom.
 ---
 # Box
 
@@ -18,7 +19,7 @@ python3 $SKILL_DIR/box.py agent --prompt "Use Bash to print the kernel name, the
 
 `agent` installs Claude Code on the box with its official install script and runs `claude -p <prompt> --allowedTools Bash`, with its input closed. It needs `CLAUDE_CODE_OAUTH_TOKEN` in the environment, and passes it to the box as a secret.
 
-Options for both: `--secret NAME` (repeat it), `--region` (default `lax`), `--plan` (default `vc2-2c-4gb`), `--os` (default `2284`, Ubuntu 24.04), `--timeout` (seconds the command may run, default 1800), `--up-timeout` (seconds to rent the box and reach SSH, default 900).
+Options for both: `--secret NAME` (repeat it), `--region` (default `lax`), `--plan` (default `vc2-2c-4gb`), `--os` (default `2284`, Ubuntu 24.04), `--timeout` (seconds the command may run, default 1800), `--up-timeout` (seconds to rent the box and reach SSH, default 900), `--limit` (minutes the sweep lets this box live; see The sweep).
 
 The command's output goes to stdout. The box's own messages go to stderr, each starting `box:`, with the time each step took.
 
@@ -44,7 +45,7 @@ The Vultr key works only from the IP addresses on its allowed list. From any oth
 
 ## What it costs
 
-The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angeles. Vultr bills a server until it is deleted, whether or not anything runs on it. A run of a few minutes costs a few cents at most (the first real run took 1.8 minutes, start to delete). A box left behind costs about $0.72 a day, which is why the delete is confirmed and the box carries a mark for the sweep (HQ #213).
+The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angeles. Vultr bills a server until it is deleted, whether or not anything runs on it. A run of a few minutes costs a few cents at most (the first real run took 1.8 minutes, start to delete). A box left behind costs about $0.72 a day, which is why the delete is confirmed and the sweep deletes any box past its limit (HQ #213).
 
 ## The host key: how a caller knows it reached the right box
 
@@ -68,9 +69,57 @@ Each run also makes a fresh client key. The box's only login is the user `box`, 
 Every box carries a mark that says it is a box and when it was made:
 
 - tags `box` and `box-made-<time>`, for example `box-made-20261208t153012z` (UTC);
-- the label `box-<the same time>-<12 hex digits>`.
+- the label `box-<the same time>-<12 hex digits>`;
+- only when the box has a limit of its own: the tag `box-limit-<minutes>m`.
 
-`made_at(instance)` in `box.py` reads it, and returns nothing unless all three parts are there and agree. Live servers have plain labels and never carry the mark (`decisions.md`, 2026-12-07).
+`made_at(instance)` in `box.py` reads it, and returns nothing unless the first three parts are there and agree. Live servers have plain labels and never carry the mark (`decisions.md`, 2026-12-07).
+
+## The sweep
+
+A box left behind costs money until it is deleted. `$SKILL_DIR/sweep.py` lists the whole account, every page, and deletes every box older than its limit, then lists again until Vultr no longer shows it. It prints one line for each box it deleted, kept or could not delete.
+
+```
+python3 $SKILL_DIR/sweep.py --dry-run        # say what it would delete; delete and tell nothing
+python3 $SKILL_DIR/sweep.py                  # delete, and tell Dom
+```
+
+- **Only boxes.** A server is a box only when `made_at` reads the whole mark. Every other server is left alone, whatever its age or name. The sweep only lists and deletes; it deletes by id.
+- **The limit.** The default is 120 minutes (`DEFAULT_LIMIT_MIN` in `box.py`); `--default-limit` changes it for one sweep. A caller sets another limit for one box with `box.py --limit MINUTES` (or `run_box(limit=...)`), which writes the tag `box-limit-<minutes>m`. A box must outlive its own job: when `--up-timeout` plus `--timeout` (and the cleanup's time, plus 15 minutes) need longer than 120 minutes, `box.py` writes that limit by itself, and it refuses a `--limit` shorter than that before renting anything. No limit may pass 24 hours.
+- **Telling Dom.** When the sweep deletes a box or fails, it sends one plain-text POST to `$BOX_SWEEP_NOTIFY_URL`: an [ntfy](https://ntfy.sh) topic, which Dom reads in the ntfy phone app. It is the simplest channel that reaches his phone from a server: one HTTPS call from the standard library, no account, no library, nothing to sign in to or renew. The topic's name works as its password, so make it long and random; the message holds box labels and ids, never a key. `$BOX_SWEEP_NOTIFY_TOKEN`, when set, goes as a Bearer token, for a reserved topic.
+- **No way to tell Dom, no sweep.** With `$BOX_SWEEP_NOTIFY_URL` unset, empty, still env.example's placeholder, or not an http(s) URL, the sweep stops at the start with `FAILED before it started` on stderr and exit 1, before it lists or deletes anything. `--dry-run` needs no URL. When the alert cannot send (no URL, or ntfy down), it says `COULD NOT TELL DOM` in its journal (`journalctl -u box-sweep-alert.service`) and exits 1; nothing tells Dom of that, so step 6 below checks the URL by hand.
+- **A server it cannot read.** A server that carries the whole mark but whose time is not a real date (such as month 13), or one not shaped like a Vultr server, is left alone and named in the notice as a failure; the rest of the account is still swept. It is named again every hour until someone fixes or deletes it by hand.
+- **Exit codes.** 0 done (Dom heard of any delete). 1 failed, and Dom was not told. 3 failed, and Dom was told.
+
+### The schedule on hq-bot
+
+The sweep runs every hour on the bot server `hq-bot` (`decisions.md`, 2026-12-07), from the systemd units in `$SKILL_DIR/systemd/`. A box left behind lives at most its limit plus about an hour. `box-sweep.service` reads the Vultr key from Doppler with a service token, so it needs no one's terminal. When the service fails for any reason (Doppler, Vultr, a crash, a time-out), `OnFailure=` starts `box-sweep-alert.service`, which tells Dom, unless the sweep already did (exit 3). The alert reads only the notify URL from the env file, so it works when Doppler does not. It needs systemd 251 or later to see the sweep's exit code (Ubuntu 24.04 has 255; `hq-bot` runs Ubuntu 26.04.1, with a systemd well past 251); on an older systemd, a failure the sweep already told Dom about is told twice.
+
+Install, as root on `hq-bot`:
+
+1. Tools: `apt-get install -y python3`, the Doppler CLI from its apt source ([Doppler's install page](https://docs.doppler.com/docs/cli)), and `vultr-cli` 3.4.0 from its GitHub release, put at `/usr/local/bin/vultr-cli`.
+2. In Vultr (Account, API), add `hq-bot`'s public IP to the key's allowed list.
+3. In Doppler, make a read-only service token on a config that holds `VULTR_API_KEY`. A service token reads every secret in its config, so the narrowest is a project of its own that holds only `VULTR_API_KEY`.
+4. In ntfy, pick a long random topic and subscribe to it in the app.
+5. The user, the code and the settings:
+   ```
+   useradd --system --no-create-home --shell /usr/sbin/nologin box-sweep
+   install -d -m 755 /srv/box-sweep
+   install -m 644 skills/box/box.py skills/box/sweep.py /srv/box-sweep/        # from a deebo-skills checkout
+   install -d -m 700 /etc/box-sweep
+   install -m 600 skills/box/systemd/env.example /etc/box-sweep/env            # then fill in the two values
+   install -m 644 skills/box/systemd/box-sweep*.service skills/box/systemd/box-sweep.timer /etc/systemd/system/
+   systemctl daemon-reload
+   ```
+6. Check it by hand: `systemctl start box-sweep.service`, then `journalctl -u box-sweep.service -n 20`. It should list the account and delete nothing that is not a box.
+   Then check the alert reaches Dom: `systemctl start box-sweep-alert.service`. His phone shows `Box sweep on hq-bot FAILED` with `result unknown, exit unknown` (that is this test), and `journalctl -u box-sweep-alert.service -n 5` shows `told Dom`, not `COULD NOT TELL DOM`.
+7. Turn the schedule on: `systemctl enable --now box-sweep.timer`, and check `systemctl list-timers box-sweep.timer`.
+8. Add a row for the sweep to `hq-bot`'s "What runs here" in HQ's `machines/`.
+
+To update, copy the two files again. To stop it, `systemctl disable --now box-sweep.timer`.
+
+### A login that cannot touch the other servers
+
+Vultr has none that fits (checked against Vultr's docs, 2026-12-08). Its older sub-users get account-wide permissions ("Manage Servers", "Deploy New Servers"): a sub-user that may delete a box may delete every server. Its newer IAM can scope a policy to resource UUIDs, or `*`, and to nothing else: no tags, no conditions. A box's UUID does not exist until it is made, so no policy can say "only boxes". The nearest is a user allowed `compute.instance.*` on `*` with a Deny on each live server's UUID, which Vultr's docs do not say wins over the Allow, and which must be updated by hand for every new live server. A wall that holds is a second Vultr account for boxes only. Until then the mark is the guard.
 
 ## Secrets
 
@@ -84,7 +133,7 @@ Every box carries a mark that says it is a box and when it was made:
 python3 $SKILL_DIR/job.py --repo OWNER/NAME --commit main --job "Add a NOTES.md that lists three made-up fruit."
 ```
 
-Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout` as for `box.py`.
+Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout`, `--limit` as for `box.py`.
 
 It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in the environment. `GITHUB_TOKEN_BOX` is a fine-grained token Dom makes: only the repos he picks, read and write on code and pull requests, read on issues, with an end date. It is in Doppler, project `brain`, config `prd`.
 
@@ -97,7 +146,7 @@ What happens:
 5. If the push fails all three times, the work comes back to this machine: the box prints it as a bundle, and `job.py` saves it in the current folder as `box-job-<time>-<hex>.bundle`. The `job:` lines give the commit's sha and the `git fetch` line that gets it, in a clone of the repo. A bundle over 50 MB does not come back, and a line says so.
 6. The box is deleted and confirmed gone.
 
-Every step that waits on the network or on the agent has a time limit, so a stalled connection cannot use up the box's time before the work is saved. The box gets 2700 s more than `--timeout`, the sum of these limits: 300 s to clone the repo, 120 s to fetch a commit by its sha, 600 s to set up the agent (install Claude Code), 60 s past the agent's own time, 300 s to save its work, 60 s to delete its files when space is short, 120 s for each of the three push tries with 10 s and 20 s between them, and 300 s to open the pull request; 30 s after each limit for the step to stop; and 270 s to bring the work back and for the box's own short steps. The clone, the fetch and each push run under `timeout`, cut to the time left before the last 600 s, which are kept for the pull request or for bringing the work back. A push that has no time left does not start, and the work comes back as in step 5.
+Every step that waits on the network or on the agent has a time limit, so a stalled connection cannot use up the box's time before the work is saved. The box gets 2700 s more than `--timeout`, the sum of these limits: 300 s to clone the repo, 120 s to fetch a commit by its sha, 600 s to set up the agent (install Claude Code), 60 s past the agent's own time, 300 s to save its work, 60 s to delete its files when space is short, 120 s for each of the three push tries with 10 s and 20 s between them, and 300 s to open the pull request; 30 s after each limit for the step to stop; and 270 s to bring the work back and for the box's own short steps. The clone, the fetch and each push run under `timeout`, cut to the time left before the last 600 s, which are kept for the pull request or for bringing the work back. A push that has no time left does not start, and the work comes back as in step 5. The sweep must not delete the box mid-job, so `job.py` works out the box's limit (see The sweep) from `--up-timeout` plus `--timeout` plus these 2700 s, before anything is rented or GitHub is asked: a job with the default hour gets the tag `box-limit-139m`, a job whose agent has under about 40 minutes keeps the sweep's 120, and a `--limit` too short for the job, or a job past 24 hours, is refused with exit 2.
 
 The report comes back on stdout: lines starting `job:` say whether the job finished and why, the pull request's link, the branch, the commit, any notes, and what the agent reported.
 
@@ -145,4 +194,4 @@ The command's own code shares these numbers. A command that itself exits 1, 2, 9
 
 ## Tests
 
-`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr. `test_job.py` also plays GitHub: a bare repo the box clones from and pushes to, an API server on 127.0.0.1, a fake `claude` that commits, fails, hangs or prints look-alike lines, and a `git` on the box that can hang, as a stalled connection would, to test the time limits. The agent runs through the real `box-agent` program, started by a fake `sudo` that allows only it, resets the environment and gives it a home of its own. The fake cannot change the user, so it notes `stop` rather than run it. No test calls GitHub.
+`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box, calls Vultr or sends a notice. `test_job.py` also plays GitHub: a bare repo the box clones from and pushes to, an API server on 127.0.0.1, a fake `claude` that commits, fails, hangs or prints look-alike lines, and a `git` on the box that can hang, as a stalled connection would, to test the time limits. The agent runs through the real `box-agent` program, started by a fake `sudo` that allows only it, resets the environment and gives it a home of its own. The fake cannot change the user, so it notes `stop` rather than run it. No test calls GitHub.
