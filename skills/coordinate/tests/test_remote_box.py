@@ -562,5 +562,202 @@ class BoxBuilder(unittest.TestCase):
         self.assertIn("On a box, do not push", brief)
         self.assertNotIn("Machine: box", (HERE.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8"))
 
+    # ------------------------------------------------------------ fix round 2
+
+    def fake_delete(self, *answers):
+        """delete_box played: each call takes the next answer (True: gone); the labels asked for are kept."""
+        answers, asked = list(answers), []
+        real = remote.delete_box
+
+        def delete(label, say):
+            asked.append(label)
+            ok = answers.pop(0)
+            if not ok:
+                say("BOX NOT CONFIRMED GONE: %s. the account could not be listed (made up)." % label)
+            return ok
+        remote.delete_box = delete
+        self.addCleanup(setattr, remote, "delete_box", real)
+        return asked
+
+    def kill_job(self):
+        """job.py killed: it deletes nothing, writes no done marker, and its way in stays."""
+        pid = int((self.home / "pid").read_text())
+        os.kill(pid, 9)
+        deadline = time.time() + 10
+        while remote.job_alive(pid) and time.time() < deadline:
+            time.sleep(0.05)
+        return pid
+
+    def started(self):
+        self.start()
+        self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
+
+    def test_status_reaches_box_none_once_a_later_stop_confirms_the_left_box_gone(self):
+        self.fake_delete(False, True)
+        self.started()
+        self.kill_job()
+        self.assertIn("NOT CONFIRMED GONE", self.stop())
+        self.assertIn("box=NOT CONFIRMED GONE", self.status())
+        self.assertIn("the box it left behind is deleted", self.stop())
+        log = (self.home / "logs" / "t-1-1.log").read_text()
+        self.assertRegex(log, r"\nbox: BOX CONFIRMED GONE: box-20261208t153012z-a1b2c3d4e5f6, the box job.py left\n")
+        st = self.status()
+        self.assertIn("box=none", st)
+        self.assertNotIn("NOT CONFIRMED", st.split("--- log")[0])
+
+    def test_a_doubtful_not_alive_never_deletes_a_live_box(self):
+        asked = self.fake_delete(True)
+        self.started()
+        real = remote.job_alive
+        remote.job_alive = lambda pid, start=None: None  # the check failed (ps gone, /proc unreadable): not known
+        self.addCleanup(setattr, remote, "job_alive", real)
+        self.assertIn("alive=unknown", self.status())
+        said = self.stop("--wait", "0.5")
+        self.assertIn("cannot be told whether job.py", said)
+        self.assertEqual(asked, [])
+        for name in ("label", "host", "key", "known_hosts", "user"):
+            self.assertTrue((self.home / "way" / name).exists(), name)  # the live job's way in is left alone
+        with self.assertRaises(SystemExit) as e:
+            self.start()
+        self.assertIn("cannot be told", str(e.exception))
+        # job.py's own done marker is the proof: then the box it left is deleted by its label
+        (self.home / "way" / "ended").write_text("ended\n")
+        self.assertIn("the box it left behind is deleted", self.stop())
+        self.assertEqual(asked, ["box-20261208t153012z-a1b2c3d4e5f6"])
+
+    def test_on_windows_no_start_time_is_unknown_never_dead(self):
+        asked = self.fake_delete(True)
+        self.started()
+        self.set_start(None)
+        sent = self.as_windows(start=42)
+        st = self.status()
+        self.assertIn("alive=unknown", st)
+        self.assertIn("box=unknown", st)
+        with self.assertRaises(SystemExit) as e:
+            self.start()  # no second job.py on the same ticket while the first may run
+        self.assertIn("cannot be told", str(e.exception))
+        said = self.stop("--wait", "0.5")
+        self.assertIn("no box was deleted", said)
+        self.assertEqual((asked, sent), ([], []))
+        self.assertTrue((self.home / "way" / "host").exists() and (self.home / "way" / "key").exists())
+        self.assertTrue((self.home / "way" / "stop").exists())  # asked by the stop file alone
+
+    def test_on_windows_a_failed_look_at_the_pid_is_unknown(self):
+        self.as_windows(start=42)
+
+        def refused(pid):
+            raise OSError("access denied (made up)")
+        remote.win_process_start = refused
+        self.assertIsNone(remote.job_alive(os.getpid(), 42))
+
+    def test_start_writes_job_json_whole_before_the_pid_and_drops_the_old_pid_first(self):
+        self.started()
+        (self.world / "hold").unlink()
+        self.wait_ended()
+        (self.world / "hold").write_text("")
+        seen, order = {}, []
+        real_spawn, real_write = remote.spawn_job, remote.write_now
+
+        def spawn(argv, log, cwd):
+            seen["pid"], seen["job.json"] = (self.home / "pid").exists(), (self.home / "job.json").exists()
+            return real_spawn(argv, log, cwd)
+
+        def write(path, text):
+            order.append(path.name)
+            real_write(path, text)
+        remote.spawn_job, remote.write_now = spawn, write
+        self.addCleanup(setattr, remote, "spawn_job", real_spawn)
+        self.addCleanup(setattr, remote, "write_now", real_write)
+        self.start()
+        self.assertEqual(seen, {"pid": False, "job.json": False})  # no old PID to read as this start's
+        self.assertEqual(order, ["job.json", "pid"])
+
+    def test_between_spawn_and_the_pid_stop_clears_nothing(self):
+        # the way in of a job.py being started, with no PID written yet: stop must not remove it from under it
+        way = self.home / "way"
+        way.mkdir(parents=True)
+        (way / "stop").write_text("")
+        said = self.stop()
+        self.assertIn("nothing running", said)
+        self.assertTrue((way / "stop").exists())
+
+    def test_on_windows_a_pid_with_no_start_written_yet_is_starting_not_dead(self):
+        self.started()
+        (self.home / "job.json").unlink()  # as in the moment before job.json is written
+        self.as_windows(start=42)
+        self.assertEqual(remote.job_state(self.home)[1], "unknown")
+        self.assertIn("cannot be told", self.stop("--wait", "0.3"))
+        self.assertTrue((self.home / "way" / "host").exists())
+
+    def test_a_restart_deletes_the_box_the_last_job_left_before_it_clears_the_way_in(self):
+        asked = self.fake_delete(True)
+        self.started()
+        old = self.kill_job()
+        said = self.start()
+        self.assertEqual(asked, ["box-20261208t153012z-a1b2c3d4e5f6"])
+        self.assertIn("the box it left behind is deleted", said)
+        self.assertNotEqual(int((self.home / "pid").read_text()), old)
+
+    def test_a_restart_is_refused_while_the_box_the_last_job_left_is_not_confirmed_gone(self):
+        asked = self.fake_delete(False)
+        self.started()
+        old = self.kill_job()
+        with self.assertRaises(SystemExit) as e:
+            self.start()
+        self.assertIn("not deleted", str(e.exception))
+        self.assertIn("Nothing was rented", str(e.exception))
+        self.assertEqual(len(asked), 1)
+        self.assertTrue((self.home / "way" / "label").exists())  # kept for the next stop
+        self.assertEqual(int((self.home / "pid").read_text()), old)
+
+    def test_the_agent_s_state_does_not_hang_on_a_window_of_the_log(self):
+        for name, value in (("LOG_HEAD", 16), ("LOG_TAIL", 4096)):
+            real = getattr(remote, name)
+            setattr(remote, name, value)
+            self.addCleanup(setattr, remote, name, real)
+        self.started()
+        log = self.home / "logs" / "t-1-1.log"
+        with open(log, "a") as f:
+            f.write(("    agent says " + "x" * 300 + "\n") * 200)
+            f.write("    box-job: agent stopped (exit 0)\n")  # the agent's own line: indented, so not job.py's
+            f.write(("    agent says " + "y" * 300 + "\n") * 200)
+        self.assertIn("agent=working", self.status())
+        with open(log, "a") as f:
+            f.write("box-job: agent stopped (exit 0)\n")
+            f.write(("    git says " + "z" * 300 + "\n") * 200)
+        self.assertIn("agent=pushing", self.status())
+
+    def test_the_scan_of_the_log_reads_on_and_joins_a_line_cut_between_two_looks(self):
+        home = self.root / "scan"
+        home.mkdir()
+        log = home / "x.log"
+        log.write_bytes(b"start-builder: x\nbox-job: agent st")
+        self.assertFalse(remote.scan_log(home, log)["started"])
+        with open(log, "ab") as f:
+            f.write(b"arting as the user agent\r\n" + b"    " + b"q" * 5000 + b"\n")
+        self.assertTrue(remote.scan_log(home, log)["started"])
+        with open(log, "ab") as f:
+            f.write(b"box: BOX NOT CONFIRMED GONE: b\n")
+        self.assertEqual(remote.scan_log(home, log)["box"], "not gone")
+        with open(log, "ab") as f:
+            f.write(b"box: BOX CONFIRMED GONE: b, the box job.py left\n")
+        self.assertEqual(remote.scan_log(home, log)["box"], "gone")
+        log.write_bytes(b"short\n")  # a log cut or replaced is read again from its start
+        st = remote.scan_log(home, log)
+        self.assertEqual((st["started"], st["box"]), (False, ""))
+
+    def test_status_reads_the_last_handovers_by_their_number(self):
+        self.started()
+        there = Path(self.share_there)
+        (there / "handovers").mkdir(parents=True)
+        (there / "handovers" / "t-1-0001.md").write_text("first\n")
+        for n in range(2, 22):
+            (there / "handovers" / ("t-1-%d.md" % n)).write_text("h%d\n" % n)
+        self.status()
+        copied = sorted(p.name for p in (self.run_dir / "handovers").iterdir())
+        self.assertEqual(len(copied), 20)
+        self.assertNotIn("t-1-0001.md", copied)  # number 1, the oldest, for all its long name
+        self.assertIn("t-1-2.md", copied)
+
 if __name__ == "__main__":
     unittest.main()

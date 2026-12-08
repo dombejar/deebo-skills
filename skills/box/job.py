@@ -1064,7 +1064,35 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", help="claude's model on the box")
     ap.add_argument("--effort", help="claude's effort on the box")
     a = ap.parse_args(argv)
+    try:
+        return _run(a)
+    finally:
+        if a.expose is not None:
+            mark_ended(a.expose)
 
+
+ENDED = "ended"  # the done marker in the --expose folder (HQ #216); remote.py reads it by this name
+
+
+def mark_ended(folder: Path) -> None:
+    """job.py's last step when it has a way in folder (HQ #216): an `ended` file there. It is the proof, for remote.py,
+    that this job.py will touch its box no more (the box was deleted, reported not gone, or never rented), so a box
+    still named in the folder may be deleted by its label. A job.py that is killed writes none, and then only the
+    operating system's word that its PID is gone counts."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / (ENDED + ".new")
+        tmp.write_bytes(b"ended\n")
+        os.replace(tmp, folder / ENDED)
+    except OSError as e:
+        print(f"job: could not write {folder / ENDED} ({e})", file=sys.stderr)
+
+
+def _run(a) -> int:
+    if sys.version_info < box.PY_MIN:
+        print(f"job: needs Python {box.PY_MIN[0]}.{box.PY_MIN[1]} or newer; this is {sys.version.split()[0]}. "
+              "Nothing was rented.", file=sys.stderr)
+        return NOTHING_RENTED
     missing = [t for t in ("vultr-cli", "ssh", "ssh-keygen") if not box.shutil.which(t)]
     if missing:
         print(f"job: not installed here: {', '.join(missing)}. Nothing was rented.", file=sys.stderr)

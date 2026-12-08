@@ -319,3 +319,76 @@ def test_names_near_a_device_name_are_still_saved(tmp_path, rel):
     saved, notes = job.save_share([(rel, data)], tmp_path)
     assert saved == [rel] and notes == []
     assert (tmp_path / rel).read_bytes() == b"made up"
+
+
+# ---------------------------------------------------------------- fix round 2: the net, the stop file, the done marker
+
+def test_a_stop_that_lands_as_the_watch_ends_never_skips_the_delete(world, tmp_path, monkeypatch):
+    # before Python 3.10 the stop file's Ctrl+C could come as a bare KeyboardInterrupt; one at watch.end() must not
+    # skip clearing the way in or deleting the box
+    def late_stop(self):
+        self.done.set()
+        raise KeyboardInterrupt
+    monkeypatch.setattr(box._StopWatch, "end", late_stop)
+    way = tmp_path / "way-in"
+    account = FakeAccount()
+    res, out, err = world("echo hi", account, expose=way, stop_file=way / "stop")
+    assert res.gone and account.ours() == [], err
+    assert not (way / "host").exists() and not (way / "label").exists()
+    assert "deleting the box anyway" in err
+
+
+def test_the_stop_file_goes_with_the_way_in(world, tmp_path):
+    way = tmp_path / "way-in"
+    stop = way / "stop"
+    account = FakeAccount()
+    res, out, err = world(f"echo started; touch {shlex.quote(str(stop))}; exec sleep 30", account, expose=way,
+                          stop_file=stop)
+    assert res.code == box.INTERRUPTED and res.gone, err
+    assert not stop.exists()  # spent: a stale one would stop the next run in this folder before it rents
+
+
+def test_job_py_writes_its_done_marker_in_the_way_in_as_its_last_step(monkeypatch, tmp_path):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    way = tmp_path / "way"
+    seen = {}
+
+    def fake_run_job(*a, **kw):
+        seen["marker during the run"] = (way / job.ENDED).exists()
+        raise job.JobRefused("x")
+    monkeypatch.setattr(job, "run_job", fake_run_job)
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--expose", str(way)]) == job.NOTHING_RENTED
+    assert seen == {"marker during the run": False}
+    assert (way / job.ENDED).read_text() == "ended\n"
+
+
+def test_job_py_writes_its_done_marker_even_when_it_fails(monkeypatch, tmp_path):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("made up")))
+    way = tmp_path / "way"
+    with pytest.raises(RuntimeError):
+        job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--expose", str(way)])
+    assert (way / job.ENDED).exists()
+
+
+def test_the_done_marker_has_the_name_remote_py_reads():
+    sys.path.insert(0, str(HERE.parents[1] / "coordinate"))
+    import remote  # noqa: E402
+    assert remote.ENDED == job.ENDED
+
+
+def test_an_old_python_is_refused_before_anything_is_rented(monkeypatch, tmp_path, capsys):
+    for n in ("VULTR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN") + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(box.shutil, "which", lambda t: "/bin/" + t)
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: pytest.fail("rented on an old Python"))
+    monkeypatch.setattr(box, "run_box", lambda *a, **kw: pytest.fail("rented on an old Python"))
+    monkeypatch.setattr(box.sys, "version_info", (3, 9, 18))
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x"]) == job.NOTHING_RENTED
+    assert box.main(["run", "--cmd", "true"]) == 2
+    err = capsys.readouterr().err
+    assert err.count("needs Python 3.10 or newer") == 2

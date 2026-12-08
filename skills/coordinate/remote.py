@@ -27,7 +27,8 @@ The mirror run folder is the job's shared folder, at /tmp/box-share on the box; 
 ~/.coordinate/<run folder name>/box/<id>/ with the log and the way in to the live box. status reads the builder's
 report and handovers over SSH while the box lives, and from the files that came back once it is gone, and names the
 pull request. stop asks job.py to end (a stop file it looks for, and SIGTERM where there are signals), and job.py
-deletes the box; when job.py is already gone and left its way in behind, stop deletes that box by its label. The box
+deletes the box; when job.py is proved gone (its done marker, or the system's word on the PID) and left its way in
+behind, stop, or the next start, deletes that box by its label. On no proof nothing is deleted or started. The box
 is also deleted when the pull request is up or the job fails; the sweep (HQ #213) deletes one a crash left behind.
 """
 import argparse
@@ -229,6 +230,9 @@ HANDOVERS_MAX = 20  # a status reads only this many of the ticket's handovers, t
 LOG_HEAD, LOG_TAIL = 65_536, 1_000_000  # status reads only the start and the end of job.py's log, in bytes
 LINE_MAX = 500  # characters of each log line status prints
 WINDOWS = os.name == "nt"  # tests set it to try the Windows path with fakes
+ENDED = "ended"  # job.ENDED: the done marker job.py writes in its way in (--expose) as its last step
+GONE = "BOX CONFIRMED GONE"  # stop's log line once the box job.py left is deleted: box._not_gone's opposite
+SCAN_PREFIX = 200  # bytes of each log line the scan looks at: job.py's own markers are at a line's start
 # The no-push rule for a builder on a box. It goes in the box brief's notes, so the build rules stay the same for
 # every run (a run with no box ticket reads the same rules as before).
 BOX_NOTE = ("\n\nBox notes (remote.py adds these):\n"
@@ -250,7 +254,9 @@ for sub, pat in (("reports", re.escape(tid) + r"\.md"), ("handovers", re.escape(
         d = os.open(sub, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=top)
     except OSError:
         continue
-    names = sorted((n for n in os.listdir(d) if re.fullmatch(pat, n)), key=lambda n: (len(n), n))
+    # by number: id-0009.md is 9, before id-10.md
+    names = sorted((n for n in os.listdir(d) if re.fullmatch(pat, n)),
+                   key=lambda n: (int(n[len(tid) + 1:-3]) if sub == "handovers" else 0, n))
     if len(names) > keep:
         print("note: %s holds %d of the ticket's files; only the last %d were read" % (sub, len(names), keep))
         names = names[-keep:]
@@ -304,8 +310,10 @@ def spawn_job(argv, log, cwd):
 
 
 def win_process_start(pid):
-    """Windows: when the process with this PID was made (a FILETIME, as a number), or None when none runs. A PID
-    reused by another program has another start time. Tests replace this."""
+    """Windows: when the process with this PID was made (a FILETIME, as a number), or None when Windows says no
+    process with this PID runs (none has it, or it has exited). Raises OSError when Windows will not say (access
+    denied, a call that failed): that is not knowing, never a death. A PID reused by another program has another start
+    time. Tests replace this."""
     import ctypes
     from ctypes import wintypes
     k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -316,33 +324,65 @@ def win_process_start(pid):
     k.CloseHandle.argtypes = (wintypes.HANDLE,)
     h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
-        return None
+        err = ctypes.get_last_error()
+        if err == 87:  # ERROR_INVALID_PARAMETER: no process has this PID
+            return None
+        raise OSError("Windows would not open PID %d (error %d)" % (pid, err))
     try:
         code = wintypes.DWORD()
-        if not k.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:  # STILL_ACTIVE
+        if not k.GetExitCodeProcess(h, ctypes.byref(code)):
+            raise OSError("Windows would not give PID %d's exit code (error %d)" % (pid, ctypes.get_last_error()))
+        if code.value != 259:  # STILL_ACTIVE
             return None
         made, ended, kernel, user = (wintypes.FILETIME() for _ in range(4))
         if not k.GetProcessTimes(h, ctypes.byref(made), ctypes.byref(ended), ctypes.byref(kernel), ctypes.byref(user)):
-            return None
+            raise OSError("Windows would not give PID %d's start time (error %d)" % (pid, ctypes.get_last_error()))
         return (made.dwHighDateTime << 32) | made.dwLowDateTime
     finally:
         k.CloseHandle(h)
 
 
 def job_alive(pid, start=None):
-    """Is the PID a running job.py? A PID reused by another program, or a finished one, is not. On Windows the
-    proof is start, the time the process was made, saved when it was started: no start, no proof, so not alive."""
+    """Is the PID a running job.py? True, False, or None for not known. False only on proof that it is not: no process
+    has the PID, or the one that has it is another program (another command line; on Windows another start time; or
+    another user's, since job.py runs as this user and a process this user may not signal is not it). A check that
+    fails is None. On Windows the proof is start, the time the process was made, saved when it was started: with no
+    start (job.py is still being started, or its start time could not be read) the answer is None, never dead."""
     if WINDOWS:
-        return start is not None and win_process_start(pid) == start
+        if start is None:
+            return None
+        try:
+            return win_process_start(pid) == start
+        except OSError:
+            return None
     try:
         os.kill(pid, 0)
     except (ProcessLookupError, PermissionError):
         return False
-    cmd = Path("/proc/%d/cmdline" % pid)
-    if cmd.exists():
-        return b"job.py" in cmd.read_bytes()
-    r = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    except OSError:
+        return None
+    if Path("/proc/self/cmdline").exists():
+        try:
+            return b"job.py" in Path("/proc/%d/cmdline" % pid).read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            return False  # it ended between the two looks
+        except OSError:
+            return None
+    try:
+        r = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode:
+        return None  # ps found nothing, or failed: the next look tells, by os.kill
     return "job.py" in r.stdout
+
+
+def ask_stop(home):
+    """Write the stop file job.py looks for (stop in its --expose folder). It sends no signal, so it is safe on a
+    doubt: a job.py that is gone never reads it, and the next start removes the folder."""
+    way = home / "way"
+    way.mkdir(mode=0o700, exist_ok=True)
+    (way / "stop").write_bytes(b"stop\n")
 
 
 def end_job(pid, home):
@@ -350,23 +390,45 @@ def end_job(pid, home):
     folder) works everywhere, with no console: job.py looks for it at most a second apart. Where there are signals,
     SIGTERM goes too; box.py turns either into a clean stop. On Windows no signal is sent: none reaches a process
     with a console of its own, and a PID is never signalled on the strength of a check."""
-    way = home / "way"
-    way.mkdir(mode=0o700, exist_ok=True)
-    (way / "stop").write_bytes(b"stop\n")
+    ask_stop(home)
     if not WINDOWS:
-        os.kill(pid, signal.SIGTERM)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # it ended since the check
 
 
-def running(home):
-    """(the PID of the ticket's job.py, or None; and whether it still runs)."""
+def job_state(home):
+    """(the PID of the ticket's job.py or None, and one of none, alive, ended, unknown). ended needs proof: job.py's
+    done marker in its way in (ENDED: it writes it as its last step, once its box is deleted or reported not gone),
+    or job_alive's proof that the PID is not job.py. Anything else that is not alive is unknown, and nothing here
+    deletes a box or starts a job on an unknown."""
     pid = read_pid(home)
     if not pid:
-        return None, False
+        return None, "none"
     try:
         start = json.loads((home / "job.json").read_text(encoding="utf-8")).get("start")
     except (OSError, ValueError, AttributeError):
         start = None
-    return pid, job_alive(pid, start)
+    alive = job_alive(pid, start)
+    if alive:
+        return pid, "alive"
+    if alive is False or (home / "way" / ENDED).exists():
+        return pid, "ended"
+    return pid, "unknown"
+
+
+def running(home):
+    """(the PID of the ticket's job.py, or None; and whether it still runs)."""
+    pid, state = job_state(home)
+    return pid, state == "alive"
+
+
+def write_now(path, text):
+    """Write a file whole or not at all: a reader sees the old file or the new one, never half."""
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def _box_module():
@@ -394,11 +456,23 @@ def delete_box(label, say):
 
 
 def delete_left_box(home):
-    """job.py has ended. If its way in is still there, job.py never deleted its box (it was killed, or crashed): delete
-    that box by its label now, then remove the way in. A box not confirmed gone keeps its label for the next stop,
-    and the log says BOX NOT CONFIRMED GONE, so status says so. Returns what to add to stop's line."""
+    """job.py has ended, by proof (job_state). If its way in is still there, job.py never deleted its box (it was
+    killed, or crashed): delete that box by its label now, then remove the way in, and write GONE in the log. A box
+    not confirmed gone keeps its label for the next stop, and the log says BOX NOT CONFIRMED GONE, so status says so.
+    On no proof (the job is alive or unknown) nothing is deleted, and the line says so. Returns what to add to stop's
+    line."""
     way = home / "way"
     label_file = way / "label"
+    pid, state = job_state(home)
+    if state == "none":
+        return ""  # no job.py was started here (or one is being started): its way in is not ours to clear
+    if state != "ended":
+        left = ""
+        if label_file.exists():
+            left = ", and its way in to box %s is still there" % label_file.read_text(
+                encoding="utf-8", errors="replace").strip()[:80]
+        return ("; it cannot be told whether job.py (PID %d) still runs%s, so no box was deleted by its label. "
+                "Run stop again; if job.py is gone for sure, delete the box by hand by its label" % (pid, left))
     if not label_file.exists():
         shutil.rmtree(way, ignore_errors=True)
         return ""
@@ -423,6 +497,7 @@ def delete_left_box(home):
                 pass
     say("job.py ended and left its way in to %s behind, so the box may still run: deleting it by its label" % label)
     if delete_box(label, say):
+        say("%s: %s, the box job.py left" % (GONE, label))  # status takes the last of this and BOX NOT CONFIRMED GONE
         shutil.rmtree(way, ignore_errors=True)
         return "; the box it left behind is deleted"
     return "; the box it left behind is NOT CONFIRMED GONE: run stop again, or delete it by hand by its label %s" % label
@@ -469,16 +544,30 @@ def start_box(a):
         raise ValueError("not set in the environment: %s. Nothing was rented" % ", ".join(unset))
     brief = Path(a.brief).read_text(encoding="utf-8-sig")
     home = box_home(a.run, a.id)
-    pid, alive = running(home)
-    if alive:
+    pid, state = job_state(home)
+    if state == "alive":
         raise ValueError("a builder for %s is still running on a box (job.py PID %d)" % (a.id, pid))
+    if state == "unknown":
+        raise ValueError("it cannot be told whether the builder for %s still runs on a box (job.py PID %d), so nothing "
+                         "was rented. Run stop: it asks job.py to end by its stop file and waits for its done marker"
+                         % (a.id, pid))
+    way = home / "way"
+    if (way / "label").exists():  # the last job.py left its box: delete it first, never just drop its label
+        if state == "none":
+            raise ValueError("an earlier way in, %s, still names a box, and no job.py for it is known here: delete the "
+                             "box by hand by that label, then remove the folder. Nothing was rented" % way)
+        more = delete_left_box(home)
+        if (way / "label").exists():
+            raise ValueError("the box the last job.py for %s left is not deleted%s. Nothing was rented" % (a.id, more))
+        print("%s on box: %s" % (a.id, more.lstrip("; ")))
+    for name in ("pid", "job.json"):  # this start's are written whole, job.json first, once job.py runs
+        (home / name).unlink(missing_ok=True)
     # a fresh shared folder each start: an old report in it would come back at the next status and end the wait
     share = home / "share"
     shutil.rmtree(share, ignore_errors=True)
     for d in ("reports", "handovers", "scripts"):
         (share / d).mkdir(parents=True)
     (home / "logs").mkdir(exist_ok=True)
-    way = home / "way"
     shutil.rmtree(way, ignore_errors=True)
     way.mkdir(mode=0o700)
     os.chmod(way, 0o700)
@@ -507,12 +596,20 @@ def start_box(a):
             "--job-file", str(job_file), "--share", str(share), "--expose", str(way), "--branch", branch,
             "--model", a.model, "--effort", a.effort, "--timeout", str(int(a.timeout))]
     pid = spawn_job(argv, log, home)
-    (home / "pid").write_text("%d\n" % pid, encoding="utf-8")
     meta = {"log": str(log), "branch": branch, "repo": a.repo, "base": base}
+    note = ""
     if WINDOWS:
-        meta["start"] = win_process_start(pid)  # the proof, later, that the PID is still this job.py
-    (home / "job.json").write_text(json.dumps(meta), encoding="utf-8")
-    print("%s on box: PID %d, log %s, branch %s" % (a.id, pid, log, branch))
+        try:
+            meta["start"] = win_process_start(pid)  # the proof, later, that the PID is still this job.py
+        except OSError:
+            meta["start"] = None
+        if meta["start"] is None:
+            note = ("\nnote: Windows gave no start time for job.py, so status says alive=unknown until job.py "
+                    "writes its done marker; stop still reaches it by its stop file")
+    # job.json before pid, each whole: a reader that finds the PID finds its start time with it
+    write_now(home / "job.json", json.dumps(meta))
+    write_now(home / "pid", "%d\n" % pid)
+    print("%s on box: PID %d, log %s, branch %s%s" % (a.id, pid, log, branch, note))
 
 
 def read_log(log):
@@ -530,14 +627,72 @@ def read_log(log):
     return head.decode("utf-8", "replace"), tail.decode("utf-8", "replace")
 
 
-def agent_state(head, tail, alive):
+def scan_log(home, log):
+    """What job.py's own lines in the whole log say, read once. Each status reads on from where the last one stopped
+    (kept in log-scan.json beside the PID), so no line can fall outside a window, however much the agent prints. Only
+    the start of each line is looked at, and only job.py's own lines start at the line's start: the agent's come
+    indented, so it cannot write these. Returns started and stopped (the agent's), and box: "gone" or "not gone" by
+    the last BOX CONFIRMED GONE or BOX NOT CONFIRMED GONE line, or "" for neither."""
+    keep = home / "log-scan.json"
+    fresh = {"log": str(log), "offset": 0, "line": "", "started": False, "stopped": False, "box": ""}
+    try:
+        st = json.loads(keep.read_text(encoding="utf-8"))
+        if not isinstance(st, dict) or st.get("log") != str(log) or not isinstance(st.get("offset"), int) \
+                or not isinstance(st.get("line"), str):
+            st = dict(fresh)
+    except (OSError, ValueError):
+        st = dict(fresh)
+    try:
+        f = open(log, "rb")
+    except OSError:
+        return fresh
+    with f:
+        if st["offset"] > os.fstat(f.fileno()).st_size:
+            st = dict(fresh)  # the log was cut or replaced: read it again from the start
+        f.seek(st["offset"])
+        line = st["line"].encode("latin-1")
+
+        def look(start):
+            start = start.rstrip(b"\r")
+            if start.startswith(b"box-job: agent starting"):
+                st["started"] = True
+            elif start.startswith(b"box-job: agent stopped"):
+                st["stopped"] = True
+            m = re.match(rb"box: BOX (NOT )?CONFIRMED GONE", start)
+            if m:
+                st["box"] = "not gone" if m.group(1) else "gone"
+        while True:
+            chunk = f.read(1 << 20)
+            if not chunk:
+                break
+            parts = chunk.split(b"\n")
+            for part in parts[:-1]:
+                look((line + part[:SCAN_PREFIX])[:SCAN_PREFIX])
+                line = b""
+            line = (line + parts[-1][:SCAN_PREFIX])[:SCAN_PREFIX]  # a line not ended yet: its start waits for its end
+            st["offset"] += len(chunk)
+        st["line"] = line.decode("latin-1")
+    try:
+        write_now(keep, json.dumps(st))
+    except OSError:
+        pass  # the next status reads the log again from where this one began
+    return st
+
+
+def agent_state(head, tail, alive, seen=None):
     """not-started, working, pushing (the agent stopped; job.py pushes, opens the pull request and deletes the box)
-    or done (job.py ended after the agent started). job.py's own lines start at the line's start; the agent's lines
-    come indented, so it cannot write these."""
-    started = any(re.search(r"^box-job: agent starting", t, flags=re.M) for t in (head, tail))
-    stopped = re.search(r"^box-job: agent stopped", tail, flags=re.M)
+    or done (job.py ended after the agent started); unknown when job.py's own state is (alive None). seen: what
+    scan_log found in the whole log; without it, the start and the end of the log are read. job.py's own lines start
+    at the line's start; the agent's lines come indented, so it cannot write these."""
+    if seen is not None:
+        started, stopped = seen["started"], seen["stopped"]
+    else:
+        started = any(re.search(r"^box-job: agent starting", t, flags=re.M) for t in (head, tail))
+        stopped = re.search(r"^box-job: agent stopped", tail, flags=re.M)
     if not started:
         return "not-started"
+    if alive is None:
+        return "unknown"
     if not alive:
         return "done"
     return "pushing" if stopped else "working"
@@ -558,13 +713,17 @@ def status_box(a):
         meta = json.loads((home / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         meta = None
-    pid, alive = running(home)
+    pid, state = job_state(home)
     if pid is None or meta is None:
         raise ValueError("no builder for %s was started on a box" % a.id)
-    print("alive=%s pid=%d" % ("yes" if alive else "no", pid))
+    alive = state == "alive"
+    print("alive=%s pid=%d" % ({"alive": "yes", "ended": "no"}.get(state, "unknown"), pid))
+    if state == "unknown":
+        print("note: it cannot be told whether job.py still runs (no proof either way), so nothing is deleted on it")
     log = Path(meta["log"])
     head, tail = read_log(log)
-    print("agent=" + agent_state(head, tail, alive))
+    seen = scan_log(home, log)
+    print("agent=" + agent_state(head, tail, {"alive": True, "ended": False}.get(state), seen))
     way = home / "way"
     if alive and (way / "host").exists():
         host = (way / "host").read_text().strip()
@@ -580,10 +739,13 @@ def status_box(a):
                     print(ln[:LINE_MAX])
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
             print("box=unreachable (%s)" % " ".join(str(e).split())[:300])
-    elif re.search(r"^box: BOX NOT CONFIRMED GONE", tail, flags=re.M):
+    elif seen["box"] == "not gone":  # the last of BOX NOT CONFIRMED GONE and BOX CONFIRMED GONE in the whole log
         print("box=NOT CONFIRMED GONE: see the log; delete it by the label there")
-    elif not alive and (way / "label").exists():
+    elif state == "ended" and (way / "label").exists():
         print("box=maybe left: job.py ended without deleting it. Run stop: it deletes the box by its label")
+    elif state == "unknown":
+        left = ", and its way in still names a box" if (way / "label").exists() else ""
+        print("box=unknown: job.py's state cannot be told%s" % left)
     elif alive:
         print("box=pending (being rented, or being deleted)")
     else:
@@ -618,19 +780,45 @@ def stop(a):
         raise ValueError("stop is for a builder on a box; on %s, end the builder by the PID status shows" % a.machine)
     word(a.id, "--id")
     home = box_home(a.run, a.id)
-    pid, alive = running(home)
-    if not alive:
+    pid, state = job_state(home)
+    if state == "none":
+        print("%s on box: nothing running (no job.py for it is known here)" % a.id)
+        return
+    if state == "ended":
         print("%s on box: nothing running" % a.id)
         more = delete_left_box(home)
         if more:
             print("%s on box: %s" % (a.id, more.lstrip("; ")))
         return
+    if state == "unknown":
+        # no signal on a doubt: only the stop file, which a live job.py reads and a dead one never does. Its done
+        # marker, written once its box is deleted, is the proof that ends the wait
+        ask_stop(home)
+        deadline = time.time() + a.wait
+        while job_state(home)[1] in ("alive", "unknown") and time.time() < deadline:
+            time.sleep(0.2)
+        if job_state(home)[1] != "ended":
+            print("%s on box: it cannot be told whether job.py (PID %d) still runs. Asked it to stop by its stop file; "
+                  "no done marker came in %d s, so no box was deleted by its label. Run stop again; if job.py is gone "
+                  "for sure, delete the box by hand by its label (status shows the log)" % (a.id, pid, a.wait))
+            return
+        print("%s on box: stopped (job.py PID %d wrote its done marker)" % (a.id, pid))
+        more = delete_left_box(home)
+        if more:
+            print("%s on box: %s" % (a.id, more.lstrip("; ")))
+        status_box(a)
+        return
     end_job(pid, home)
     deadline = time.time() + a.wait
     while running(home)[1] and time.time() < deadline:
         time.sleep(0.2)
-    if running(home)[1]:
+    after = job_state(home)[1]
+    if after == "alive":
         print("%s on box: asked job.py (PID %d) to stop; it is still deleting the box. Run status until alive=no" % (a.id, pid))
+        return
+    if after == "unknown":
+        print("%s on box: asked job.py (PID %d) to stop; now it cannot be told whether it still runs, so no box was "
+              "deleted by its label. Run stop again" % (a.id, pid))
         return
     print("%s on box: stopped (job.py PID %d ended)" % (a.id, pid))
     more = delete_left_box(home)

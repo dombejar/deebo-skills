@@ -630,9 +630,17 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             say(f"failed: {res.error}")
         finally:
             guard.cleaning = True
-            watch.end()
-            if expose is not None:
-                _unexpose(Path(expose), say)
+            try:
+                # inside the net (HQ #216): a stop that lands here, or a failure clearing the way in, never skips the
+                # delete below
+                try:
+                    watch.end()
+                finally:
+                    if expose is not None:
+                        _unexpose(Path(expose), say)
+            except BaseException as e:  # noqa: BLE001 - note it and go on to the delete
+                say(f"the stop watch or the way in could not be cleared ({type(e).__name__}: {e}); "
+                    "deleting the box anyway")
             try:
                 if asked:
                     res.gone = cleanup(vultr, label, res.box_id, timeout=gone_timeout, poll=poll, say=say,
@@ -654,6 +662,9 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
 
 
 EXPOSED = ("host", "user", "key", "known_hosts", "label")
+# Python here: 3.10 or newer. Before 3.10 the stop file's Ctrl+C (_thread.interrupt_main) could come as a bare
+# KeyboardInterrupt past the guard. main() refuses an older one before anything is rented (HQ #216).
+PY_MIN = (3, 10)
 
 
 def _expose(folder: Path, *, ip: str, user: str, keys: Keys, known: Path, label: str) -> None:
@@ -673,7 +684,9 @@ def _expose(folder: Path, *, ip: str, user: str, keys: Keys, known: Path, label:
 
 
 def _unexpose(folder: Path, say) -> None:
-    for name in ("host",) + tuple(n for n in EXPOSED if n != "host"):  # host first: no reader starts on a dying box
+    """Remove the way in, and the stop file in its folder (spent: a stale one would stop the next run there)."""
+    # host first: no reader starts on a dying box
+    for name in ("host",) + tuple(n for n in EXPOSED if n != "host") + ("stop",):
         for p in (folder / name, folder / (name + ".new")):
             try:
                 p.unlink()
@@ -826,6 +839,10 @@ def main(argv: list[str] | None = None) -> int:
                             f"or longer when the timeouts need it; at most {MAX_LIMIT_MIN})")
     a = ap.parse_args(argv)
 
+    if sys.version_info < PY_MIN:
+        print(f"box: needs Python {PY_MIN[0]}.{PY_MIN[1]} or newer; this is {sys.version.split()[0]}. "
+              "Nothing was rented.", file=sys.stderr)
+        return 2
     names = list(dict.fromkeys(a.secret + (["CLAUDE_CODE_OAUTH_TOKEN"] if a.mode == "agent" else [])))
     missing = [t for t in ("vultr-cli", "ssh", "ssh-keygen") if not shutil.which(t)]
     if missing:
