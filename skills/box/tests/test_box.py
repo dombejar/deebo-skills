@@ -128,6 +128,9 @@ class FakeSsh(box.Ssh):
         if type(self).interrupt and argv[-1] == box.REMOTE:
             raise KeyboardInterrupt
         remote = argv[-1] if type(self).probe_ok or argv[-1] != "true" else "exit 255"
+        # first boot's word on the system packages (HQ #222) lives on the fake box's disk
+        remote = remote.replace(box.PACKAGES_STATUS, str(self.home / "box-packages")).replace(
+            box.PACKAGES_LOG, str(self.home / "box-packages.log"))
         env = dict(os.environ, HOME=str(self.home), PATH=f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
                    FAKE_UID="0" if type(self).as_root else "1000")
         import subprocess
@@ -642,3 +645,158 @@ def test_an_interrupted_probe_kills_its_ssh(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         ssh.probe()
     assert procs[0].poll() is not None, "the probe's ssh is not left running"
+
+
+# ---------------------------------------------------------------- system packages at first boot (HQ #222)
+
+CHROMIUM = ["libasound2t64", "libatk1.0-0t64", "libatk-bridge2.0-0t64", "libcups2t64", "libxcomposite1"]
+
+
+def userdata(account) -> str:
+    create = next(c for c in account.calls if c[2] == "create")
+    return create[create.index("--userdata") + 1]
+
+
+def test_packages_are_installed_as_root_at_first_boot_before_the_command(world):
+    (world.home / "box-packages").write_text("ok\n")  # what first boot's install wrote
+    account = FakeAccount()
+    res, out, err = world("echo ran", account, packages=CHROMIUM, plan="vc2-4c-8gb")
+    assert res.code == 0 and out == "ran\n", err
+    assert_gone(account, res)
+    create = next(c for c in account.calls if c[2] == "create")
+    assert create[create.index("--plan") + 1] == "vc2-4c-8gb"
+    ud = userdata(account)
+    # the install runs from cloud-init's runcmd, as root, with each name as its own argument
+    assert f"runcmd:\n  - [{box.PACKAGES_RUNNER}, {', '.join(CHROMIUM)}]\n" in ud
+    assert f"  - path: {box.PACKAGES_RUNNER}\n    owner: root:root\n" in ud
+    assert base64.b64encode(box.PACKAGES_SCRIPT.encode()).decode() in ud
+    assert "with 5 system packages at first boot" in err
+
+
+def test_packages_and_the_agent_program_share_one_write_files_list(tmp_path):
+    ud = box.cloud_config(fake_keys(tmp_path), agent_runner="#!/bin/sh\n", packages=["libnss3"])
+    assert ud.count("write_files:") == 1 and ud.count("runcmd:") == 1
+    assert box.AGENT_RUNNER in ud and box.PACKAGES_RUNNER in ud and "  - name: agent\n" in ud
+
+
+def test_a_package_that_does_not_install_stops_the_run_names_it_and_the_box_is_deleted(world):
+    (world.home / "box-packages").write_text("bad libnosuch\n")
+    (world.home / "box-packages.log").write_text("E: Unable to locate package libnosuch\n")
+    account = FakeAccount()
+    res, out, err = world("echo ran", account, packages=["libnss3", "libnosuch"])
+    assert res.code == box.PACKAGES_FAILED
+    assert "ran" not in out, "the command never started"
+    assert res.error == "these system packages did not install: libnosuch"
+    assert "Unable to locate package libnosuch" in err
+    assert_gone(account, res)
+
+
+def test_first_boot_with_no_word_of_the_install_stops_the_run(world):
+    account = FakeAccount()
+    res, out, err = world("echo ran", account, packages=["libnss3"])
+    assert res.code == box.PACKAGES_FAILED and "ran" not in out
+    assert "first boot left no word" in res.error
+    assert_gone(account, res)
+
+
+def test_with_no_packages_the_box_is_made_as_before(world):
+    (world.home / "box-packages").write_text("bad leftover\n")  # never read: no package was asked for
+    account = FakeAccount()
+    res, out, err = world("echo ran", account)
+    assert res.code == 0 and out == "ran\n"
+    ud = userdata(account)
+    assert "runcmd" not in ud and box.PACKAGES_RUNNER not in ud and "write_files" not in ud
+    assert "system package" not in err
+    assert b"\nP\n" not in box.payload("true", {}) and box.payload("true", {}, packages=True).endswith(b"P\nC dHJ1ZQ==\nEND\n")
+
+
+@pytest.mark.parametrize("name", ["libnss3;reboot", "-y", "--allow-unauthenticated", "Libnss3", "libnss3=1.0",
+                                  "libnss3:amd64", "lib nss", "", "a" * 101, "$(id)"])
+def test_a_bad_package_name_is_refused_before_anything_is_rented(world, name):
+    account = FakeAccount()
+    with pytest.raises(box.BoxError, match="not a plain package name"):
+        world("true", account, packages=["libnss3", name])
+    assert account.calls == []
+
+
+def test_main_refuses_a_bad_package_and_rents_nothing(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(box.shutil, "which", lambda t: "/usr/bin/" + t)
+    monkeypatch.setenv("VULTR_API_KEY", "fake-key-not-real")
+    monkeypatch.setattr(box, "run_box", lambda *a, **k: pytest.fail("rented with a bad package"))
+    f = tmp_path / "pkgs"
+    f.write_text("libnss3\nrm -rf\n")
+    assert box.main(["run", "--cmd", "true", "--packages-file", str(f)]) == 2
+    said = capsys.readouterr().err
+    assert "'-rf' is not a plain package name" in said and "Nothing was rented" in said
+    assert box.main(["run", "--cmd", "true", "--packages-file", str(tmp_path / "missing")]) == 2
+    assert "cannot read the packages file" in capsys.readouterr().err
+
+
+def test_main_hands_on_the_packages_from_both_options_once_each_and_strips_cr(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(box.shutil, "which", lambda t: "/usr/bin/" + t)
+    monkeypatch.setenv("VULTR_API_KEY", "fake-key-not-real")
+
+    def fake_run(command, **kw):
+        seen.update(kw, command=command)
+        return box.Result(code=0, output="", gone=True, label=LABEL, box_id="x")
+    monkeypatch.setattr(box, "run_box", fake_run)
+    f = tmp_path / "pkgs"
+    f.write_text("﻿libnss3 libgbm1  # for Chromium\n\n# a note\nlibcairo2\n", encoding="utf-8")
+    assert box.main(["run", "--cmd", "set -e\r\necho hi\r\n", "--package", "libgbm1", "--package", "libxfixes3",
+                     "--packages-file", str(f), "--plan", "vc2-4c-8gb"]) == 0
+    assert seen["packages"] == ["libgbm1", "libxfixes3", "libnss3", "libcairo2"]
+    assert seen["plan"] == "vc2-4c-8gb"
+    assert seen["command"] == "set -e\necho hi\n"
+    assert box.main(["run", "--cmd", "true"]) == 0
+    assert seen["packages"] == [] and seen["plan"] == box.PLAN
+
+
+def test_packages_give_the_command_more_time_and_the_box_a_limit_to_match(world):
+    account = FakeAccount()
+    (world.home / "box-packages").write_text("ok\n")
+    res, out, err = world("true", account, packages=["libnss3"], cmd_timeout=6000, up_timeout=900)
+    tags = next(c for c in account.calls if c[2] == "create")
+    tags = tags[tags.index("--tags") + 1].split(",")
+    need = box.box_limit(None, up_timeout=900, cmd_timeout=6000 + box.PACKAGES_SECS, gone_timeout=FAST["gone_timeout"],
+                         unseen_wait=FAST["unseen_wait"])
+    assert f"box-limit-{need}m" in tags
+
+
+def _install(tmp_path, names, fail=()):
+    """Run first boot's install script here, with a fake apt-get that fails for the names in `fail`."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "apt-calls"
+    (bin_dir / "apt-get").write_text(
+        "#!/bin/bash\n"
+        f'echo "$*" >> {calls}\n'
+        'for a in "$@"; do case " $FAIL " in *" $a "*) echo "E: Unable to locate package $a"; exit 100;; esac; done\n'
+        "exit 0\n")
+    (bin_dir / "apt-get").chmod(0o755)
+    script = box.PACKAGES_SCRIPT.replace(box.PACKAGES_STATUS, str(tmp_path / "status")).replace(
+        box.PACKAGES_LOG, str(tmp_path / "log"))
+    r = subprocess.run(["bash", "-c", script, "box-packages", *names], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAIL=" ".join(fail)))
+    return r.returncode, (tmp_path / "status").read_text(), calls.read_text().splitlines()
+
+
+def test_the_install_script_says_ok_when_every_package_installs(tmp_path):
+    code, status, calls = _install(tmp_path, ["libnss3", "libgbm1"])
+    assert (code, status) == (0, "ok\n")
+    assert calls[0].endswith("update")
+    assert calls[1].endswith("install -y --no-install-recommends libnss3 libgbm1")
+    assert all("DPkg::Lock::Timeout=600" in c for c in calls)
+
+
+def test_the_install_script_names_each_package_that_would_not_install(tmp_path):
+    code, status, calls = _install(tmp_path, ["libnss3", "libnosuch", "libgbm1", "libtypo"], fail=("libnosuch", "libtypo"))
+    assert code == 1 and status == "bad libnosuch libtypo\n"
+    assert "Unable to locate package libnosuch" in (tmp_path / "log").read_text()
+
+
+def test_the_install_script_says_so_when_apt_cannot_fetch_its_lists(tmp_path, monkeypatch):
+    monkeypatch.setattr(box, "PACKAGES_SCRIPT", box.PACKAGES_SCRIPT.replace("sleep 15", "sleep 0"))
+    code, status, calls = _install(tmp_path, ["libnss3"], fail=("update",))
+    assert code == 1 and status == "update\n"
+    assert len([c for c in calls if c.endswith("update")]) == 2, "it tried twice"

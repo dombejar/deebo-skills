@@ -19,7 +19,9 @@ python3 $SKILL_DIR/box.py agent --prompt "Use Bash to print the kernel name, the
 
 `agent` installs Claude Code on the box with its official install script and runs `claude -p <prompt> --allowedTools Bash`, with its input closed. It needs `CLAUDE_CODE_OAUTH_TOKEN` in the environment, and passes it to the box as a secret.
 
-Options for both: `--secret NAME` (repeat it), `--region` (default `lax`), `--plan` (default `vc2-2c-4gb`), `--os` (default `2284`, Ubuntu 24.04), `--timeout` (seconds the command may run, default 1800), `--up-timeout` (seconds to rent the box and reach SSH, default 900), `--limit` (minutes the sweep lets this box live; see The sweep).
+Options for both: `--secret NAME` (repeat it), `--region` (default `lax`), `--plan` (default `vc2-2c-4gb`), `--os` (default `2284`, Ubuntu 24.04), `--timeout` (seconds the command may run, default 1800), `--up-timeout` (seconds to rent the box and reach SSH, default 900), `--limit` (minutes the sweep lets this box live; see The sweep), `--package NAME` and `--packages-file FILE` (system packages; see System packages at first boot).
+
+A `--cmd` built on Windows can carry CR line ends, which bash on the box refuses (`set: -: invalid option`). `box.py` turns them into plain line ends and says so on stderr.
 
 The command's output goes to stdout. The box's own messages go to stderr, each starting `box:`, with the time each step took.
 
@@ -47,6 +49,29 @@ The Vultr key works only from the IP addresses on its allowed list. From any oth
 ## What it costs
 
 The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angeles. Vultr bills a server until it is deleted, whether or not anything runs on it. A run of a few minutes costs a few cents at most (the first real run took 1.8 minutes, start to delete). A box left behind costs about $0.72 a day, which is why the delete is confirmed and the sweep deletes any box past its limit (HQ #213).
+
+## A bigger box
+
+`--plan` picks the Vultr plan. Dom ruled 4 cores for ABP's builders: `vc2-4c-8gb`, 4 cores and 8 GB, about $0.06 an hour (2026-12-08; ABP's Foundation suite took 386 s on the default box and 77 s on 4 cores). `job.py` and `remote.py start --machine box` take `--plan` too; a `/coordinate` run reads it from the project's machine file.
+
+## System packages at first boot (HQ #222)
+
+`--package NAME` (repeat it) and `--packages-file FILE` (names by spaces or lines; `#` starts a note) give the box system packages. `box.py`, `job.py` and `remote.py start --machine box` all take them. The box's first boot installs them as root with `apt-get install -y --no-install-recommends`, from cloud-init's `runcmd`, before the command or the agent starts: `box` and `agent` still have no root. A Playwright Chromium needs this (see the list below).
+
+- **A name is checked before anything is rented.** Only a plain package name passes: small letters, digits, and `+ . -` after the first, at most 100 characters and 300 names. No version (`=1.0`), no architecture (`:amd64`), no option (`-y`). `box.py` and `job.py` exit 2; `remote.py` refuses, and starts nothing.
+- **A package that does not install stops the run.** The install tries all the names at once, then, if that fails, one at a time, and writes its word to `/var/lib/box-packages`: `ok`, `update` (apt could not fetch its lists, after two tries) or `bad <names>`. The command starts only on `ok`. Otherwise the run exits 96 with a `box: ssh: box: these system packages did not install: <names>` line and the last lines of apt's log (`/var/log/box-packages.log`), and the box is deleted. In `job.py` it is a job with no pull request (exit 4), and the `job:` lines name the package.
+- **Time.** apt waits up to 600 s for its lock (the image's own updates may hold it at first boot). The command gets 900 s more for the install (`PACKAGES_SECS`), and the box's limit for the sweep counts them.
+- **With no package, a box is made exactly as before:** no `runcmd`, no install script.
+
+What Playwright's Chromium needs on Ubuntu 24.04 (the default image), from the real run of 2026-12-08 (HQ #222; ABP's tries named eleven libraries missing):
+
+```
+libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2
+libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6
+libxfixes3 libxkbcommon0 libxrandr2
+```
+
+The same list is in `$SKILL_DIR/chromium-packages.txt`, for `--packages-file`. Then, as the box's user: `npx playwright install chromium` (or `uv run playwright install chromium`), and a launch.
 
 ## The host key: how a caller knows it reached the right box
 
@@ -157,7 +182,7 @@ What the pre-check cannot prove: GitHub answers the repo call for a public repo 
 
 ### A builder for /coordinate (HQ #216)
 
-`/coordinate` runs `job.py` for a ticket marked for a box (`remote.py start --machine box`, in the `coordinate` skill). Six options are there for it; a job that uses none of them runs as before.
+`/coordinate` runs `job.py` for a ticket marked for a box (`remote.py start --machine box`, in the `coordinate` skill). Six options are there for it, plus `--plan` and the system packages (HQ #222), which `remote.py` hands on as they are; a job that uses none of them runs as before.
 
 - `--share DIR`: a folder here that reaches the box at `/tmp/box-share` before the agent starts (the mirror run folder: the build rules, the scripts, `reports/`, `handovers/`). It goes packed on SSH's input, at most 2,000,000 bytes; a bigger one is refused before anything is rented. On the box, every folder in it is open to `agent` (mode 1777: it may add files, and may not move or change the ones sent) and every file sent is read-only (644). If `/tmp/box-share` is already there, the job stops before the agent starts. After the agent stops and all its processes are killed, each file it added comes back into `DIR`: only plain files with plain names (letters, digits, `.`, `_`, `-`), never through a link (`os.fwalk`, `O_NOFOLLOW`), never a pipe, at most 1,000,000 bytes each and 5,000,000 in all, under a 60 s limit (part of the 270 s for the box's own short steps). Here a file is not saved under a Windows device name (`CON`, `NUL.txt`, `COM1` and the like) or a name with a part that ends in a dot. A `job: note:` line counts what did not come back, and a `job: came back in the shared folder:` line names what did.
 - `--expose DIR`: while the box lives, `DIR` (mode 700) holds the way in: `host`, `user`, `key` (a copy of this run's client key, mode 600), `known_hosts` (this run's host key only) and `label`. They are written once SSH answers with this run's host key, and removed before the box is deleted, whatever happens, with the stop file there. As its last step `job.py` writes `ended` in `DIR`: the proof that it will touch its box no more. The coordinator reads the builder's report over SSH with them. Anyone who can read `DIR` can log in as `box`, whose processes hold `GITHUB_TOKEN_BOX`, so keep it in a folder only this machine's user can read, never on a shared drive.
@@ -199,9 +224,10 @@ The command's own exit code, or:
 | 124 | A step timed out. The box was deleted. |
 | 130 | Interrupted. The box was deleted. |
 | 97 | The command would have run as root, so it did not run. |
+| 96 | A system package asked for did not install, so the command did not run (HQ #222). The box was deleted. |
 | 90 | The box could not be confirmed gone. This beats every other code. |
 
-The command's own code shares these numbers. A command that itself exits 1, 2, 90, 97, 124 or 130 looks like the box's code of that number, and `ssh` exits 255 when the connection drops mid-run. To tell them apart, read the `box:` lines on stderr. `timed out`, `interrupted`, `failed` or `BOX NOT CONFIRMED GONE` mean the code is the box's. `command exited <n>` means the code came back over SSH: the command's own, unless a line says `refusing to run the command as root` (97) or an `ssh:` line says the connection dropped (255).
+The command's own code shares these numbers. A command that itself exits 1, 2, 90, 96, 97, 124 or 130 looks like the box's code of that number, and `ssh` exits 255 when the connection drops mid-run. To tell them apart, read the `box:` lines on stderr. `timed out`, `interrupted`, `failed` or `BOX NOT CONFIRMED GONE` mean the code is the box's. `command exited <n>` means the code came back over SSH: the command's own, unless a line says `refusing to run the command as root` (97), `did not install` (96) or an `ssh:` line says the connection dropped (255).
 
 ## Traps
 
@@ -209,7 +235,9 @@ The command's own code shares these numbers. A command that itself exits 1, 2, 9
 - An agent whose input is open reads the rest of the script. `box.py` closes the command's input.
 - The box waits for its first-boot setup (cloud-init) to end before the command starts.
 - A known-hosts setting of `nul` makes Git's ssh write a file named `nul` in the working folder. `box.py` uses `/dev/null`.
-- The user `box` has no sudo, except that on a `job.py` box it may run `/usr/local/bin/box-agent` as `agent`. Neither can install packages as root, so a job that needs that does not fit yet.
+- The user `box` has no sudo, except that on a `job.py` box it may run `/usr/local/bin/box-agent` as `agent`. Neither can install packages as root: name them with `--package`, and first boot installs them (HQ #222).
+- Package names differ between Ubuntu releases: on 24.04 many libraries carry `t64` (`libasound2t64`, not `libasound2`). A name the release does not have stops the run with exit 96, before the command.
+- Keep `box.py` in a process that outlives your shell. On 2026-12-08 the PC ran short of memory and Claude Code stopped the background shell that held `box.py`: the box stayed up with nothing left to delete it, and was deleted by hand by its label about 25 minutes later. The sweep deletes such a box once it is past its limit (120 minutes by default). If you see the run die, delete the box by its label at once (`vultr-cli instance list`, then `vultr-cli instance delete <id>`).
 - A job is at most 20,000 bytes: the box's whole script reaches bash as one command line, which Linux caps at 128 KiB, and the pull request's body holds the job.
 
 ## Tests

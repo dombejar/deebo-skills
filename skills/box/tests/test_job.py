@@ -281,11 +281,11 @@ def jw(tmp_path, monkeypatch):
     FakeSsh.probe_ok, FakeSsh.as_root, FakeSsh.interrupt = True, False, False
 
     def go(job_text="Add a file of made-up fruit.", *, repo=REPO, commit="main", account=None, agent_timeout=20,
-           **kw):
+           box_extra=None, **kw):
         account = account or FakeAccount()
         out, err = io.StringIO(), io.StringIO()
         box_opts = dict(FAST, vultr=box.Vultr(runner=account), make_keys=fake_keys,
-                        ssh_class=lambda *a: FakeSsh(*a, home=home, bin_dir=bin_dir))
+                        ssh_class=lambda *a: FakeSsh(*a, home=home, bin_dir=bin_dir), **(box_extra or {}))
         res = job.run_job(repo, commit, job_text, github=job.GitHub(GH_TOKEN, api=gh.url),
                           secrets={"GITHUB_TOKEN_BOX": GH_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN": OAUTH},
                           agent_timeout=agent_timeout, git_base=f"file://{root}", api_base=gh.url,
@@ -961,3 +961,68 @@ def test_the_github_pre_check_falls_back_to_a_default_context_without_truststore
     monkeypatch.setitem(sys.modules, "truststore", None)
     monkeypatch.setitem(sys.modules, "certifi", None)
     assert isinstance(job._tls_context(), ssl.SSLContext)
+
+
+# ---------------------------------------------------------------- system packages and the plan (HQ #222)
+
+def _create(account):
+    return next(c for c in account.calls if c[2] == "create")
+
+
+def test_a_job_with_packages_gets_them_at_first_boot_and_opens_its_pull_request(jw):
+    (jw.home / "box-packages").write_text("ok\n")
+    res, out, err, account = jw(box_extra={"packages": ["libnss3", "libgbm1"], "plan": "vc2-4c-8gb"})
+    assert res.pr_url and res.finished, out + err
+    create = _create(account)
+    assert create[create.index("--plan") + 1] == "vc2-4c-8gb"
+    ud = create[create.index("--userdata") + 1]
+    assert f"  - [{box.PACKAGES_RUNNER}, libnss3, libgbm1]\n" in ud and box.AGENT_RUNNER in ud
+    assert res.box.gone
+
+
+def test_a_package_that_does_not_install_ends_the_job_with_no_pull_request_and_names_it(jw):
+    (jw.home / "box-packages").write_text("bad libnosuch\n")
+    res, out, err, account = jw(box_extra={"packages": ["libnosuch"]})
+    assert res.pr_url is None and res.code == job.NO_PR
+    assert "these system packages did not install: libnosuch" in res.why
+    assert "libnosuch" in out
+    assert res.box.gone and account.ours() == []
+    assert not (jw.logs / "box-argv.log").exists() or "clone" not in (jw.logs / "box-argv.log").read_text()
+
+
+def test_a_bad_package_name_is_refused_before_github_is_asked_or_a_box_is_rented(jw):
+    account = FakeAccount()
+    with pytest.raises(job.JobRefused, match="not a plain package name"):
+        jw(account=account, box_extra={"packages": ["libnss3", "--force-yes"]})
+    assert account.calls == [] and jw.gh.requests == []
+
+
+def test_packages_count_in_the_limit_the_box_gets(jw):
+    opts = {"packages": ["libnss3"]}
+    with_pk = job.box_limit(3600 * 3, 600, opts) or box.DEFAULT_LIMIT_MIN
+    without = job.box_limit(3600 * 3, 600, {}) or box.DEFAULT_LIMIT_MIN
+    assert with_pk - without == box.PACKAGES_SECS // 60
+
+
+def test_main_hands_the_plan_and_packages_to_the_box(monkeypatch, tmp_path, capsys):
+    _env(monkeypatch)
+    seen = {}
+
+    def fake_run_job(repo, commit, text, **kw):
+        seen.update(kw)
+        r = job.JobResult(box=box.Result(code=0, output="", gone=True, label="l", box_id="x"), branch="b",
+                          pr_url="https://github.example/p/1", finished=True)
+        r.code = job.exit_code(r)
+        return r
+    monkeypatch.setattr(job, "run_job", fake_run_job)
+    f = tmp_path / "pkgs"
+    f.write_text("libnss3\nlibgbm1 # chromium\n")
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--plan", "vc2-4c-8gb",
+                     "--package", "libcairo2", "--packages-file", str(f)]) == 0
+    assert seen["box_opts"]["plan"] == "vc2-4c-8gb"
+    assert seen["box_opts"]["packages"] == ["libcairo2", "libnss3", "libgbm1"]
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x"]) == 0
+    assert seen["box_opts"]["packages"] == [] and seen["box_opts"]["plan"] == box.PLAN
+    monkeypatch.setattr(job, "run_job", lambda *a, **k: pytest.fail("ran with a bad package"))
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--package", "a;b"]) == job.NOTHING_RENTED
+    assert "not a plain package name" in capsys.readouterr().err
