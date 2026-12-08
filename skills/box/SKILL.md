@@ -52,7 +52,7 @@ The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angel
 
 ## A bigger box
 
-`--plan` picks the Vultr plan. Dom ruled 4 cores for ABP's builders: `vc2-4c-8gb`, 4 cores and 8 GB, about $0.06 an hour (2026-12-08; ABP's Foundation suite took 386 s on the default box and 77 s on 4 cores). `job.py` and `remote.py start --machine box` take `--plan` too; a `/coordinate` run reads it from the project's machine file.
+`--plan` picks the Vultr plan. `vc2-4c-8gb` is 4 cores and 8 GB, about $0.06 an hour; Dom ruled it for one project's builders (2026-12-08), whose test suite took 386 s on the default box and 77 s on 4 cores. `job.py` and `remote.py start --machine box` take `--plan` too; a `/coordinate` run reads it from the project's machine file.
 
 ## System packages at first boot (HQ #222)
 
@@ -63,7 +63,7 @@ The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angel
 - **Time.** apt waits up to 600 s for its lock (the image's own updates may hold it at first boot). The command gets 900 s more for the install (`PACKAGES_SECS`), and the box's limit for the sweep counts them.
 - **With no package, a box is made exactly as before:** no `runcmd`, no install script.
 
-What Playwright's Chromium needs on Ubuntu 24.04 (the default image), from the real run of 2026-12-08 (HQ #222; ABP's tries named eleven libraries missing):
+What Playwright's Chromium needs on Ubuntu 24.04 (the default image), from the real run of 2026-12-08 (HQ #222; a project's first tries named eleven libraries missing):
 
 ```
 libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2
