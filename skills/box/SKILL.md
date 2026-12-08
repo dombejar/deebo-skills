@@ -70,7 +70,7 @@ Every box carries a mark that says it is a box and when it was made:
 
 ## Secrets
 
-`--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
+`--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. A newline at the very end of a value is dropped on the way. A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
 
 ## Exit codes
 
