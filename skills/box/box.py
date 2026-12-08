@@ -92,15 +92,26 @@ def mark(now: datetime, token: str, limit: int | None = None) -> tuple[str, list
     return f"box-{stamp}-{token}", ["box", f"box-made-{stamp}"] + ([f"box-limit-{limit}m"] if limit else [])
 
 
-def made_at(instance: dict) -> datetime | None:
-    """When a box was made, read from its mark, or None when the server does not carry the whole mark. The whole
+def marked_stamp(instance: dict) -> str | None:
+    """The time text of a server's whole mark, unread, or None when it does not carry the whole mark. The whole
     mark is the tag `box`, the tag `box-made-<time>`, and a label `box-<the same time>-<12 hex digits>`. A live
-    server has a plain label and none of these tags, so it never reads as a box."""
+    server has a plain label and none of these tags, so it never carries the mark. Raises only on a server that
+    is not shaped like Vultr's (tags not a list, a label not text)."""
     tags = instance.get("tags") or []
     m = LABEL.fullmatch(instance.get("label") or "")
     if "box" not in tags or not m or f"box-made-{m.group(1)}" not in tags:
         return None
-    return datetime.strptime(m.group(1), STAMP).replace(tzinfo=timezone.utc)
+    return m.group(1)
+
+
+def made_at(instance: dict) -> datetime | None:
+    """When a box was made, read from its mark, or None when the server does not carry the whole mark or its time
+    is not a real date (such as month 13). Never raises: the sweep (#213) reads every server in the account."""
+    try:
+        stamp = marked_stamp(instance)
+        return datetime.strptime(stamp, STAMP).replace(tzinfo=timezone.utc) if stamp else None
+    except (TypeError, ValueError, AttributeError):
+        return None
 
 
 def limit_of(instance: dict) -> int | None:

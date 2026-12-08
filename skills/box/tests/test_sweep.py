@@ -168,6 +168,38 @@ def test_a_box_from_the_future_is_kept():
     assert account.deleted == []
 
 
+@pytest.mark.parametrize("stamp", ["20261399t250000z", "00000000t000000z", "20250230t120000z"])
+def test_made_at_never_raises_on_an_impossible_date(stamp):
+    server = {"id": "bad", "label": f"box-{stamp}-0123456789ab", "tags": ["box", f"box-made-{stamp}"]}
+    assert box.made_at(server) is None
+    assert box.marked_stamp(server) == stamp, "the mark is there; only its time is not a real date"
+
+
+@pytest.mark.parametrize("server", [
+    {"id": "bad-date", "label": "box-20261399t250000z-0123456789ab", "tags": ["box", "box-made-20261399t250000z"]},
+    {"id": "bad-tags", "label": "box-20250101t000000z-0123456789ab", "tags": 5},
+    {"id": "bad-label", "label": 7, "tags": ["box"]},
+])
+def test_one_bad_server_does_not_stop_the_sweep_and_is_named(server):
+    old, young = a_box("box-old", timedelta(hours=3)), a_box("young", timedelta(minutes=5), "f" * 12)
+    account = FakeAccount([old, young, server, *not_boxes()])
+    res, out = run_sweep(account)
+    assert account.deleted == ["box-old"] and res.deleted and len(res.kept) == 1
+    assert server["id"] not in account.deleted and server["id"] in account.servers, "a server it cannot read is left"
+    assert len(res.failed) == 1 and server["id"] in res.failed[0] and "left alone" in res.failed[0]
+    assert res.not_boxes == len(not_boxes())
+
+
+def test_the_notice_names_a_server_it_could_not_read():
+    bad = {"id": "bad-date", "label": "box-20261399t250000z-0123456789ab",
+           "tags": ["box", "box-made-20261399t250000z"]}
+    code, poster = run_main(FakeAccount([a_box("box-old", timedelta(hours=3)), bad]))
+    assert code == sweep.FAILED_TOLD and len(poster.sent) == 1
+    text = poster.sent[0][1]
+    assert "bad-date" in text and "20261399t250000z" in text and "not a real date" in text
+    assert "box-old" in text and "Deleted 1 box" in text, "the rest of the sweep still ran"
+
+
 def test_a_dry_run_deletes_nothing():
     account = FakeAccount([a_box("box-old", timedelta(hours=3))])
     res, said = run_sweep(account, dry_run=True)
@@ -245,12 +277,37 @@ def test_a_notice_that_cannot_be_sent_exits_1():
     assert code == 1
 
 
-def test_no_notify_url_means_dom_was_not_told(monkeypatch):
+@pytest.mark.parametrize("url", [None, "", "  ", "https://ntfy.sh/replace-with-a-long-random-topic",
+                                 "ntfy.sh/no-scheme"])
+def test_no_usable_notify_url_fails_at_start_before_any_delete(monkeypatch, capsys, url):
     monkeypatch.delenv(sweep.NOTIFY_ENV, raising=False)
-    poster = Poster()
-    code = sweep.main(["sweep"], vultr=box.Vultr(runner=FakeAccount([a_box("o", timedelta(hours=3))])),
-                      poster=poster, now=NOW, **FAST)
+    if url is not None:
+        monkeypatch.setenv(sweep.NOTIFY_ENV, url)
+    account, poster = FakeAccount([a_box("o", timedelta(hours=3))]), Poster()
+    code = sweep.main(["sweep"], vultr=box.Vultr(runner=account), poster=poster, now=NOW, **FAST)
     assert code == 1 and poster.sent == []
+    assert account.calls == [] and "o" in account.servers, "nothing is listed or deleted without a way to tell Dom"
+    err = capsys.readouterr().err
+    assert "FAILED" in err and sweep.NOTIFY_ENV in err and "/etc/box-sweep/env" in err
+
+
+def test_a_dry_run_needs_no_notify_url(monkeypatch):
+    monkeypatch.delenv(sweep.NOTIFY_ENV, raising=False)
+    account = FakeAccount([a_box("o", timedelta(hours=3))])
+    assert sweep.main(["sweep", "--dry-run"], vultr=box.Vultr(runner=account), poster=Poster(), now=NOW, **FAST) == 0
+    assert account.deleted == []
+
+
+@pytest.mark.parametrize("url", [None, "", "https://ntfy.sh/replace-with-a-long-random-topic"])
+def test_an_alert_with_no_usable_notify_url_says_so_plainly(monkeypatch, capsys, url):
+    monkeypatch.delenv(sweep.NOTIFY_ENV, raising=False)
+    monkeypatch.delenv("MONITOR_EXIT_STATUS", raising=False)
+    if url is not None:
+        monkeypatch.setenv(sweep.NOTIFY_ENV, url)
+    poster = Poster()
+    assert sweep.main(["alert"], poster=poster) == 1 and poster.sent == []
+    err = capsys.readouterr().err
+    assert "COULD NOT TELL DOM" in err and sweep.NOTIFY_ENV in err and "/etc/box-sweep/env" in err
 
 
 def test_the_notify_url_and_token_come_from_the_environment(monkeypatch):
@@ -287,9 +344,11 @@ def test_the_alert_tells_dom_unless_the_sweep_already_did(monkeypatch, status, r
         assert poster.sent[0][2]["Title"] == "Box sweep on hq-bot FAILED" and "journalctl" in poster.sent[0][1]
 
 
-def test_an_alert_that_cannot_be_sent_exits_1(monkeypatch):
+def test_an_alert_that_cannot_be_sent_exits_1_and_says_so_plainly(monkeypatch, capsys):
     monkeypatch.delenv("MONITOR_EXIT_STATUS", raising=False)
     assert sweep.main(["alert", "--notify-url", "https://ntfy.example/t"], poster=Poster(fails=True)) == 1
+    err = capsys.readouterr().err
+    assert "COULD NOT TELL DOM" in err and "network is unreachable" in err
 
 
 # ---------------------------------------------------------------- the per-box limit in box.py
@@ -356,6 +415,8 @@ def test_the_systemd_units_run_the_sweep_hourly_and_alert_on_failure():
     assert "OnCalendar=hourly" in timer and "Persistent=true" in timer and "WantedBy=timers.target" in timer
     for text in (service, alert):
         assert "User=box-sweep" in text and "EnvironmentFile=/etc/box-sweep/env" in text
+        unit = text.split("[Service]")[0]
+        assert "Wants=network-online.target" in unit and "After=network-online.target" in unit, "both send over HTTPS"
     env = (units / "env.example").read_text()
     assert "DOPPLER_TOKEN=" in env and f"{sweep.NOTIFY_ENV}=" in env
 
@@ -381,3 +442,8 @@ def _fake_keys(work: Path) -> box.Keys:
     ck.write_text("FAKE CLIENT KEY\n", encoding="utf-8")
     return box.Keys(host_private="FAKE\n", host_public="ssh-ed25519 AAAAFAKE box", client_key=ck,
                     client_public="ssh-ed25519 AAAAFAKECLIENT box")
+
+
+def test_skill_md_keeps_the_systemd_251_note_and_names_hq_bots_release():
+    text = (HERE / "SKILL.md").read_text()
+    assert "systemd 251 or later" in text and "Ubuntu 26.04.1" in text

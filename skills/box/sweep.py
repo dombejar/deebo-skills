@@ -11,6 +11,9 @@ than its limit is deleted by its id, and the account is listed again until Vultr
 box's own tag `box-limit-<minutes>m`, or else the default, box.DEFAULT_LIMIT_MIN (120 minutes).
 
 When it deletes a box or fails, it tells Dom: one plain-text POST to the notify URL (an ntfy topic; see SKILL.md).
+With no usable notify URL it stops at the start, before it lists or deletes anything (a dry run needs none). A server
+it cannot read (its mark's time is not a real date, or it is not shaped like Vultr's) is left alone and named in the
+notice; the rest of the account is still swept.
 
 `alert` is for systemd's OnFailure: it tells Dom the sweep's service failed, unless the sweep already told him.
 
@@ -35,6 +38,8 @@ import box  # noqa: E402
 FAILED_TOLD = 3
 NOTIFY_ENV = "BOX_SWEEP_NOTIFY_URL"
 NOTIFY_TOKEN_ENV = "BOX_SWEEP_NOTIFY_TOKEN"
+ENV_FILE = "/etc/box-sweep/env"
+PLACEHOLDER = "replace-with-a-long-random-topic"  # env.example's topic, never a real one
 
 
 @dataclass
@@ -48,6 +53,19 @@ class Swept:
 
 def _hours(minutes: float) -> str:
     return f"{minutes / 60:.1f} h"
+
+
+def _loud(msg: str) -> None:
+    """A line the operator must see: on stderr, which the journal keeps."""
+    print(msg, file=sys.stderr, flush=True)
+
+
+def _name(s) -> str:
+    """A server's label and id for a message, whatever shape it is in."""
+    try:
+        return f"{s.get('label')!r} (id {s.get('id')})"
+    except Exception:  # noqa: BLE001 - not even a dict
+        return repr(s)[:120]
 
 
 def sweep(vultr: box.Vultr, *, now: datetime | None = None, default_limit: int = box.DEFAULT_LIMIT_MIN,
@@ -65,14 +83,22 @@ def sweep(vultr: box.Vultr, *, now: datetime | None = None, default_limit: int =
 
     old: dict[str, str] = {}
     for s in servers:
-        made = box.made_at(s)
-        iid = s.get("id")
-        if made is None or not iid:
-            res.not_boxes += 1
+        try:  # one server it cannot read is named and left alone; the rest are still swept
+            made = box.made_at(s)
+            if made is None and (stamp := box.marked_stamp(s)):
+                raise ValueError(f"it carries the box mark, but its time {stamp} is not a real date")
+            iid = s.get("id")
+            if made is None or not iid:
+                res.not_boxes += 1
+                continue
+            limit = box.limit_of(s) or default_limit
+            age = (now - made).total_seconds() / 60
+            line = f"{s.get('label')} (id {iid}), {_hours(age)} old, limit {_hours(limit)}"
+        except Exception as e:  # noqa: BLE001
+            why = str(e) if isinstance(e, ValueError) else f"it is not shaped like a Vultr server ({type(e).__name__})"
+            res.failed.append(f"could not read {_name(s)}: {why}; left alone, look at it by hand")
+            say(f"sweep: {res.failed[-1]}")
             continue
-        limit = box.limit_of(s) or default_limit
-        age = (now - made).total_seconds() / 60
-        line = f"{s.get('label')} (id {iid}), {_hours(age)} old, limit {_hours(limit)}"
         if age > limit:
             old[iid] = line
         else:
@@ -126,12 +152,26 @@ def _post(url: str, data: bytes, headers: dict[str, str]) -> None:
         r.read()
 
 
-def notify(url: str | None, title: str, text: str, *, urgent: bool = False, token: str | None = None,
-           poster=_post, say=print) -> bool:
-    """POST text to url, ntfy style (title and priority as headers). True when it was sent."""
+def notify_problem(url: str | None) -> str | None:
+    """Why url cannot be used to tell Dom, or None when it can. Checked at the start, before anything is deleted."""
+    url = (url or "").strip()
     if not url:
-        say(f"sweep: no notify URL ({NOTIFY_ENV}), so Dom was not told: {title}")
+        return f"{NOTIFY_ENV} is not set"
+    if PLACEHOLDER in url:
+        return f"{NOTIFY_ENV} is still env.example's placeholder topic"
+    if not url.startswith(("https://", "http://")):
+        return f"{NOTIFY_ENV} is not an http(s) URL"
+    return None
+
+
+def notify(url: str | None, title: str, text: str, *, urgent: bool = False, token: str | None = None,
+           poster=_post, say=print, loud=_loud) -> bool:
+    """POST text to url, ntfy style (title and priority as headers). True when it was sent. A notice that cannot
+    be sent is said on stderr (loud), so the journal shows it plainly."""
+    if problem := notify_problem(url):
+        loud(f"sweep: COULD NOT TELL DOM ({problem}; set it in {ENV_FILE}): {title}")
         return False
+    url = url.strip()
     headers = {"Title": title, "Content-Type": "text/plain; charset=utf-8",
                "Priority": "high" if urgent else "default", "Tags": "warning" if urgent else "wastebasket"}
     if token:
@@ -139,7 +179,7 @@ def notify(url: str | None, title: str, text: str, *, urgent: bool = False, toke
     try:
         poster(url, text.encode("utf-8"), headers)
     except Exception as e:  # noqa: BLE001 - a notice that cannot be sent is a failure the exit code carries
-        say(f"sweep: could not tell Dom ({type(e).__name__}: {e})")
+        loud(f"sweep: COULD NOT TELL DOM ({type(e).__name__}: {e}): {title}")
         return False
     say(f"sweep: told Dom: {title}")
     return True
@@ -188,6 +228,10 @@ def main(argv: list[str] | None = None, *, vultr: box.Vultr | None = None, poste
         if status == str(FAILED_TOLD):
             print("sweep: the sweep failed and already told Dom; nothing more to send")
             return 0
+        if problem := notify_problem(a.notify_url):
+            _loud(f"box-sweep-alert: COULD NOT TELL DOM that the box sweep failed: {problem}. "
+                  f"Set {NOTIFY_ENV} in {ENV_FILE}. Look: journalctl -u box-sweep.service -n 50")
+            return 1
         sent = tell(f"Box sweep on {a.host} FAILED",
                     f"The box sweep's service failed (result {result or 'unknown'}, exit {status or 'unknown'}). "
                     "Boxes past their limit may still be running and costing money. "
@@ -196,6 +240,11 @@ def main(argv: list[str] | None = None, *, vultr: box.Vultr | None = None, poste
 
     if a.default_limit < 1 or a.default_limit > box.MAX_LIMIT_MIN:
         ap.error(f"--default-limit must be 1 to {box.MAX_LIMIT_MIN} minutes")
+    if not a.dry_run and (problem := notify_problem(a.notify_url)):
+        # Before anything is listed or deleted: a sweep that cannot tell Dom what it deleted does not start.
+        _loud(f"sweep: FAILED before it started: {problem}, so Dom could not be told of a delete or a failure. "
+              f"Set {NOTIFY_ENV} in {ENV_FILE}. Nothing was listed or deleted.")
+        return 1
     if vultr is None:
         missing = ([] if shutil.which("vultr-cli") else ["vultr-cli is not installed"]) + \
                   ([] if os.environ.get("VULTR_API_KEY") else ["VULTR_API_KEY is not set"])

@@ -1,8 +1,11 @@
 # Tells Dom when box-sweep.service fails for any reason (Doppler, Vultr, a crash, a timeout), unless the sweep
 # already told him itself (it then exits 3, which systemd passes here as MONITOR_EXIT_STATUS).
-# It reads only the notify URL from /etc/box-sweep/env, so it works when Doppler does not.
+# It reads only the notify URL from /etc/box-sweep/env, so it works when Doppler does not. When it cannot send (no
+# URL, or ntfy down), it says COULD NOT TELL DOM in the journal: journalctl -u box-sweep-alert.service
 [Unit]
 Description=Tell Dom the box sweep failed
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
