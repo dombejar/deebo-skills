@@ -35,7 +35,7 @@ def not_boxes() -> list[dict]:
     """Servers the box capability did not make, every one old: live servers, look-alike names, part of the mark."""
     return [
         {"id": "live-bot", "label": "hq-bot", "tags": ["live"]},
-        {"id": "live-portal", "label": "asterozoa-portal", "tags": []},
+        {"id": "live-portal", "label": "client-portal", "tags": []},
         {"id": "live-no-label", "label": "", "tags": []},
         {"id": "live-none", "tags": None},
         {"id": "look-label-only", "label": f"box-{OLD_STAMP}-0123456789ab", "tags": []},
