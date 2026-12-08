@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -28,19 +29,23 @@ NOW = datetime(2026, 12, 8, 15, 30, 12, tzinfo=timezone.utc)
 TOKEN = "a1b2c3d4e5f6"
 LABEL = "box-20261208t153012z-a1b2c3d4e5f6"
 IP = "192.0.2.10"  # a documentation address
-FAST = dict(poll=0.01, up_timeout=2, cmd_timeout=10, gone_timeout=0.5)
+FAST = dict(poll=0.01, up_timeout=2, cmd_timeout=10, gone_timeout=0.5, unseen_wait=0.01)
 
 
 class FakeAccount:
     """A Vultr account behind vultr-cli. Lists two servers a page, so paging is used."""
 
     def __init__(self, servers=(), *, active_after=2, never_active=False, deletes=True, list_fails=False,
-                 refuse_ip=False, create_fails_after_making=False):
+                 refuse_ip=False, create_fails_after_making=False, create_times_out=False, create_no_id=False,
+                 hidden_for=0):
         self.servers = {s["id"]: dict(s) for s in servers}
         self.calls: list[list[str]] = []
         self.deleted: list[str] = []
         self.active_after, self.never_active, self.deletes = active_after, never_active, deletes
         self.list_fails, self.refuse_ip, self.create_fails = list_fails, refuse_ip, create_fails_after_making
+        self.create_times_out, self.create_no_id = create_times_out, create_no_id
+        self.hidden_for = hidden_for  # the made server is missing from this many lists after create, as if late
+        self.lists_since_create = 0
         self.gets = 0
         self.made = 0
 
@@ -59,6 +64,10 @@ class FakeAccount:
                                  "plan": opts["--plan"], "region": opts["--region"], "os_id": int(opts["--os"])}
             if self.create_fails:
                 return 1, "", "Error: error creating instance : gateway timeout"
+            if self.create_times_out:
+                raise subprocess.TimeoutExpired(argv, timeout)
+            if self.create_no_id:
+                return 0, json.dumps({"instance": {k: v for k, v in self.servers[iid].items() if k != "id"}}), ""
             return 0, json.dumps({"instance": self.servers[iid]}), ""
         if verb == "get":
             s = self.servers.get(args[0])
@@ -73,7 +82,10 @@ class FakeAccount:
                 return 1, "", "Error: error getting instance list : 503"
             opts = dict(zip(args[0::2], args[1::2]))
             start = int(opts.get("--cursor") or 0)
-            ids = sorted(self.servers)
+            if not opts.get("--cursor"):
+                self.lists_since_create += 1 if self.made else 0
+            hide = self.lists_since_create <= self.hidden_for
+            ids = sorted(i for i in self.servers if not (hide and i.startswith("made-")))
             page = [self.servers[i] for i in ids[start:start + 2]]
             nxt = str(start + 2) if start + 2 < len(ids) else ""
             return 0, json.dumps({"instances": page, "meta": {"total": len(ids), "links": {"next": nxt, "prev": ""}}}), ""
@@ -148,8 +160,8 @@ def world(tmp_path, monkeypatch):
     FakeSsh.argvs, FakeSsh.seen_files = [], {}
     FakeSsh.probe_ok, FakeSsh.as_root, FakeSsh.interrupt = True, False, False
 
-    def go(command, account, **kw):
-        out, err = io.StringIO(), io.StringIO()
+    def go(command, account, err_stream=None, **kw):
+        out, err = io.StringIO(), err_stream or io.StringIO()
         opts = dict(FAST)
         opts.update(kw)
         res = box.run_box(command, vultr=box.Vultr(runner=account),
@@ -198,12 +210,17 @@ def test_one_command_rents_runs_as_non_root_returns_output_and_deletes(world):
     # the command ran over ssh as the non-root user, with the host key checked against the one this run made
     run_argv = FakeSsh.argvs[-1]
     assert run_argv[-2] == f"box@{IP}" and run_argv[-1] == box.REMOTE
+    # every ssh call, probe and run, ignores the caller's ssh config and forwards nothing (no agent)
+    for argv in FakeSsh.argvs:
+        assert argv[1:3] == ["-F", "/dev/null"], argv
+        assert "ForwardAgent=no" in argv and "ForwardX11=no" in argv and "ClearAllForwardings=yes" in argv
     assert "StrictHostKeyChecking=yes" in run_argv and "GlobalKnownHostsFile=/dev/null" in run_argv
     kh = next(a for a in run_argv if a.startswith("UserKnownHostsFile="))
     assert FakeSsh.seen_files[kh.split("=", 1)[1]] == f"{IP} ssh-ed25519 AAAAFAKEHOSTKEY\n"
     # the user data puts that host key on the box and makes the non-root user
     ud = next(c for c in account.calls if c[2] == "create")
     ud = ud[ud.index("--userdata") + 1]
+    # plain text: vultr-cli 3.4.0 base64-encodes --userdata itself, so box.py must not
     assert ud.startswith("#cloud-config\n")
     assert "    FAKE HOST KEY LINE ONE\n    FAKE HOST KEY LINE TWO\n" in ud
     assert "  - name: box\n" in ud and "      - ssh-ed25519 AAAAFAKECLIENTKEY box\n" in ud
@@ -432,3 +449,166 @@ def test_an_unauthorized_ip_is_said_plainly(world):
     assert res.code == 1 and "refuses this machine's IP address" in res.error
     assert res.gone is True and "nothing to delete" in err
     assert [c[2] for c in account.calls] == ["create"]
+
+
+# ---------------------------------------------------------------- fix round 1: nothing stops the delete
+
+def _slow_after_create(account, exc):
+    """A runner whose list and delete calls fail with exc once the box is made, as a stuck Vultr API would."""
+    def runner(argv, timeout):
+        if account.made and argv[2] in ("list", "delete"):
+            account.calls.append(list(argv))
+            raise exc(argv, timeout) if exc is subprocess.TimeoutExpired else exc("socket closed")
+        return account(argv, timeout)
+    return runner
+
+
+@pytest.mark.parametrize("exc", [subprocess.TimeoutExpired, RuntimeError])
+def test_a_vultr_call_that_hangs_or_breaks_in_cleanup_still_ends_in_the_banner(world, exc):
+    account = FakeAccount()
+    res, out, err = world("true", _slow_after_create(account, exc))
+    assert res.code == 0 and res.gone is False
+    assert "BOX NOT CONFIRMED GONE" in err and "vultr-cli instance delete made-1" in err
+    assert not list(Path(tempfile.tempdir).iterdir()), "this run's temp folder, with its keys, is removed"
+
+
+def test_main_exits_90_when_every_vultr_call_in_cleanup_times_out(world, monkeypatch, capsys):
+    account = FakeAccount(create_times_out=True)
+    monkeypatch.setattr(box, "_run_cli", _slow_after_create(account, subprocess.TimeoutExpired))
+    monkeypatch.setattr(box.shutil, "which", lambda t: "/usr/bin/" + t)
+    monkeypatch.setenv("VULTR_API_KEY", "fake-key-not-real")
+    real = box.run_box
+    fast = dict(FAST, make_keys=fake_keys, now=NOW, token=TOKEN)
+    monkeypatch.setattr(box, "run_box", lambda c, **k: real(c, **{**k, **fast}))
+    assert box.main(["run", "--cmd", "true"]) == box.GONE_NOT_CONFIRMED
+    said = capsys.readouterr().err
+    assert "timed out: vultr-cli instance create took over 90 s" in said
+    assert "BOX NOT CONFIRMED GONE" in said and "find the server labelled " + LABEL in said
+    assert not list(Path(tempfile.tempdir).iterdir())
+
+
+def test_one_slow_get_does_not_end_the_wait_for_the_box(world):
+    account = FakeAccount()
+    slow = {"left": 1}
+
+    def runner(argv, timeout):
+        if argv[2] == "get" and slow["left"]:
+            slow["left"] -= 1
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return account(argv, timeout)
+    res, out, err = world("echo ran", runner)
+    assert res.code == 0 and out == "ran\n", err
+    assert_gone(account, res)
+
+
+@pytest.mark.parametrize("how", ["times_out", "no_id"])
+def test_a_create_with_no_id_looks_again_before_calling_the_box_gone(world, how):
+    # The box shows in the list only on the third look, as when Vultr made it after the create call gave up.
+    account = FakeAccount(servers=others(), hidden_for=2, **{f"create_{how}": True})
+    res, out, err = world("echo never", account)
+    assert res.box_id is None and res.code == (box.TIMED_OUT if how == "times_out" else 1)
+    assert account.deleted == ["made-1"], err
+    assert_gone(account, res)
+    assert "may still appear" in err
+    assert set(account.servers) == {s["id"] for s in others()}
+
+
+def test_a_create_with_no_id_and_no_box_is_gone_after_a_few_looks(world):
+    account = FakeAccount(create_times_out=True, hidden_for=99)
+    res, out, err = world("echo never", account, unseen_tries=3)
+    assert res.gone is True and account.deleted == []
+    first_pages = [c for c in account.calls if c[2] == "list" and "--cursor" not in c]
+    assert len(first_pages) == 4, "one list before deleting, then three looks"
+
+
+class _SignalOn(io.StringIO):
+    """The box's message stream. When a message holding `trigger` is written, it signals this process, as a second
+    Ctrl+C or a kill landing just then would. Like a real stderr, a write that cuts into another write fails."""
+
+    def __init__(self, trigger, sig):
+        super().__init__()
+        self.trigger, self.sig, self.sent, self.writing = trigger, sig, False, False
+
+    def write(self, text):
+        if self.writing:
+            raise RuntimeError("reentrant call inside <_io.BufferedWriter name='<stderr>'>")
+        self.writing = True
+        try:
+            n = super().write(text)
+            if self.trigger in text and not self.sent:
+                self.sent = True
+                os.kill(os.getpid(), self.sig)
+        finally:
+            self.writing = False
+        return n
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs POSIX signals")
+@pytest.mark.parametrize("trigger,sig,code", [
+    ("box: interrupted", signal.SIGINT, box.INTERRUPTED),     # a second Ctrl+C, before the delete starts
+    ("box: timed out", signal.SIGTERM, box.TIMED_OUT),       # a kill while a failed step is being reported
+    ("box: deleted made-1", signal.SIGINT, 0),                # a Ctrl+C during the delete
+])
+def test_a_signal_after_the_steps_never_skips_the_delete(world, trigger, sig, code):
+    FakeSsh.interrupt = code == box.INTERRUPTED
+    account = FakeAccount(never_active=code == box.TIMED_OUT)
+    stream = _SignalOn(trigger, sig)
+    res, out, err = world("true", account, err_stream=stream, up_timeout=0.2)
+    assert stream.sent
+    assert res.code == code, err
+    assert_gone(account, res)
+    log = "\n".join(res.log)
+    assert "stopping: the box will be deleted" in log or "still deleting the box" in log
+
+
+def test_the_guard_raises_once_and_only_inside_the_steps():
+    said = []
+
+    def steps():
+        return guard._on(signal.SIGINT, sys._getframe())
+    guard = box._Guard(said.append, steps.__code__)
+    guard._on(signal.SIGINT, sys._getframe())  # outside the steps: noted, not raised
+    assert guard.stop_asked and said == ["stopping: the box will be deleted"]
+    with pytest.raises(KeyboardInterrupt):
+        steps()
+    steps()  # a second signal inside the steps: noted, not raised
+    assert len(said) == 2
+
+
+def test_a_signal_before_the_steps_start_rents_nothing(world):
+    account = FakeAccount()
+    real_enter = box._Guard.__enter__
+
+    def enter(self):
+        real_enter(self)
+        self.stop_asked = True  # a Ctrl+C landed between installing the guard and the first step
+        return self
+    try:
+        box._Guard.__enter__ = enter
+        res, out, err = world("true", account)
+    finally:
+        box._Guard.__enter__ = real_enter
+    assert res.code == box.INTERRUPTED and res.gone is True and account.calls == []
+
+
+def test_an_interrupted_probe_kills_its_ssh(tmp_path):
+    procs = []
+
+    class Interrupted(subprocess.Popen):
+        hit = False
+
+        def communicate(self, input=None, timeout=None):
+            if not self.hit:
+                self.hit = True
+                raise KeyboardInterrupt
+            return super().communicate(input, timeout)
+
+    class S(box.Ssh):
+        def spawn(self, argv):
+            procs.append(Interrupted(["sleep", "30"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE))
+            return procs[-1]
+    ssh = S(fake_keys(tmp_path), tmp_path / "known_hosts", IP)
+    with pytest.raises(KeyboardInterrupt):
+        ssh.probe()
+    assert procs[0].poll() is not None, "the probe's ssh is not left running"

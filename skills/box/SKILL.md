@@ -49,14 +49,17 @@ The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angel
 
 Each run makes a fresh host key with `ssh-keygen` and puts it on the box in the cloud-init user data. The user data also deletes the image's own host keys. `box.py` then trusts only that key: a known-hosts file holding just that key and the box's address, `StrictHostKeyChecking=yes`, and `GlobalKnownHostsFile=/dev/null`. So SSH answers only from a machine that holds the key this run made, and a box that shows any other key never gets the command or a secret. If the key never matches, the run times out and the box is deleted.
 
-The cost of this choice: the host's private key goes to Vultr in the user data, and is on `vultr-cli`'s command line while the create call runs. It is made for this one box, lives in this run's temp folder, and is worth nothing once the box is deleted. Vultr, which holds it, runs the box anyway.
+The user data goes to `vultr-cli --userdata` as plain text: `vultr-cli` 3.4.0 base64-encodes it itself (its `instance create` code), so `box.py` does not.
 
-Each run also makes a fresh client key. The box's only login is the user `box`, with that key. Root login and passwords are turned off. Nothing is added to the Vultr account but the server itself, so there is no SSH key object to clean up.
+The cost of this choice: the host's private key goes to Vultr in the user data, and is on `vultr-cli`'s command line while the create call runs (another user on this machine could read it in `ps` then). It is made for this one box, lives in this run's temp folder, and is worth nothing once the box is deleted. Vultr, which holds it, runs the box anyway.
+
+Each run also makes a fresh client key. The box's only login is the user `box`, with that key. Root login and passwords are turned off. Every `ssh` call runs with `-F /dev/null`, so the caller's `~/.ssh/config` never applies, and with agent, X and port forwarding off: nothing of this machine's reaches the box. Nothing is added to the Vultr account but the server itself, so there is no SSH key object to clean up.
 
 ## Cleanup
 
-- The delete runs whatever happens first: the command fails, a step times out, an error, Ctrl+C, a closed terminal, or a kill signal. A second Ctrl+C during the delete is ignored, with a message.
-- Cleanup can only match this run's box. A server is this run's when its id is the one the create call returned, or its label is this run's label exactly. The label is `box-<made time>-<12 random hex digits>`, so no other server has it. If the create call fails after Vultr made the server, the label still finds it.
+- The delete runs whatever happens first: the command fails, a step times out, an error, Ctrl+C, a closed terminal, or a kill signal. Only the first such signal stops the run. Any later one, and any that lands after a step has already failed, is ignored with a message, so no signal can skip the delete.
+- No error stops the cleanup. A `vultr-cli` call that hangs past its 90 s limit, or fails any other way, only means the box is not confirmed gone. A slow call while waiting for the box to come up does not end the wait either.
+- Cleanup can only match this run's box. A server is this run's when its id is the one the create call returned, or its label is this run's label exactly. The label is `box-<made time>-<12 random hex digits>`, so no other server has it. If the create call fails or times out after Vultr made the server, the label still finds it. Because such a server can show in the list late, a create that gave no id is called gone only after three empty lists, 15 s apart.
 - After deleting, `box.py` lists the whole account again, every page, until no server with this run's id or label is left. If Vultr still lists it, or the account cannot be listed, it prints `BOX NOT CONFIRMED GONE`, the delete command to run by hand, and exits 90.
 
 ## The mark
@@ -70,7 +73,7 @@ Every box carries a mark that says it is a box and when it was made:
 
 ## Secrets
 
-`--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. A newline at the very end of a value is dropped on the way. A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
+`--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. Every newline at the very end of a value is dropped on the way (the box reads it with `$(...)`). A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
 
 ## Exit codes
 
@@ -84,6 +87,8 @@ The command's own exit code, or:
 | 130 | Interrupted. The box was deleted. |
 | 97 | The command would have run as root, so it did not run. |
 | 90 | The box could not be confirmed gone. This beats every other code. |
+
+The command's own code shares these numbers. A command that itself exits 1, 2, 90, 97, 124 or 130 looks like the box's code of that number, and `ssh` exits 255 when the connection drops mid-run. To tell them apart, read the `box:` lines on stderr. `timed out`, `interrupted`, `failed` or `BOX NOT CONFIRMED GONE` mean the code is the box's. `command exited <n>` means the code came back over SSH: the command's own, unless a line says `refusing to run the command as root` (97) or an `ssh:` line says the connection dropped (255).
 
 ## Traps
 
