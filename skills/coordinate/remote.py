@@ -766,7 +766,7 @@ def status_box(a):
         print("box=pending (being rented, or being deleted)")
     else:
         print("box=none")
-    prs = re.findall(r"^job: pull request: (\S+)$", tail, flags=re.M)
+    prs = re.findall(r"^job: pull request: (\S+)\r?$", tail, flags=re.M)
     if prs:
         print("pr=" + prs[-1])
     print("log=%s" % log)

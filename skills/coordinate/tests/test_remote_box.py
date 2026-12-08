@@ -284,6 +284,16 @@ class BoxBuilder(unittest.TestCase):
         self.assertEqual(self.ssh_calls, ["192.0.2.10"])
         self.assertNotIn("copied", self.status())  # nothing new, nothing copied
 
+    def test_status_names_the_pull_request_in_a_log_with_windows_line_ends(self):
+        # job.py on Windows writes its log with CRLF, and status reads it as bytes (HQ #222's real run)
+        self.start()
+        (self.world / "hold").unlink()
+        self.wait_ended()
+        log = self.home / "logs" / "t-1-1.log"
+        log.write_bytes(log.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        st = self.status()
+        self.assertIn("\npr=https://github.example/acme/scratch/pull/7\n", st)
+
     def test_after_the_box_is_gone_status_takes_the_report_that_came_back_and_names_the_pull_request(self):
         self.start()
         self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
