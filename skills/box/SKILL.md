@@ -84,26 +84,37 @@ Every box carries a mark that says it is a box and when it was made:
 python3 $SKILL_DIR/job.py --repo OWNER/NAME --commit main --job "Add a NOTES.md that lists three made-up fruit."
 ```
 
-Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 900 s more to set up and push), and `--region`, `--plan`, `--os`, `--up-timeout` as for `box.py`.
+Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 1500 s more to set up, save the work and push), and `--region`, `--plan`, `--os`, `--up-timeout` as for `box.py`.
 
 It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in the environment. `GITHUB_TOKEN_BOX` is a fine-grained token Dom makes: only the repos he picks, read and write on code and pull requests, read on issues, with an end date. It is in Doppler, project `brain`, config `prd`.
 
 What happens:
 
-1. Before anything is rented, `job.py` asks GitHub, with the token, whether the token covers the repo, the commit is in it, and the base branch exists. Any "no" stops the job with a message that names the repo, and exits 2.
-2. A box is rented as for `box.py`. Both secrets go on SSH's input. The box clones the repo, checks out the commit on a new branch `box/job-<time>-<6 hex digits>`, and runs Claude Code as the user `box`: `claude -p`, its input closed, the tools Bash, Read, Edit, Write, Glob and Grep, and `AskUserQuestion` refused. Its prompt says no person will answer. It runs under `timeout`, with `GITHUB_TOKEN_BOX` taken out of its environment.
-3. However the agent stops (it finishes, fails or runs out of time), the box commits any work the agent left uncommitted, pushes the branch, and opens the pull request itself. If the agent made no commits, an empty commit carries the report. The agent writes its report to `$HOME/job-report.md`, first line `Finished: yes` or `Finished: no`. The job counts as finished only when the agent exited 0 and its report says `Finished: yes`. Otherwise the pull request's title starts `[unfinished]`, and its body says why.
-4. The box is deleted and confirmed gone.
+1. Before anything is rented, `job.py` checks the job's size (at most 20,000 bytes) and asks GitHub, with the token, whether the token covers the repo and may push to it, the commit is in it, and the base branch exists. Any "no" stops the job with a message that names the repo, and exits 2. A rate limit, a refusal (403) and a GitHub fault (5xx) are each said as what they are.
+2. A box is rented as for `box.py`, with a second user, `agent` (see below). Both secrets go on SSH's input. The box clones the repo into the home of `box`, fetches the commit by its sha if no branch or tag holds it (a commit on a pull request's ref), and makes a new branch `box/job-<time>-<6 hex digits>` there. It hands `agent` a copy as a git bundle. `agent` runs Claude Code in its own home: `claude -p`, its input closed, the tools Bash, Read, Edit, Write, Glob and Grep, and `AskUserQuestion` refused, under `timeout`. Its prompt says no person will answer.
+3. However the agent stops (it finishes, fails or runs out of time), every process of `agent`'s is killed, and its work comes back to `box` as a bundle: whatever its checked-out commit is (a detached head too), plus one more commit for any work it left uncommitted. If that cannot be saved, a `job: note:` line says so. If the agent made no commits, an empty commit carries the report. `box` pushes the branch and opens the pull request itself, each tried up to three times. A pull request that GitHub made but whose answer was lost is found, not made twice. The agent writes its report to `$HOME/job-report.md`, first line `Finished: yes` or `Finished: no`. The job counts as finished only when the agent exited 0 and its report says `Finished: yes`. Otherwise the pull request's title starts `[unfinished]`, and its body says why. A long report is cut to fit GitHub's limit on a pull request's body.
+4. If the push fails all three times, the work comes back to this machine: the box prints it as a bundle, and `job.py` saves it in the current folder as `box-job-<time>-<hex>.bundle`. The `job:` lines give the commit's sha and the `git fetch` line that gets it, in a clone of the repo. A bundle over 50 MB does not come back, and a line says so.
+5. The box is deleted and confirmed gone.
 
-The report comes back on stdout: lines starting `job:` say whether the job finished and why, the pull request's link, the branch, and what the agent reported.
+The report comes back on stdout: lines starting `job:` say whether the job finished and why, the pull request's link, the branch, the commit, any notes, and what the agent reported.
 
-Exit codes: 0 finished, with a pull request; 3 a pull request, but the job did not finish; 4 no pull request came back (the `job:` lines say why); 2 nothing was rented; 90 the box could not be confirmed gone (this beats every other code).
+Exit codes: 0 finished, with a pull request; 3 a pull request, but the job did not finish; 4 no pull request came back (the `job:` lines say why, and where the work is); 2 nothing was rented; 90 the box could not be confirmed gone (this beats every other code).
+
+What the pre-check cannot prove: GitHub answers the repo call for a public repo whatever the token covers, and its `permissions` there describe Dom's account, not the token. So for a public repo, a token that does not list it passes the check, and the job fails at the push, after the box is rented. The work then comes back as a bundle. For a private repo the token does not list, GitHub answers 404 and the job stops before renting.
 
 ### Where the GitHub token goes
 
-The token is the only GitHub credential that goes to the box. It is never on a command line, in the output, or in a file, on the box or here. Git gets it from a credential helper that reads it from the environment each time it is asked and stores nothing, so there is no credential store, no `.netrc`, and the remote URL is the plain `https://github.com/OWNER/NAME.git`. The pull request is opened by a short Python script on the box that puts the token in a header. Here, the pre-check does the same inside `job.py`.
+The token is the only GitHub credential that goes to the box. It is never on a command line, in the output, or in a file, on the box or here. Git gets it from a credential helper that reads it from the environment each time it is asked, answers only for the repo's own host (`github.com`), and stores nothing. So there is no credential store, no `.netrc`, and the remote URL is the plain `https://github.com/OWNER/NAME.git`. The pull request is opened by a short Python script on the box that puts the token in a header. Here, the pre-check does the same inside `job.py`.
 
-The agent runs as the same user as the script, so it could still read the token from its parent process if it went looking. The token's narrow cover and end date are what limit that.
+On the box, the token is only in the processes of the user `box`. The agent runs as the user `agent`:
+
+- The box's first boot (`box.py`'s cloud-init, when `job.py` asks for it) makes `agent`, with no login, and puts one program, `/usr/local/bin/box-agent`, owned by root. A sudoers rule lets `box` run that program as `agent`, and nothing else. `agent` has no sudo at all. The program's text is `AGENT_RUNNER` in `job.py`.
+- `sudo` resets the environment, so the token does not reach `agent`. The Claude token goes to the program on its input.
+- Linux lets a user read another process's environment only if it is that process's own user (or root), so `agent` cannot read the token from the processes of `box`. The script closes the home of `box` (mode 700), where its copy of the repo is.
+- The work moves between the two users only as git bundles and the report's text, through files `box` makes and owns. `box` never runs git in a repo `agent` could write, so no hook, fsmonitor, filter or config of `agent`'s ever runs with the token. Every git command `box` runs also turns off hooks, fsmonitor, `core.sshCommand`, askpass, signing and the `ext` transport, and asks only this job's credential helper.
+- After each step, every process of `agent`'s is killed, so nothing it left running can act later. Every line `agent` prints, and every line of its report, comes back indented, so none can pass for the box's own `box-job:` lines.
+
+What this does not cover: the two users share one machine and one kernel. A kernel or `sudo` flaw that lets a user become root would let the agent reach the token. The token's narrow cover and end date still limit what anyone could do with it. Not yet run on a real box: the tests use a fake `sudo` that cannot change the user, and the sudoers rule was checked with `visudo`.
 
 ## Exit codes
 
@@ -126,8 +137,9 @@ The command's own code shares these numbers. A command that itself exits 1, 2, 9
 - An agent whose input is open reads the rest of the script. `box.py` closes the command's input.
 - The box waits for its first-boot setup (cloud-init) to end before the command starts.
 - A known-hosts setting of `nul` makes Git's ssh write a file named `nul` in the working folder. `box.py` uses `/dev/null`.
-- The user `box` has no sudo. A job that needs packages installed as root does not fit yet.
+- The user `box` has no sudo, except that on a `job.py` box it may run `/usr/local/bin/box-agent` as `agent`. Neither can install packages as root, so a job that needs that does not fit yet.
+- A job is at most 20,000 bytes: the box's whole script reaches bash as one command line, which Linux caps at 128 KiB, and the pull request's body holds the job.
 
 ## Tests
 
-`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr. `test_job.py` also plays GitHub: a bare repo the box clones from and pushes to, an API server on 127.0.0.1, and a fake `claude` that commits, fails or hangs. No test calls GitHub.
+`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr. `test_job.py` also plays GitHub: a bare repo the box clones from and pushes to, an API server on 127.0.0.1, and a fake `claude` that commits, fails, hangs or prints look-alike lines. The agent runs through the real `box-agent` program, started by a fake `sudo` that allows only it, resets the environment and gives it a home of its own. The fake cannot change the user, so it notes `stop` rather than run it. No test calls GitHub.

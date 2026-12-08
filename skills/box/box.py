@@ -42,6 +42,8 @@ from pathlib import Path
 # What the 2026-12-04 prototype settled: 2 cores, 4 GB, $0.03 an hour, Los Angeles, Ubuntu 24.04.
 PLAN, REGION, OS_ID = "vc2-2c-4gb", "lax", 2284
 USER = "box"
+AGENT_USER = "agent"
+AGENT_RUNNER = "/usr/local/bin/box-agent"
 
 GONE_NOT_CONFIRMED = 90
 ROOT_REFUSED = 97
@@ -183,10 +185,34 @@ def keygen(work: Path) -> Keys:
                 client_public=Path(str(paths["client"]) + ".pub").read_text(encoding="utf-8").strip())
 
 
-def cloud_config(keys: Keys, user: str = USER) -> str:
+def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) -> str:
     """User data for the box's first boot: our host key in place of the image's own, root and passwords off, and one
-    non-root user who logs in with this run's client key only. No secret is in here."""
+    non-root user who logs in with this run's client key only. No secret is in here.
+
+    With agent_runner (a program's text, HQ #215), the box also gets a second user, AGENT_USER, with no login, and the
+    program at AGENT_RUNNER, owned by root. A sudoers rule lets `user` run that one program as AGENT_USER, and nothing
+    else: so an agent can run as a user that cannot read `user`'s processes, home or secrets."""
     priv = "\n".join("    " + ln for ln in keys.host_private.strip().splitlines())
+    extra = ""
+    if agent_runner is not None:
+        runner = base64.b64encode(agent_runner.encode("utf-8")).decode("ascii")
+        extra = (
+            f"  - name: {AGENT_USER}\n"
+            "    shell: /bin/bash\n"
+            "    lock_passwd: true\n"
+            "write_files:\n"
+            f"  - path: {AGENT_RUNNER}\n"
+            "    owner: root:root\n"
+            "    permissions: '0755'\n"
+            "    encoding: b64\n"
+            f"    content: {runner}\n"
+            f"  - path: /etc/sudoers.d/{Path(AGENT_RUNNER).name}\n"
+            "    owner: root:root\n"
+            "    permissions: '0440'\n"
+            "    content: |\n"
+            f"      Defaults:{user} env_reset\n"
+            f"      {user} ALL=({AGENT_USER}) NOPASSWD: {AGENT_RUNNER}\n"
+        )
     return (
         "#cloud-config\n"
         "ssh_deletekeys: true\n"
@@ -203,6 +229,7 @@ def cloud_config(keys: Keys, user: str = USER) -> str:
         "    lock_passwd: true\n"
         "    ssh_authorized_keys:\n"
         f"      - {keys.client_public}\n"
+        f"{extra}"
     )
 
 
@@ -404,9 +431,10 @@ def check_secrets(secrets: dict[str, str]) -> None:
 def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr | None = None, ssh_class=Ssh,
             make_keys=keygen, region: str = REGION, plan: str = PLAN, os_id: int = OS_ID, user: str = USER,
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
-            unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None) -> Result:
+            unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
+            agent_runner: str | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
-    result says what happened. The delete runs whatever happens before it."""
+    result says what happened. The delete runs whatever happens before it. agent_runner: see cloud_config."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
     redact = redactor(secrets)
@@ -452,7 +480,7 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         say(f"renting {plan} in {region} as {label}")
         asked = True
         inst = vultr.create(label=label, tags=tags, region=region, plan=plan, os_id=os_id,
-                            userdata=cloud_config(keys, user))
+                            userdata=cloud_config(keys, user, agent_runner))
         res.box_id = inst.get("id") or None
         if not res.box_id:
             raise VultrError("vultr-cli instance create gave no instance id")

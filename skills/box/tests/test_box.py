@@ -6,6 +6,7 @@ the user is not root, and a HOME that stands for the box's own disk.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -423,6 +424,35 @@ def test_the_box_refuses_to_run_the_command_as_root(world):
 
 
 # ---------------------------------------------------------------- the mark and the Vultr door
+
+def test_a_box_without_an_agent_program_has_one_user_and_no_sudo_rule(tmp_path):
+    ud = box.cloud_config(fake_keys(tmp_path))
+    assert "agent" not in ud and "sudoers" not in ud and "write_files" not in ud
+
+
+def test_the_agent_user_can_be_run_only_through_one_program_owned_by_root(tmp_path):
+    runner = "#!/bin/bash\necho 'made-up runner'\n"
+    ud = box.cloud_config(fake_keys(tmp_path), agent_runner=runner)
+    yaml = pytest.importorskip("yaml")
+    conf = yaml.safe_load(ud)
+    users = {u["name"]: u for u in conf["users"]}
+    assert set(users) == {"box", "agent"}
+    assert users["agent"]["lock_passwd"] is True and "ssh_authorized_keys" not in users["agent"]
+    assert not any("sudo" in u for u in users.values())  # neither user gets cloud-init's own sudo rights
+    files = {f["path"]: f for f in conf["write_files"]}
+    prog = files[box.AGENT_RUNNER]
+    assert prog["owner"] == "root:root" and prog["permissions"] == "0755" and prog["encoding"] == "b64"
+    assert base64.b64decode(prog["content"]).decode() == runner
+    rule = files["/etc/sudoers.d/box-agent"]
+    assert rule["owner"] == "root:root" and rule["permissions"] == "0440"
+    assert rule["content"].splitlines() == ["Defaults:box env_reset",
+                                            f"box ALL=(agent) NOPASSWD: {box.AGENT_RUNNER}"]
+    if shutil.which("visudo"):  # the rule is one sudo itself accepts
+        f = tmp_path / "box-agent.sudoers"
+        f.write_text(rule["content"])
+        check = subprocess.run(["visudo", "-c", "-f", str(f)], capture_output=True, text=True)
+        assert check.returncode == 0, check.stdout + check.stderr
+
 
 def test_the_mark_says_box_and_when_it_was_made():
     label, tags = box.mark(NOW, TOKEN)
