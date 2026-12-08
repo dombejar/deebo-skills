@@ -625,7 +625,7 @@ def start_box(a):
     write_now(home / "job.json", json.dumps(meta))
     write_now(home / "pid", "%d\n" % pid)
     print("%s on box: PID %d, log %s, branch %s, plan %s%s%s" % (
-        a.id, pid, log, branch, plan, ", %d system packages" % len(packages) if packages else "", note))
+        a.id, pid, log, branch, plan, ", " + box._count(len(packages), "system package") if packages else "", note))
 
 
 def read_log(log):

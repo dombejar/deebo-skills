@@ -950,7 +950,6 @@ def box_limit(agent_timeout: float, setup_timeout: float, opts: dict) -> int | N
     cap, is refused before anything is rented or GitHub is asked. Raises JobRefused."""
     get = lambda k: opts.get(k, _BOX_DEFAULTS[k])  # noqa: E731
     try:
-        box.check_packages(list(opts.get("packages") or []))
         return box.box_limit(opts.get("limit"), up_timeout=get("up_timeout"),
                              cmd_timeout=agent_timeout + setup_timeout + box.packages_time(opts.get("packages")),
                              gone_timeout=get("gone_timeout"), unseen_wait=get("unseen_wait"),
@@ -991,6 +990,10 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     if setup_timeout is None:
         setup_timeout = limits.budget(retry_pause)
     opts = dict(box_opts or {})
+    try:
+        box.check_packages(list(opts.get("packages") or []))
+    except box.BoxError as e:
+        raise JobRefused(str(e)) from None
     opts["limit"] = box_limit(agent_timeout, setup_timeout, opts)
     sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
                  pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min,

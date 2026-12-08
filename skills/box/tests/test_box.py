@@ -667,7 +667,7 @@ def test_packages_are_installed_as_root_at_first_boot_before_the_command(world):
     assert create[create.index("--plan") + 1] == "vc2-4c-8gb"
     ud = userdata(account)
     # the install runs from cloud-init's runcmd, as root, with each name as its own argument
-    assert f"runcmd:\n  - [{box.PACKAGES_RUNNER}, {', '.join(CHROMIUM)}]\n" in ud
+    assert "runcmd:\n  - ['" + "', '".join([box.PACKAGES_RUNNER] + CHROMIUM) + "']\n" in ud
     assert f"  - path: {box.PACKAGES_RUNNER}\n    owner: root:root\n" in ud
     assert base64.b64encode(box.PACKAGES_SCRIPT.encode()).decode() in ud
     assert "with 5 system packages at first boot" in err
@@ -792,6 +792,8 @@ def test_the_install_script_says_ok_when_every_package_installs(tmp_path):
 def test_the_install_script_names_each_package_that_would_not_install(tmp_path):
     code, status, calls = _install(tmp_path, ["libnss3", "libnosuch", "libgbm1", "libtypo"], fail=("libnosuch", "libtypo"))
     assert code == 1 and status == "bad libnosuch libtypo\n"
+    # the names are found by asking apt (-s), never by installing one at a time, so a long list fails fast
+    assert [c.split()[-1] for c in calls if " -s " in c] == ["libnss3", "libnosuch", "libgbm1", "libtypo"]
     assert "Unable to locate package libnosuch" in (tmp_path / "log").read_text()
 
 
@@ -799,4 +801,10 @@ def test_the_install_script_says_so_when_apt_cannot_fetch_its_lists(tmp_path, mo
     monkeypatch.setattr(box, "PACKAGES_SCRIPT", box.PACKAGES_SCRIPT.replace("sleep 15", "sleep 0"))
     code, status, calls = _install(tmp_path, ["libnss3"], fail=("update",))
     assert code == 1 and status == "update\n"
-    assert len([c for c in calls if c.endswith("update")]) == 2, "it tried twice"
+    assert len([c for c in calls if c.endswith("update")]) == 20, "it tried for a while (the lock may be held)"
+
+
+def test_the_box_reads_the_install_word_where_the_install_writes_it():
+    assert f"head -c 2000 {box.PACKAGES_STATUS}" in box.REMOTE and f"tail -n 8 {box.PACKAGES_LOG}" in box.REMOTE
+    assert f"status={box.PACKAGES_STATUS}\n" in box.PACKAGES_SCRIPT and f"log={box.PACKAGES_LOG}\n" in box.PACKAGES_SCRIPT
+    assert "@@" not in box.REMOTE

@@ -976,7 +976,7 @@ def test_a_job_with_packages_gets_them_at_first_boot_and_opens_its_pull_request(
     create = _create(account)
     assert create[create.index("--plan") + 1] == "vc2-4c-8gb"
     ud = create[create.index("--userdata") + 1]
-    assert f"  - [{box.PACKAGES_RUNNER}, libnss3, libgbm1]\n" in ud and box.AGENT_RUNNER in ud
+    assert f"  - ['{box.PACKAGES_RUNNER}', 'libnss3', 'libgbm1']\n" in ud and box.AGENT_RUNNER in ud
     assert res.box.gone
 
 

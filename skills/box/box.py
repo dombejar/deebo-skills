@@ -288,8 +288,9 @@ def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None,
             "    encoding: b64\n"
             f"    content: {base64.b64encode(PACKAGES_SCRIPT.encode('utf-8')).decode('ascii')}\n"
         )
-        # each name was checked against PACKAGE_NAME, so none needs quoting in YAML or the shell
-        runcmd = "runcmd:\n" + f"  - [{', '.join([PACKAGES_RUNNER] + list(packages))}]\n"
+        # each name was checked against PACKAGE_NAME, so single quotes hold it whole; quoted, YAML never reads a
+        # name such as `yes` or `1` as anything but text
+        runcmd = "runcmd:\n" + f"  - [{', '.join(repr(n) for n in [PACKAGES_RUNNER] + list(packages))}]\n"
     extra = users + (f"write_files:\n{files}" if files else "") + runcmd
     return (
         "#cloud-config\n"
@@ -329,14 +330,20 @@ def read_packages(path: Path) -> list[str]:
     return names
 
 
+def _count(n: int, thing: str) -> str:
+    return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
 def packages_time(packages: list[str] | None) -> int:
     """Seconds first boot's install may add to the command's time (HQ #222)."""
     return PACKAGES_SECS if packages else 0
 
 
-# Run as root by the box's first boot (cloud-init runcmd), with the package names as its arguments. It installs them
-# all in one go; if that fails, one at a time, to name the ones that would not install. Its word goes to
-# PACKAGES_STATUS, written whole: ok, update (apt's lists could not be fetched), or bad NAME...
+# Run as root by the box's first boot (cloud-init runcmd), with the package names as its arguments. It fetches apt's
+# lists (tried for up to 5 minutes: the image's own daily apt job may hold their lock at first boot), then installs
+# every name in one go. If that fails, it asks apt, one name at a time and without installing (-s), which ones would
+# not install, so the run can name them quickly. Its word goes to PACKAGES_STATUS, written whole: ok, update (apt's
+# lists could not be fetched), or bad NAME...
 PACKAGES_SCRIPT = f'''#!/bin/bash
 set -u
 status={PACKAGES_STATUS}
@@ -344,15 +351,19 @@ log={PACKAGES_LOG}
 say() {{ printf '%s\\n' "$1" > "$status.new" && mv -f "$status.new" "$status"; }}
 rm -f "$status"
 export DEBIAN_FRONTEND=noninteractive
-apt() {{ apt-get -q -o DPkg::Lock::Timeout=600 "$@" >>"$log" 2>&1 </dev/null; }}
-apt update || {{ sleep 15; apt update; }} || {{ say update; exit 1; }}
-if apt install -y --no-install-recommends "$@"; then say ok; exit 0; fi
+run_apt() {{ apt-get -q -o DPkg::Lock::Timeout=600 "$@" >>"$log" 2>&1 </dev/null; }}
+tries=0
+until run_apt update; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 20 ]; then say update; exit 1; fi
+  sleep 15
+done
+if run_apt install -y --no-install-recommends "$@"; then say ok; exit 0; fi
 bad=
 for p in "$@"; do
-  apt install -y --no-install-recommends "$p" || bad="$bad $p"
+  run_apt install -s --no-install-recommends "$p" || bad="$bad $p"
 done
-if [ -z "$bad" ]; then say ok; exit 0; fi
-say "bad$bad"
+say "bad${{bad:- (apt could not install them together; see its log)}}"
 exit 1
 '''
 
@@ -383,7 +394,7 @@ done
 unset box_line box_rest box_name
 if command -v cloud-init >/dev/null 2>&1; then cloud-init status --wait >/dev/null 2>&1 || true; fi
 if [ -n "$box_pkgs" ]; then
-  box_st=$(head -c 2000 /var/lib/box-packages 2>/dev/null || true)
+  box_st=$(head -c 2000 @@STATUS@@ 2>/dev/null || true)
   case "$box_st" in
     ok) ;;
     "bad "*) echo "box: these system packages did not install:${box_st#bad}" >&2 ;;
@@ -391,7 +402,7 @@ if [ -n "$box_pkgs" ]; then
     *) echo "box: the system packages did not install: first boot left no word of the install" >&2 ;;
   esac
   if [ "$box_st" != ok ]; then
-    tail -n 8 /var/log/box-packages.log 2>/dev/null | sed 's/^/box: apt: /' >&2
+    tail -n 8 @@LOG@@ 2>/dev/null | sed 's/^/box: apt: /' >&2
     exit 96
   fi
 fi
@@ -399,6 +410,9 @@ unset box_pkgs box_st
 cd "$HOME" 2>/dev/null || true
 exec bash -c "$box_cmd" </dev/null 2>&1
 '''
+
+
+REMOTE = REMOTE.replace("@@STATUS@@", PACKAGES_STATUS).replace("@@LOG@@", PACKAGES_LOG)
 
 
 def payload(command: str, secrets: dict[str, str], files: bytes | None = None, packages: bool = False) -> bytes:
@@ -692,7 +706,7 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         work = Path(tempfile.mkdtemp(prefix="box-"))
         keys = make_keys(work)
         say(f"renting {plan} in {region} as {label}"
-            + (f", with {len(packages)} system package{'s' * (len(packages) != 1)} at first boot" if packages else ""))
+            + (f", with {_count(len(packages), 'system package')} at first boot" if packages else ""))
         asked = True
         inst = vultr.create(label=label, tags=tags, region=region, plan=plan, os_id=os_id,
                             userdata=cloud_config(keys, user, agent_runner, packages))
