@@ -190,6 +190,25 @@ def test_one_bad_server_does_not_stop_the_sweep_and_is_named(server):
     assert res.not_boxes == len(not_boxes())
 
 
+@pytest.mark.parametrize("bad_id", [["x"], {"a": 1}, 5])
+def test_a_marked_server_with_an_id_that_is_not_text_is_named_and_the_sweep_goes_on(bad_id):
+    """An id that is a list, dict or number must not raise out of sweep(), nor break the final sort (mixed ids)."""
+    old = a_box("box-old", timedelta(hours=3))
+    bad = {**a_box("x", timedelta(hours=3), "ba9876543210"), "id": bad_id}
+    seen: list[list[str]] = []
+
+    def runner(argv, timeout):
+        if argv[2] == "list":
+            return 0, json.dumps({"instances": [old, bad], "meta": {"links": {"next": ""}}}), ""
+        seen.append(argv)
+        return 0, "", ""
+
+    res = sweep.sweep(box.Vultr(runner=runner), now=NOW, say=lambda _l: None, **FAST)
+    assert len(res.failed) >= 1 and "could not read" in res.failed[0] and "left alone" in res.failed[0]
+    assert all(bad_id != a for argv in seen for a in argv), "the unreadable server is never deleted"
+    assert any("box-old" in argv for argv in seen), "the readable old box is still swept"
+
+
 def test_the_notice_names_a_server_it_could_not_read():
     bad = {"id": "bad-date", "label": "box-20261399t250000z-0123456789ab",
            "tags": ["box", "box-made-20261399t250000z"]}
@@ -289,6 +308,23 @@ def test_no_usable_notify_url_fails_at_start_before_any_delete(monkeypatch, caps
     assert account.calls == [] and "o" in account.servers, "nothing is listed or deleted without a way to tell Dom"
     err = capsys.readouterr().err
     assert "FAILED" in err and sweep.NOTIFY_ENV in err and "/etc/box-sweep/env" in err
+
+
+@pytest.mark.parametrize("url", ["HTTPS://ntfy.sh/abc", "Http://ntfy.sh/abc"])
+def test_the_url_scheme_is_accepted_in_any_case(url):
+    assert sweep.notify_problem(url) is None
+
+
+def test_a_server_whose_tags_is_a_string_is_not_read_as_marked():
+    """`"box" in "box box-made-T"` is true for a string; the tags must be a list, else the server is named, not swept."""
+    stamp = "20250101t000000z"
+    server = {"id": "str-tags", "label": f"box-{stamp}-0123456789ab", "tags": f"box box-made-{stamp}"}
+    assert box.made_at(server) is None
+    with pytest.raises(TypeError):
+        box.marked_stamp(server)
+    account = FakeAccount([server])
+    res, _ = run_sweep(account)
+    assert account.deleted == [] and len(res.failed) == 1 and "str-tags" in res.failed[0]
 
 
 def test_a_dry_run_needs_no_notify_url(monkeypatch):

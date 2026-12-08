@@ -91,19 +91,21 @@ def sweep(vultr: box.Vultr, *, now: datetime | None = None, default_limit: int =
             if made is None or not iid:
                 res.not_boxes += 1
                 continue
+            if not isinstance(iid, str):
+                raise TypeError("its id is not text")
             limit = box.limit_of(s) or default_limit
             age = (now - made).total_seconds() / 60
             line = f"{s.get('label')} (id {iid}), {_hours(age)} old, limit {_hours(limit)}"
+            if age > limit:
+                old[iid] = line
+            else:
+                res.kept.append(line)
+                say(f"sweep: kept {line}")
         except Exception as e:  # noqa: BLE001
             why = str(e) if isinstance(e, ValueError) else f"it is not shaped like a Vultr server ({type(e).__name__})"
             res.failed.append(f"could not read {_name(s)}: {why}; left alone, look at it by hand")
             say(f"sweep: {res.failed[-1]}")
             continue
-        if age > limit:
-            old[iid] = line
-        else:
-            res.kept.append(line)
-            say(f"sweep: kept {line}")
     say(f"sweep: {len(servers)} servers listed; {res.not_boxes} without the box mark, left alone")
     if dry_run:
         for line in old.values():
@@ -159,7 +161,7 @@ def notify_problem(url: str | None) -> str | None:
         return f"{NOTIFY_ENV} is not set"
     if PLACEHOLDER in url:
         return f"{NOTIFY_ENV} is still env.example's placeholder topic"
-    if not url.startswith(("https://", "http://")):
+    if not url.lower().startswith(("https://", "http://")):
         return f"{NOTIFY_ENV} is not an http(s) URL"
     return None
 

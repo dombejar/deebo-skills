@@ -98,6 +98,8 @@ def marked_stamp(instance: dict) -> str | None:
     server has a plain label and none of these tags, so it never carries the mark. Raises only on a server that
     is not shaped like Vultr's (tags not a list, a label not text)."""
     tags = instance.get("tags") or []
+    if not isinstance(tags, list):  # a string would make `"box" in tags` a substring test
+        raise TypeError("tags is not a list")
     m = LABEL.fullmatch(instance.get("label") or "")
     if "box" not in tags or not m or f"box-made-{m.group(1)}" not in tags:
         return None
