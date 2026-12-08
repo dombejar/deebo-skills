@@ -1,0 +1,24 @@
+# The box sweep (deebo-skills skills/box/sweep.py, HQ #213). Install steps: skills/box/SKILL.md, "The sweep".
+[Unit]
+Description=Box sweep: delete Vultr boxes past their time limit
+Wants=network-online.target
+After=network-online.target
+OnFailure=box-sweep-alert.service
+
+[Service]
+Type=oneshot
+User=box-sweep
+Group=box-sweep
+# DOPPLER_TOKEN (a read-only service token) and BOX_SWEEP_NOTIFY_URL. Root only, mode 600.
+EnvironmentFile=/etc/box-sweep/env
+StateDirectory=box-sweep
+Environment=HOME=/var/lib/box-sweep
+Environment=DOPPLER_CONFIG_DIR=/var/lib/box-sweep/doppler
+Environment=DOPPLER_ENABLE_VERSION_CHECK=false
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/doppler run --no-fallback -- /usr/bin/python3 /srv/box-sweep/sweep.py sweep
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
