@@ -208,6 +208,9 @@ fail() { say "failed: $*"; exit 1; }
 gh_git() { git -c credential.helper= -c "credential.helper=$job_helper" "$@"; }
 
 [ -n "${GITHUB_TOKEN_BOX:-}" ] || fail "GITHUB_TOKEN_BOX did not reach the box"
+for job_tool in git python3 timeout curl; do
+  command -v "$job_tool" >/dev/null 2>&1 || fail "$job_tool is not installed on the box"
+done
 rm -f "$job_report"
 say "cloning $job_repo"
 gh_git clone -q --no-checkout "$job_url" "$HOME/repo" || fail "could not clone $job_repo"
