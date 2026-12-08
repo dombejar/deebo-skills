@@ -3,7 +3,8 @@ name: box
 description: >-
   Rent a Vultr server for one job: one command rents it, runs a shell command or a headless Claude agent on it as a
   non-root user, prints the output, exits with the command's code, and deletes the server. Use when a session or
-  script needs a clean throwaway Linux machine, or an agent run away from this machine.
+  script needs a clean throwaway Linux machine, or an agent run away from this machine. `job.py` has an agent on a
+  box do a job on a GitHub repo and open a pull request.
 ---
 # Box
 
@@ -75,6 +76,35 @@ Every box carries a mark that says it is a box and when it was made:
 
 `--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. Every newline at the very end of a value is dropped on the way (the box reads it with `$(...)`). A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
 
+## A job on a repo (`job.py`, HQ #215)
+
+`$SKILL_DIR/job.py` has an agent on a box do a job on a GitHub repo. The result comes back as a pull request, and then the box is deleted:
+
+```
+python3 $SKILL_DIR/job.py --repo OWNER/NAME --commit main --job "Add a NOTES.md that lists three made-up fruit."
+```
+
+Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 900 s more to set up and push), and `--region`, `--plan`, `--os`, `--up-timeout` as for `box.py`.
+
+It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in the environment. `GITHUB_TOKEN_BOX` is a fine-grained token Dom makes: only the repos he picks, read and write on code and pull requests, read on issues, with an end date. It is in Doppler, project `brain`, config `prd`.
+
+What happens:
+
+1. Before anything is rented, `job.py` asks GitHub, with the token, whether the token covers the repo, the commit is in it, and the base branch exists. Any "no" stops the job with a message that names the repo, and exits 2.
+2. A box is rented as for `box.py`. Both secrets go on SSH's input. The box clones the repo, checks out the commit on a new branch `box/job-<time>-<6 hex digits>`, and runs Claude Code as the user `box`: `claude -p`, its input closed, the tools Bash, Read, Edit, Write, Glob and Grep, and `AskUserQuestion` refused. Its prompt says no person will answer. It runs under `timeout`, with `GITHUB_TOKEN_BOX` taken out of its environment.
+3. However the agent stops (it finishes, fails or runs out of time), the box commits any work the agent left uncommitted, pushes the branch, and opens the pull request itself. If the agent made no commits, an empty commit carries the report. The agent writes its report to `$HOME/job-report.md`, first line `Finished: yes` or `Finished: no`. The job counts as finished only when the agent exited 0 and its report says `Finished: yes`. Otherwise the pull request's title starts `[unfinished]`, and its body says why.
+4. The box is deleted and confirmed gone.
+
+The report comes back on stdout: lines starting `job:` say whether the job finished and why, the pull request's link, the branch, and what the agent reported.
+
+Exit codes: 0 finished, with a pull request; 3 a pull request, but the job did not finish; 4 no pull request came back (the `job:` lines say why); 2 nothing was rented; 90 the box could not be confirmed gone (this beats every other code).
+
+### Where the GitHub token goes
+
+The token is the only GitHub credential that goes to the box. It is never on a command line, in the output, or in a file, on the box or here. Git gets it from a credential helper that reads it from the environment each time it is asked and stores nothing, so there is no credential store, no `.netrc`, and the remote URL is the plain `https://github.com/OWNER/NAME.git`. The pull request is opened by a short Python script on the box that puts the token in a header. Here, the pre-check does the same inside `job.py`.
+
+The agent runs as the same user as the script, so it could still read the token from its parent process if it went looking. The token's narrow cover and end date are what limit that.
+
 ## Exit codes
 
 The command's own exit code, or:
@@ -100,4 +130,4 @@ The command's own code shares these numbers. A command that itself exits 1, 2, 9
 
 ## Tests
 
-`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr.
+`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr. `test_job.py` also plays GitHub: a bare repo the box clones from and pushes to, an API server on 127.0.0.1, and a fake `claude` that commits, fails or hangs. No test calls GitHub.
