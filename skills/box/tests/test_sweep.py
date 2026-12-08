@@ -230,6 +230,7 @@ def test_a_failure_is_told_and_exits_3():
     assert code == sweep.FAILED_TOLD == 3
     assert poster.sent[0][2]["Title"] == "Box sweep on hq-bot FAILED" and poster.sent[0][2]["Priority"] == "high"
     assert "could not list" in poster.sent[0][1]
+    assert "left alone" not in poster.sent[0][1], "an account it could not list is not said to be untouched"
 
 
 def test_a_box_not_confirmed_gone_is_told_with_the_command_to_delete_it():

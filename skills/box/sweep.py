@@ -43,6 +43,7 @@ class Swept:
     kept: list[str] = field(default_factory=list)      # one line per box still inside its limit
     not_boxes: int = 0                                  # servers without the whole mark, never touched
     failed: list[str] = field(default_factory=list)    # what went wrong
+    listed: bool = False                                # the account was listed, so kept and not_boxes are real
 
 
 def _hours(minutes: float) -> str:
@@ -60,6 +61,7 @@ def sweep(vultr: box.Vultr, *, now: datetime | None = None, default_limit: int =
         res.failed.append(f"could not list the Vultr account: {e or type(e).__name__}")
         say(f"sweep: FAILED: {res.failed[-1]}")
         return res
+    res.listed = True
 
     old: dict[str, str] = {}
     for s in servers:
@@ -154,8 +156,10 @@ def report(res: Swept, host: str) -> tuple[str, str, bool] | None:
     if res.deleted:
         lines += [f"Deleted {len(res.deleted)} box{'es' if len(res.deleted) != 1 else ''} past the time limit:",
                   *(f"- {d}" for d in res.deleted), ""]
-    lines.append(f"Kept {len(res.kept)} box{'es' if len(res.kept) != 1 else ''} inside the limit; "
-                 f"{res.not_boxes} other servers left alone. Log: journalctl -u box-sweep.service")
+    if res.listed:
+        lines.append(f"Kept {len(res.kept)} box{'es' if len(res.kept) != 1 else ''} inside the limit; "
+                     f"{res.not_boxes} other servers left alone.")
+    lines.append("Log: journalctl -u box-sweep.service")
     title = (f"Box sweep on {host} FAILED" if res.failed
              else f"Box sweep on {host} deleted {len(res.deleted)}")
     return title, "\n".join(lines), bool(res.failed)
