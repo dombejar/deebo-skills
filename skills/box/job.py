@@ -498,7 +498,7 @@ if mode == "open":
         for f in files:
             os.chmod(os.path.join(d, f), 0o644)
             sent.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
-    with open(sys.argv[3 + 1], "w", encoding="utf-8") as f:
+    with open(sys.argv[4], "w", encoding="utf-8") as f:
         f.write("\n".join(sent) + "\n")
 elif mode == "back":
     with open(sys.argv[3], encoding="utf-8") as f:
