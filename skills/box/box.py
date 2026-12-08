@@ -50,6 +50,12 @@ INTERRUPTED = 130
 
 STAMP = "%Y%m%dt%H%M%Sz"
 LABEL = re.compile(r"box-(\d{8}t\d{6}z)-[0-9a-f]{12}")
+# How long a box may live before the sweep (sweep.py, HQ #213) deletes it, in minutes. A box that needs longer
+# carries its own limit as the tag `box-limit-<minutes>m`. No limit may pass MAX_LIMIT_MIN, so no box is forgotten.
+DEFAULT_LIMIT_MIN = 120
+MAX_LIMIT_MIN = 24 * 60
+LIMIT_TAG = re.compile(r"box-limit-(\d{1,6})m")
+LIMIT_MARGIN_MIN = 15
 SECRET_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 # Names that would change how the shell on the box runs, rather than hand the command a value.
 SECRET_REFUSED = re.compile(r"PATH|HOME|SHELL|IFS|ENV|BASH_ENV|PS4|LD_.*|BASH_.*|BOX_.*")
@@ -78,22 +84,61 @@ class VultrRefused(VultrError):
 
 # ---------------------------------------------------------------- the mark (#213's sweep reads it)
 
-def mark(now: datetime, token: str) -> tuple[str, list[str]]:
+def mark(now: datetime, token: str, limit: int | None = None) -> tuple[str, list[str]]:
     """This run's label and tags. The label is unique (time plus 12 random hex digits), so cleanup that matches it
-    exactly can only hit this run's box. The tags say it is a box and when it was made, for the sweep (#213)."""
+    exactly can only hit this run's box. The tags say it is a box and when it was made, for the sweep (#213), and,
+    when the box has a limit of its own, how many minutes it may live."""
     stamp = now.astimezone(timezone.utc).strftime(STAMP)
-    return f"box-{stamp}-{token}", ["box", f"box-made-{stamp}"]
+    return f"box-{stamp}-{token}", ["box", f"box-made-{stamp}"] + ([f"box-limit-{limit}m"] if limit else [])
 
 
-def made_at(instance: dict) -> datetime | None:
-    """When a box was made, read from its mark, or None when the server does not carry the whole mark. The whole
+def marked_stamp(instance: dict) -> str | None:
+    """The time text of a server's whole mark, unread, or None when it does not carry the whole mark. The whole
     mark is the tag `box`, the tag `box-made-<time>`, and a label `box-<the same time>-<12 hex digits>`. A live
-    server has a plain label and none of these tags, so it never reads as a box."""
+    server has a plain label and none of these tags, so it never carries the mark. Raises only on a server that
+    is not shaped like Vultr's (tags not a list, a label not text)."""
     tags = instance.get("tags") or []
+    if not isinstance(tags, list):  # a string would make `"box" in tags` a substring test
+        raise TypeError("tags is not a list")
     m = LABEL.fullmatch(instance.get("label") or "")
     if "box" not in tags or not m or f"box-made-{m.group(1)}" not in tags:
         return None
-    return datetime.strptime(m.group(1), STAMP).replace(tzinfo=timezone.utc)
+    return m.group(1)
+
+
+def made_at(instance: dict) -> datetime | None:
+    """When a box was made, read from its mark, or None when the server does not carry the whole mark or its time
+    is not a real date (such as month 13). Never raises: the sweep (#213) reads every server in the account."""
+    try:
+        stamp = marked_stamp(instance)
+        return datetime.strptime(stamp, STAMP).replace(tzinfo=timezone.utc) if stamp else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def limit_of(instance: dict) -> int | None:
+    """A box's own limit in minutes, from its tag `box-limit-<minutes>m`, or None when it has none (the sweep's
+    default applies). Several such tags: the shortest wins. Past MAX_LIMIT_MIN reads as MAX_LIMIT_MIN."""
+    found = [int(m.group(1)) for t in instance.get("tags") or [] if (m := LIMIT_TAG.fullmatch(t))]
+    found = [n for n in found if n > 0]
+    return min(min(found), MAX_LIMIT_MIN) if found else None
+
+
+def box_limit(limit: int | None, *, up_timeout: float, cmd_timeout: float, gone_timeout: float = 180,
+              unseen_wait: float = 15, unseen_tries: int = 3) -> int | None:
+    """The limit to write on a box, in minutes, or None for the sweep's default. A box must outlive its own job, or
+    the sweep could delete it mid-run: so a job whose timeouts need longer than the default gets a limit tag by
+    itself, and a limit the caller sets that is shorter than the job's timeouts is refused before anything is
+    rented. Raises BoxError."""
+    need = -(-int(up_timeout + cmd_timeout + gone_timeout + unseen_wait * max(1, unseen_tries)) // 60) + LIMIT_MARGIN_MIN
+    if limit is None:
+        limit = need if need > DEFAULT_LIMIT_MIN else None
+    elif limit < need:
+        raise BoxError(f"a limit of {limit} min is shorter than this job's timeouts need ({need} min): the sweep "
+                       "could delete the box mid-run. Raise the limit or lower --timeout and --up-timeout")
+    if limit is not None and limit > MAX_LIMIT_MIN:
+        raise BoxError(f"a box may live at most {MAX_LIMIT_MIN} min, and this one would need {limit}")
+    return limit
 
 
 # ---------------------------------------------------------------- Vultr
@@ -404,17 +449,21 @@ def check_secrets(secrets: dict[str, str]) -> None:
 def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr | None = None, ssh_class=Ssh,
             make_keys=keygen, region: str = REGION, plan: str = PLAN, os_id: int = OS_ID, user: str = USER,
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
-            unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None) -> Result:
+            unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
+            limit: int | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
-    result says what happened. The delete runs whatever happens before it."""
+    result says what happened. The delete runs whatever happens before it. Raises BoxError only before anything is
+    rented: a bad secret name, or a limit (minutes the sweep lets the box live) shorter than the timeouts need."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
+    limit = box_limit(limit, up_timeout=up_timeout, cmd_timeout=cmd_timeout, gone_timeout=gone_timeout,
+                      unseen_wait=unseen_wait, unseen_tries=unseen_tries)
     redact = redactor(secrets)
     vultr = vultr or Vultr()
     out = out or sys.stdout
     err = err or sys.stderr
     started = time.monotonic()
-    label, tags = mark(now or datetime.now(timezone.utc), token or _random.token_hex(6))
+    label, tags = mark(now or datetime.now(timezone.utc), token or _random.token_hex(6), limit)
     res = Result(code=1, output="", gone=False, label=label, box_id=None)
     chunks: list[str] = []
 
@@ -645,6 +694,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--os", type=int, default=OS_ID, dest="os_id")
         p.add_argument("--timeout", type=float, default=1800, help="seconds the command may run")
         p.add_argument("--up-timeout", type=float, default=900, help="seconds to rent the box and reach ssh")
+        p.add_argument("--limit", type=int, default=None, metavar="MINUTES",
+                       help=f"minutes the sweep lets this box live (default {DEFAULT_LIMIT_MIN}, "
+                            f"or longer when the timeouts need it; at most {MAX_LIMIT_MIN})")
     a = ap.parse_args(argv)
 
     names = list(dict.fromkeys(a.secret + (["CLAUDE_CODE_OAUTH_TOKEN"] if a.mode == "agent" else [])))
@@ -659,12 +711,13 @@ def main(argv: list[str] | None = None) -> int:
     secrets = {n: os.environ[n] for n in names}
     try:
         check_secrets(secrets)
+        box_limit(a.limit, up_timeout=a.up_timeout, cmd_timeout=a.timeout)
     except BoxError as e:
         print(f"box: {e}. Nothing was rented.", file=sys.stderr)
         return 2
     command = a.cmd if a.mode == "run" else agent_command(a.prompt)
     res = run_box(command, secrets=secrets, region=a.region, plan=a.plan, os_id=a.os_id,
-                  up_timeout=a.up_timeout, cmd_timeout=a.timeout)
+                  up_timeout=a.up_timeout, cmd_timeout=a.timeout, limit=a.limit)
     return res.code if res.gone else GONE_NOT_CONFIRMED
 
 

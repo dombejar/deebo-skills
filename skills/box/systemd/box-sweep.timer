@@ -1,0 +1,11 @@
+# Runs the box sweep every hour. A box left behind lives at most its limit (120 min by default) plus one hour.
+[Unit]
+Description=Run the box sweep every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

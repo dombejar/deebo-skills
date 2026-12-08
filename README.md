@@ -41,7 +41,7 @@ Grok Bot can load third-party skill plugins, but there is no documented, support
 
 | Skill | Class | Notes |
 |---|---|---|
-| `box` | B — portable | Rents a Vultr box for one job, runs a command or an agent on it, deletes it. Needs `vultr-cli`, OpenSSH, and `VULTR_API_KEY` in the environment |
+| `box` | B — portable | Rents a Vultr box for one job, runs a command or an agent on it, deletes it; `sweep.py` deletes any box past its time limit, on a schedule. Needs `vultr-cli`, OpenSSH, and `VULTR_API_KEY` in the environment |
 | `magician-catalog` | A — prose | Builder briefing and merge-receipt catalog |
 | `magician-mistakes-playbook` | A — prose | Lessons from past coordinate and review misses |
 | `content-intake` | B — portable | Scripts live in the skill folder. Hermes linking is optional (`HERMES_HOME` / `HERMES_ROOT`) |
@@ -77,6 +77,7 @@ After that HQ lookup, `charts/check.py` and `machines/check.py` may also fall ba
 - `$CLAUDE_CONFIG_DIR` — selects which Claude Code account a session uses
 - `$VULTR_API_KEY` — for `box`; read by `vultr-cli` from the environment, never committed
 - `$CLAUDE_CODE_OAUTH_TOKEN` — for `box agent`; passed to the box on SSH's input, never committed
+- `$BOX_SWEEP_NOTIFY_URL` (and optional `$BOX_SWEEP_NOTIFY_TOKEN`) — where the box sweep tells Dom of a delete or a failure; never committed
 
 ## Layout
 
