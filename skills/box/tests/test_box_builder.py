@@ -207,3 +207,115 @@ def test_job_py_passes_the_share_the_way_in_the_branch_and_the_pick(monkeypatch,
     assert seen["share"] == tmp_path and seen["branch"] == "box/t-1-x"
     assert seen["model"] == "opus" and seen["effort"] == "high"
     assert seen["box_opts"]["expose"] == tmp_path / "way"
+
+
+# ---------------------------------------------------------------- fix round 1: a stop with no signal, the key's bytes, names
+
+def test_a_stop_file_stops_the_run_and_deletes_the_box(world, tmp_path):
+    # the stop a job started with no console gets (Windows): no signal, only a file that appears mid-run
+    stop = tmp_path / "way-in" / "stop"
+    stop.parent.mkdir()
+    account = FakeAccount()
+    res, out, err = world(f"echo started; touch {shlex.quote(str(stop))}; exec sleep 30", account, stop_file=stop)
+    assert res.code == box.INTERRUPTED, err
+    assert res.seconds < 10
+    assert res.gone and account.ours() == []
+    assert "a stop was asked for (stop file)" in err
+
+
+def test_a_stop_file_there_before_the_run_rents_nothing(world, tmp_path):
+    stop = tmp_path / "stop"
+    stop.write_text("stop\n")
+    account = FakeAccount()
+    res, out, err = world("echo never", account, stop_file=stop)
+    assert res.code == box.INTERRUPTED
+    assert account.made == 0 and "nothing to delete" in err
+
+
+def test_without_a_stop_file_the_run_is_as_before(world, tmp_path):
+    res, out, err = world("echo hi", FakeAccount(), stop_file=tmp_path / "never-made")
+    assert res.code == 0 and out.strip() == "hi" and res.gone
+
+
+def test_the_wait_on_ssh_is_a_second_at_a_time_so_a_stop_is_seen_between(monkeypatch):
+    # On Windows a stop's handler runs only between Python's steps; one long wait would hold it off until ssh ended.
+    asked = []
+
+    class Slow:
+        def __init__(self):
+            self.left = 3
+
+        def wait(self, timeout=None):
+            asked.append(timeout)
+            self.left -= 1
+            if self.left:
+                raise subprocess.TimeoutExpired("ssh", timeout)
+            return 7
+
+    assert box._wait(Slow(), 3600) == 7
+    assert asked and all(t <= 1.0 for t in asked)
+
+    class Never:
+        def wait(self, timeout=None):
+            raise subprocess.TimeoutExpired("ssh", timeout)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        box._wait(Never(), 0.05)
+
+
+def test_the_way_in_key_is_written_as_bytes_so_its_line_ends_never_change(world, tmp_path):
+    way = tmp_path / "way-in"
+    key_bytes = b"-----BEGIN FAKE KEY-----\nAAAA\r\nBBBB\n-----END FAKE KEY-----\n"  # a \r stays a \r: no text mode
+    seen = {}
+
+    def keys(work):
+        k = __import__("test_box").fake_keys(work)
+        k.client_key.write_bytes(key_bytes)
+        return k
+
+    class Peek(box.Ssh):
+        def run(self, data, timeout, on_line, on_err):
+            seen.update({p.name: p.read_bytes() for p in way.iterdir()})
+            return 0
+
+        def probe(self, timeout=30):
+            return True, ""
+
+    res = box.run_box("true", vultr=box.Vultr(runner=FakeAccount()), ssh_class=Peek, make_keys=keys, expose=way,
+                      out=io.StringIO(), err=io.StringIO(), **__import__("test_box").FAST)
+    assert res.code == 0 and res.gone
+    assert seen["key"] == key_bytes
+    for name in ("host", "user", "label"):
+        assert seen[name].endswith(b"\n") and b"\r" not in seen[name]
+
+
+def test_job_py_s_stop_file_is_stop_in_the_way_in_folder_unless_named(monkeypatch, tmp_path):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    seen = {}
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: seen.update(kw) or (_ for _ in ()).throw(job.JobRefused("x")))
+    base = ["--repo", REPO, "--commit", "main", "--job", "x"]
+    job.main(base + ["--expose", str(tmp_path / "way")])
+    assert seen["box_opts"]["stop_file"] == tmp_path / "way" / "stop"
+    job.main(base + ["--expose", str(tmp_path / "way"), "--stop-file", str(tmp_path / "halt")])
+    assert seen["box_opts"]["stop_file"] == tmp_path / "halt"
+    job.main(base)
+    assert seen["box_opts"]["stop_file"] is None
+
+
+@pytest.mark.parametrize("rel", ["CON", "con.md", "reports/NUL.txt", "handovers/aux", "COM1.md", "lpt9", "reports/x.",
+                                 "x./y.md", "reports/prn.tar.gz", "COM0"])
+def test_a_windows_device_name_or_a_trailing_dot_is_never_saved(tmp_path, rel):
+    data = base64.b64encode(b"made up").decode()
+    saved, notes = job.save_share([(rel, data)], tmp_path)
+    assert saved == [] and notes
+    assert list(tmp_path.rglob("*")) == []
+
+
+@pytest.mark.parametrize("rel", ["reports/t-1.md", "console.md", "reports/com10.md", "nul_list.md", "a.b/c.md"])
+def test_names_near_a_device_name_are_still_saved(tmp_path, rel):
+    data = base64.b64encode(b"made up").decode()
+    saved, notes = job.save_share([(rel, data)], tmp_path)
+    assert saved == [rel] and notes == []
+    assert (tmp_path / rel).read_bytes() == b"made up"

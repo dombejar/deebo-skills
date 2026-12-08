@@ -21,6 +21,7 @@ line, never written to a file here, and any line of output that holds it is prin
 """
 from __future__ import annotations
 
+import _thread
 import argparse
 import base64
 import json
@@ -370,7 +371,7 @@ class Ssh:
                 p.stdin.close()
             except OSError:
                 pass  # ssh already gone: its exit code says why
-            code = p.wait(timeout=timeout)
+            code = _wait(p, timeout)
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
@@ -382,6 +383,18 @@ class Ssh:
             for t in pumps:
                 t.join(timeout=5)
         return code
+
+
+def _wait(p: subprocess.Popen, timeout: float) -> int:
+    """p.wait(timeout), a second at a time: on Windows one long wait holds off a stop until ssh ends, because Python
+    runs a stop's handler only between steps (HQ #216). Raises subprocess.TimeoutExpired as p.wait does."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return p.wait(timeout=max(0.0, min(1.0, deadline - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
 
 
 def _stop(p: subprocess.Popen) -> None:
@@ -465,6 +478,40 @@ class _Guard:
         return False
 
 
+class _StopWatch:
+    """Looks for a stop file while the run's steps go (HQ #216). When it appears, the main thread gets a Ctrl+C, so
+    the guard stops the run the way a signal would. A file already there stops the run before anything is rented."""
+
+    def __init__(self, stop_file: Path | None, guard: _Guard, every: float):
+        self.path, self.guard, self.every = (Path(stop_file) if stop_file else None), guard, every
+        self.done = threading.Event()
+        self.thread = None
+
+    def start(self) -> None:
+        if self.path is None:
+            return
+        if self.path.exists():
+            self.guard.stop_asked = True
+            return
+        if signal.SIGINT not in self.guard.old:
+            return  # the guard holds no Ctrl+C here (not the main thread), so a Ctrl+C would end the job unguarded
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while not self.done.wait(self.every):
+            if self.path.exists():
+                self.guard.say("a stop was asked for (stop file): the box will be deleted")
+                _thread.interrupt_main()  # the guard's Ctrl+C handler runs in the main thread
+                return
+
+    def end(self) -> None:
+        """Called once the steps are over: a stop that comes during the delete is only noted, as a signal is."""
+        self.done.set()
+        if self.thread is not None:
+            self.thread.join()
+
+
 def _on_stack(frame, code) -> bool:
     while frame is not None:
         if frame.f_code is code:
@@ -484,7 +531,7 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
             unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
             agent_runner: str | None = None, limit: int | None = None, files: bytes | None = None,
-            expose: Path | None = None) -> Result:
+            expose: Path | None = None, stop_file: Path | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
     result says what happened. The delete runs whatever happens before it. agent_runner: see cloud_config. Raises
     BoxError only before anything is rented: a bad secret name, or a limit (minutes the sweep lets the box live)
@@ -493,7 +540,10 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
     files (HQ #216): bytes that reach the box with the command, in $HOME/box-files, named by $BOX_FILES.
     expose (HQ #216): a folder on this machine that holds the way in while the command runs: `host`, `user`, `key`
     (a copy of this run's client key, mode 600), `known_hosts` and `label`. They are written once ssh answers with this
-    run's host key, and removed before the box is deleted, whatever happens."""
+    run's host key, and removed before the box is deleted, whatever happens.
+    stop_file (HQ #216): a file whose appearing asks the run to stop, as Ctrl+C does: the box is deleted. It is
+    looked for at most a second apart. It is the stop for a run started with no console, which no signal can reach
+    on Windows."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
     limit = box_limit(limit, up_timeout=up_timeout, cmd_timeout=cmd_timeout, gone_timeout=gone_timeout,
@@ -561,7 +611,9 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         say(f"command exited {res.code}")
 
     with _Guard(say, body.__code__) as guard:
+        watch = _StopWatch(stop_file, guard, min(poll, 1.0))
         try:
+            watch.start()
             body()
         except BoxTimeout as e:
             res.code, res.error = TIMED_OUT, redact(str(e))
@@ -578,6 +630,7 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             say(f"failed: {res.error}")
         finally:
             guard.cleaning = True
+            watch.end()
             if expose is not None:
                 _unexpose(Path(expose), say)
             try:
@@ -607,12 +660,14 @@ def _expose(folder: Path, *, ip: str, user: str, keys: Keys, known: Path, label:
     """Write the way in to a live box (HQ #216): only this machine's user may read it."""
     folder.mkdir(parents=True, exist_ok=True)
     os.chmod(folder, 0o700)
-    texts = {"host": ip + "\n", "user": user + "\n", "key": keys.client_key.read_text(encoding="utf-8"),
-             "known_hosts": known.read_text(encoding="utf-8"), "label": label + "\n"}
+    # bytes, never text: on Windows text mode would turn each line end of the key into CRLF, which ssh refuses
+    texts = {"host": (ip + "\n").encode("ascii"), "user": (user + "\n").encode("ascii"),
+             "key": keys.client_key.read_bytes(), "known_hosts": known.read_bytes(),
+             "label": (label + "\n").encode("ascii")}
     for name in ("key", "known_hosts", "user", "label", "host"):  # host last: a reader that sees it sees the rest
         tmp = folder / (name + ".new")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(fd, "wb") as f:
             f.write(texts[name])
         os.replace(tmp, folder / name)
 

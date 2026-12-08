@@ -93,6 +93,8 @@ SHARE_MAX_BYTES = 2_000_000
 SHARE_FILE_MAX = 1_000_000
 SHARE_BACK_MAX = 5_000_000
 SHARE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}){0,9}")
+# Names Windows takes for a device, whatever follows the first dot (NUL.txt is NUL), in any case
+WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL"} | {f"{d}{n}" for d in ("COM", "LPT") for n in range(10)}
 PICK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}")  # a model or an effort, as claude takes it
 
 
@@ -887,6 +889,13 @@ def pack_share(folder: Path) -> bytes:
     return buf.getvalue()
 
 
+def share_name_ok(rel: str) -> bool:
+    """A name a file from the shared folder may be saved under, on Linux, macOS and Windows alike: plain parts, none
+    of them a Windows device name, and none ending in a dot (Windows drops it, so the file would land elsewhere)."""
+    return bool(SHARE_NAME.fullmatch(rel)) and not any(
+        part.endswith(".") or part.split(".")[0].upper() in WINDOWS_DEVICES for part in rel.split("/"))
+
+
 def save_share(entries: list[tuple[str, str]], folder: Path) -> tuple[list[str], list[str]]:
     """Write the files that came back from the shared folder into folder. Returns (the names saved, notes). A name
     that is not plain, or that would land on anything but a plain file inside folder, is not written."""
@@ -894,9 +903,9 @@ def save_share(entries: list[tuple[str, str]], folder: Path) -> tuple[list[str],
     root = Path(folder).resolve()
     for rel, data in entries:
         dest = root / rel
-        if not SHARE_NAME.fullmatch(rel) or dest.resolve().parent != dest.parent.resolve() \
+        if not share_name_ok(rel) or dest.resolve().parent != dest.parent.resolve() \
                 or root not in dest.resolve().parents or dest.is_symlink() or (dest.exists() and not dest.is_file()):
-            notes.append(f"a file from the shared folder had a name that cannot be saved here, so it was not")
+            notes.append("a file from the shared folder had a name that cannot be saved here, so it was not")
             continue
         try:
             body = base64.b64decode(data, validate=True)
@@ -1050,6 +1059,8 @@ def main(argv: list[str] | None = None) -> int:
                     "starts; the files the agent adds come back into it (HQ #216)")
     ap.add_argument("--expose", type=Path, help="a folder that holds the way in to the box while it lives: host, "
                     "user, key, known_hosts, label (HQ #216)")
+    ap.add_argument("--stop-file", type=Path, help="a file whose appearing stops the job and deletes the box "
+                    "(default: stop in the --expose folder); the stop for a job that no signal reaches (HQ #216)")
     ap.add_argument("--model", help="claude's model on the box")
     ap.add_argument("--effort", help="claude's effort on the box")
     a = ap.parse_args(argv)
@@ -1073,7 +1084,8 @@ def main(argv: list[str] | None = None) -> int:
                      base=a.base, agent_timeout=a.timeout, branch=a.branch, share=a.share, model=a.model,
                      effort=a.effort,
                      box_opts=dict(region=a.region, plan=a.plan, os_id=a.os_id, up_timeout=a.up_timeout,
-                                   limit=a.limit, expose=a.expose))
+                                   limit=a.limit, expose=a.expose,
+                                   stop_file=a.stop_file or (a.expose / "stop" if a.expose else None)))
     except JobRefused as e:
         print(f"job: {e}. Nothing was rented.", file=sys.stderr)
         return NOTHING_RENTED

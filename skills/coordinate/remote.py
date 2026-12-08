@@ -26,8 +26,9 @@ background. The box clones the repo itself, so it takes --repo and --commit (and
 The mirror run folder is the job's shared folder, at /tmp/box-share on the box; its files sent from here are kept in
 ~/.coordinate/<run folder name>/box/<id>/ with the log and the way in to the live box. status reads the builder's
 report and handovers over SSH while the box lives, and from the files that came back once it is gone, and names the
-pull request. stop ends job.py, which deletes the box. The box is also deleted when the pull request is up or the job
-fails; the sweep (HQ #213) deletes one a crash left behind.
+pull request. stop asks job.py to end (a stop file it looks for, and SIGTERM where there are signals), and job.py
+deletes the box; when job.py is already gone and left its way in behind, stop deletes that box by its label. The box
+is also deleted when the pull request is up or the job fails; the sweep (HQ #213) deletes one a crash left behind.
 """
 import argparse
 import base64
@@ -222,25 +223,38 @@ BOX_SHARE = "/tmp/box-share"  # job.SHARE_PATH: where the shared folder (the mir
 BOX_TIMEOUT = 10800  # seconds the builder may work on the box; job.py adds its own time for the clone, push and PR
 BOX_KEYS = ("VULTR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN_BOX")
 BOX_TOOLS = ("vultr-cli", "ssh", "ssh-keygen")
-FILE_MAX = 1_000_000
+FILE_MAX = 1_000_000  # the most one report or handover may be, in bytes, to be copied here
+FILES_MAX = 4_000_000  # the most a status copies in all, in bytes, the report first
+HANDOVERS_MAX = 20  # a status reads only this many of the ticket's handovers, the highest numbers
+LOG_HEAD, LOG_TAIL = 65_536, 1_000_000  # status reads only the start and the end of job.py's log, in bytes
+LINE_MAX = 500  # characters of each log line status prints
+WINDOWS = os.name == "nt"  # tests set it to try the Windows path with fakes
+# The no-push rule for a builder on a box. It goes in the box brief's notes, so the build rules stay the same for
+# every run (a run with no box ticket reads the same rules as before).
+BOX_NOTE = ("\n\nBox notes (remote.py adds these):\n"
+            "- On a box, do not push, whatever the build rules say for another machine: commit as you go on the branch "
+            "you start on, and when you stop, the box pushes it and opens its pull request.\n")
 # Run on the box as `box`, while the builder (the user `agent`) may still be writing: every folder and file is opened
 # through the one before it, never through a link, and a pipe is never waited on. The shared folder and its reports/
 # and handovers/ are box's, so the agent cannot swap them.
 READ_PY = r'''
 import base64, os, re, stat, sys
-root, tid, most = sys.argv[1], sys.argv[2], int(sys.argv[3])
+root, tid, most, total_max, keep = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+total = 0
 try:
     top = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
 except OSError:
     sys.exit(0)
-for sub, pat in (("reports", re.escape(tid) + r"\.md"), ("handovers", re.escape(tid) + r"-[0-9]+\.md")):
+for sub, pat in (("reports", re.escape(tid) + r"\.md"), ("handovers", re.escape(tid) + r"-[0-9]{1,9}\.md")):
     try:
         d = os.open(sub, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=top)
     except OSError:
         continue
-    for name in sorted(os.listdir(d)):
-        if not re.fullmatch(pat, name):
-            continue
+    names = sorted((n for n in os.listdir(d) if re.fullmatch(pat, n)), key=lambda n: (len(n), n))
+    if len(names) > keep:
+        print("note: %s holds %d of the ticket's files; only the last %d were read" % (sub, len(names), keep))
+        names = names[-keep:]
+    for name in names:
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
         except OSError:
@@ -257,6 +271,10 @@ for sub, pat in (("reports", re.escape(tid) + r"\.md"), ("handovers", re.escape(
         if len(data) > most:
             print("note: %s/%s is over %d bytes, so it was not copied" % (sub, name, most))
             continue
+        if total + len(data) > total_max:
+            print("note: %s/%s would take this status past %d bytes, so it was not copied" % (sub, name, total_max))
+            continue
+        total += len(data)
         print("FILE %s/%s %s" % (sub, name, base64.b64encode(data).decode("ascii")))
 '''
 
@@ -276,19 +294,46 @@ def box_profile(hq=None):
 def spawn_job(argv, log, cwd):
     """Start job.py in the background, so it outlives this command; its output goes to the log, and a bundle of work
     that could not be pushed lands in cwd. Returns the PID."""
-    kw = {"start_new_session": True} if os.name != "nt" else {
-        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS}
+    # Windows: a console of its own with no window, so the ssh it starts opens no window either, and it outlives this
+    # terminal. No signal reaches it from another console; stop asks it to end with a stop file (end_job).
+    kw = {"start_new_session": True} if not WINDOWS else {
+        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
     with open(log, "ab") as f:
         return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, cwd=str(cwd),
                                 **kw).pid
 
 
-def job_alive(pid):
-    """Is the PID a running job.py? A PID reused by another program, or a finished one, is not."""
-    if os.name == "nt":
-        r = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH", "/V"], capture_output=True,
-                           text=True)
-        return '"%d"' % pid in r.stdout
+def win_process_start(pid):
+    """Windows: when the process with this PID was made (a FILETIME, as a number), or None when none runs. A PID
+    reused by another program has another start time. Tests replace this."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    k.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        code = wintypes.DWORD()
+        if not k.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:  # STILL_ACTIVE
+            return None
+        made, ended, kernel, user = (wintypes.FILETIME() for _ in range(4))
+        if not k.GetProcessTimes(h, ctypes.byref(made), ctypes.byref(ended), ctypes.byref(kernel), ctypes.byref(user)):
+            return None
+        return (made.dwHighDateTime << 32) | made.dwLowDateTime
+    finally:
+        k.CloseHandle(h)
+
+
+def job_alive(pid, start=None):
+    """Is the PID a running job.py? A PID reused by another program, or a finished one, is not. On Windows the
+    proof is start, the time the process was made, saved when it was started: no start, no proof, so not alive."""
+    if WINDOWS:
+        return start is not None and win_process_start(pid) == start
     try:
         os.kill(pid, 0)
     except (ProcessLookupError, PermissionError):
@@ -300,17 +345,92 @@ def job_alive(pid):
     return "job.py" in r.stdout
 
 
-def end_job(pid):
-    """Ask job.py to stop. It deletes the box before it exits (box.py turns the signal into a clean stop)."""
-    os.kill(pid, signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+def end_job(pid, home):
+    """Ask job.py to stop. It deletes the box before it exits. The stop file (job.py's default, stop in its --expose
+    folder) works everywhere, with no console: job.py looks for it at most a second apart. Where there are signals,
+    SIGTERM goes too; box.py turns either into a clean stop. On Windows no signal is sent: none reaches a process
+    with a console of its own, and a PID is never signalled on the strength of a check."""
+    way = home / "way"
+    way.mkdir(mode=0o700, exist_ok=True)
+    (way / "stop").write_bytes(b"stop\n")
+    if not WINDOWS:
+        os.kill(pid, signal.SIGTERM)
+
+
+def running(home):
+    """(the PID of the ticket's job.py, or None; and whether it still runs)."""
+    pid = read_pid(home)
+    if not pid:
+        return None, False
+    try:
+        start = json.loads((home / "job.json").read_text(encoding="utf-8")).get("start")
+    except (OSError, ValueError, AttributeError):
+        start = None
+    return pid, job_alive(pid, start)
+
+
+def _box_module():
+    if str(BOX_DIR) not in sys.path:
+        sys.path.insert(0, str(BOX_DIR))
+    import box  # noqa: E402
+    return box
+
+
+def delete_box(label, say):
+    """Delete the box with this label and confirm with Vultr that it is gone, as box.py's own cleanup does. True
+    when it is gone. Tests replace this."""
+    box = _box_module()
+    vultr = box.Vultr()
+    try:
+        ids = sorted(s["id"] for s in vultr.list() if s.get("label") == label and s.get("id"))
+    except Exception as e:  # noqa: BLE001 - any failure leaves the box not confirmed gone, and says so
+        box._not_gone(say, label, [], "the account could not be listed (%s)" % (e or type(e).__name__))
+        return False
+    if not ids:
+        say("confirmed with Vultr: no server labelled %s is left" % label)
+        return True
+    # the box was made (it answered on SSH), so it had an id: one empty list is enough to call it gone
+    return box.cleanup(vultr, label, ids[0], timeout=180, poll=5, say=say)
+
+
+def delete_left_box(home):
+    """job.py has ended. If its way in is still there, job.py never deleted its box (it was killed, or crashed): delete
+    that box by its label now, then remove the way in. A box not confirmed gone keeps its label for the next stop,
+    and the log says BOX NOT CONFIRMED GONE, so status says so. Returns what to add to stop's line."""
+    way = home / "way"
+    label_file = way / "label"
+    if not label_file.exists():
+        shutil.rmtree(way, ignore_errors=True)
+        return ""
+    label = label_file.read_text(encoding="utf-8", errors="replace").strip()
+    if not _box_module().LABEL.fullmatch(label):
+        return "; its way in names no box label (%r), so nothing was deleted: the sweep deletes a box left behind" % label[:80]
+    for name in ("host", "key", "known_hosts", "user", "stop"):  # host first: no status reaches into a dying box
+        (way / name).unlink(missing_ok=True)
+    try:
+        log = Path(json.loads((home / "job.json").read_text(encoding="utf-8"))["log"])
+    except (OSError, ValueError, KeyError, TypeError):
+        log = None
+
+    def say(msg):
+        line = "box: " + msg
+        print(line)
+        if log is not None:
+            try:
+                with open(log, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            except OSError:
+                pass
+    say("job.py ended and left its way in to %s behind, so the box may still run: deleting it by its label" % label)
+    if delete_box(label, say):
+        shutil.rmtree(way, ignore_errors=True)
+        return "; the box it left behind is deleted"
+    return "; the box it left behind is NOT CONFIRMED GONE: run stop again, or delete it by hand by its label %s" % label
 
 
 def box_ssh(way, script):
     """Run a bash script on the live box as `box`, through the way in job.py exposes. Tests replace this."""
-    if str(BOX_DIR) not in sys.path:
-        sys.path.insert(0, str(BOX_DIR))
-    import box  # noqa: E402
-
+    box = _box_module()
     way = Path(way)
     keys = box.Keys(host_private="", host_public="", client_key=way / "key", client_public="")
     ssh = box.Ssh(keys, way / "known_hosts", (way / "host").read_text().strip(), (way / "user").read_text().strip())
@@ -349,8 +469,8 @@ def start_box(a):
         raise ValueError("not set in the environment: %s. Nothing was rented" % ", ".join(unset))
     brief = Path(a.brief).read_text(encoding="utf-8-sig")
     home = box_home(a.run, a.id)
-    pid = read_pid(home)
-    if pid and job_alive(pid):
+    pid, alive = running(home)
+    if alive:
         raise ValueError("a builder for %s is still running on a box (job.py PID %d)" % (a.id, pid))
     # a fresh shared folder each start: an old report in it would come back at the next status and end the wait
     share = home / "share"
@@ -375,7 +495,7 @@ def start_box(a):
         n += 1
     log = home / "logs" / ("%s-%d.log" % (a.id, n))
     job_file = Path(str(log) + ".brief")
-    job_file.write_text(swap(brief, pairs), encoding="utf-8")
+    job_file.write_text(swap(brief, pairs).rstrip("\n") + BOX_NOTE, encoding="utf-8")
     line = "start-builder: model=%s effort=%s machine=%s" % (a.model, a.effort, a.machine)
     if (a.model_reason or "").strip():
         line += " reason=" + " ".join(a.model_reason.split())
@@ -388,58 +508,109 @@ def start_box(a):
             "--model", a.model, "--effort", a.effort, "--timeout", str(int(a.timeout))]
     pid = spawn_job(argv, log, home)
     (home / "pid").write_text("%d\n" % pid, encoding="utf-8")
-    (home / "job.json").write_text(json.dumps({"log": str(log), "branch": branch, "repo": a.repo, "base": base}),
-                                   encoding="utf-8")
+    meta = {"log": str(log), "branch": branch, "repo": a.repo, "base": base}
+    if WINDOWS:
+        meta["start"] = win_process_start(pid)  # the proof, later, that the PID is still this job.py
+    (home / "job.json").write_text(json.dumps(meta), encoding="utf-8")
     print("%s on box: PID %d, log %s, branch %s" % (a.id, pid, log, branch))
+
+
+def read_log(log):
+    """The start and the end of job.py's log, as text: an agent can print without end, so never all of it."""
+    try:
+        with open(log, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            head = f.read(min(size, LOG_HEAD))
+            f.seek(max(size - LOG_TAIL, 0))
+            tail = f.read(LOG_TAIL)
+    except OSError:
+        return "", ""
+    if size > LOG_TAIL:
+        tail = tail.split(b"\n", 1)[-1]  # the first line read may be cut
+    return head.decode("utf-8", "replace"), tail.decode("utf-8", "replace")
+
+
+def agent_state(head, tail, alive):
+    """not-started, working, pushing (the agent stopped; job.py pushes, opens the pull request and deletes the box)
+    or done (job.py ended after the agent started). job.py's own lines start at the line's start; the agent's lines
+    come indented, so it cannot write these."""
+    started = any(re.search(r"^box-job: agent starting", t, flags=re.M) for t in (head, tail))
+    stopped = re.search(r"^box-job: agent stopped", tail, flags=re.M)
+    if not started:
+        return "not-started"
+    if not alive:
+        return "done"
+    return "pushing" if stopped else "working"
+
+
+def pick_names(names, tid):
+    """The ticket's report, and its last HANDOVERS_MAX handovers by number: what a status copies, in order."""
+    reports = [n for n in names if n == "reports/%s.md" % tid]
+    pat = re.compile(r"handovers/%s-([0-9]{1,9})\.md" % re.escape(tid))
+    hand = sorted((n for n in names if pat.fullmatch(n)), key=lambda n: int(pat.fullmatch(n).group(1)))
+    return reports + hand[-HANDOVERS_MAX:], max(0, len(hand) - HANDOVERS_MAX)
 
 
 def status_box(a):
     word(a.id, "--id")
     home = box_home(a.run, a.id)
-    pid = read_pid(home)
     try:
         meta = json.loads((home / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         meta = None
+    pid, alive = running(home)
     if pid is None or meta is None:
         raise ValueError("no builder for %s was started on a box" % a.id)
-    print("alive=%s pid=%d" % ("yes" if job_alive(pid) else "no", pid))
+    print("alive=%s pid=%d" % ("yes" if alive else "no", pid))
     log = Path(meta["log"])
-    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    head, tail = read_log(log)
+    print("agent=" + agent_state(head, tail, alive))
     way = home / "way"
-    if (way / "host").exists():
+    if alive and (way / "host").exists():
         host = (way / "host").read_text().strip()
         print("box=up %s" % host)
-        s = "set -u\nif pgrep -u agent >/dev/null 2>&1; then echo agent=working; else echo agent=idle; fi\n"
-        s += "python3 -c %s %s %s %d\n" % (shlex.quote(READ_PY), shlex.quote(BOX_SHARE), shlex.quote(a.id), FILE_MAX)
+        s = "set -u\npython3 -c %s %s %s %d %d %d\n" % (shlex.quote(READ_PY), shlex.quote(BOX_SHARE), shlex.quote(a.id),
+                                                       FILE_MAX, FILES_MAX, HANDOVERS_MAX)
         try:
             for ln in box_ssh(way, s).splitlines():
                 if ln.startswith("FILE "):
                     _, rel, data = (ln.split(" ", 2) + [""])[:3]
                     take(a.run, a.id, rel, base64.b64decode(data))
-                elif re.fullmatch(r"agent=\w+|note: .*", ln):
-                    print(ln)
+                elif re.fullmatch(r"note: .*", ln):
+                    print(ln[:LINE_MAX])
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:
             print("box=unreachable (%s)" % " ".join(str(e).split())[:300])
-    elif "BOX NOT CONFIRMED GONE" in text:
+    elif re.search(r"^box: BOX NOT CONFIRMED GONE", tail, flags=re.M):
         print("box=NOT CONFIRMED GONE: see the log; delete it by the label there")
+    elif not alive and (way / "label").exists():
+        print("box=maybe left: job.py ended without deleting it. Run stop: it deletes the box by its label")
+    elif alive:
+        print("box=pending (being rented, or being deleted)")
     else:
         print("box=none")
-    prs = re.findall(r"^job: pull request: (\S+)$", text, flags=re.M)
+    prs = re.findall(r"^job: pull request: (\S+)$", tail, flags=re.M)
     if prs:
         print("pr=" + prs[-1])
     print("log=%s" % log)
     print("branch=%s" % meta.get("branch", ""))
     print("--- log, last lines")
-    for ln in text.splitlines()[-8:]:
-        print("| " + ln)
+    for ln in tail.splitlines()[-8:]:
+        print("| " + ln[:LINE_MAX])
     # the files the builder wrote, as they came back from the box when the job ended
-    for sub, pat in (("reports", re.escape(a.id) + r"\.md"), ("handovers", re.escape(a.id) + r"-[0-9]+\.md")):
-        folder = home / "share" / sub
-        if folder.is_dir():
-            for f in sorted(folder.iterdir()):
-                if re.fullmatch(pat, f.name) and f.is_file() and not f.is_symlink():
-                    take(a.run, a.id, "%s/%s" % (sub, f.name), f.read_bytes())
+    share = home / "share"
+    found = ["%s/%s" % (sub, f.name) for sub in ("reports", "handovers") if (share / sub).is_dir()
+             for f in (share / sub).iterdir()]
+    names, skipped = pick_names(found, a.id)
+    if skipped:
+        print("note: %d older handovers came back; only the last %d were read" % (skipped, HANDOVERS_MAX))
+    total = 0
+    for rel in names:
+        f = share / rel
+        if not f.is_file() or f.is_symlink() or f.stat().st_size > FILE_MAX or total + f.stat().st_size > FILES_MAX:
+            continue
+        body = f.read_bytes()
+        total += len(body)
+        take(a.run, a.id, rel, body)
 
 
 def stop(a):
@@ -447,18 +618,24 @@ def stop(a):
         raise ValueError("stop is for a builder on a box; on %s, end the builder by the PID status shows" % a.machine)
     word(a.id, "--id")
     home = box_home(a.run, a.id)
-    pid = read_pid(home)
-    if not pid or not job_alive(pid):
-        print("%s on box: nothing running%s" % (a.id, "; its way in is still there, so the box may be left: the sweep deletes it, or delete it by its label in %s" % (home / "way" / "label") if (home / "way" / "host").exists() else ""))
+    pid, alive = running(home)
+    if not alive:
+        print("%s on box: nothing running" % a.id)
+        more = delete_left_box(home)
+        if more:
+            print("%s on box: %s" % (a.id, more.lstrip("; ")))
         return
-    end_job(pid)
+    end_job(pid, home)
     deadline = time.time() + a.wait
-    while job_alive(pid) and time.time() < deadline:
+    while running(home)[1] and time.time() < deadline:
         time.sleep(0.2)
-    if job_alive(pid):
+    if running(home)[1]:
         print("%s on box: asked job.py (PID %d) to stop; it is still deleting the box. Run status until alive=no" % (a.id, pid))
         return
     print("%s on box: stopped (job.py PID %d ended)" % (a.id, pid))
+    more = delete_left_box(home)
+    if more:
+        print("%s on box: %s" % (a.id, more.lstrip("; ")))
     status_box(a)
 
 
