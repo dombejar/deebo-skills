@@ -41,12 +41,14 @@ import argparse
 import base64
 import binascii
 import inspect
+import io
 import json
 import os
 import re
 import secrets as _random
 import shlex
 import sys
+import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -83,6 +85,17 @@ RETRY_PAUSE = 10  # seconds before the 2nd try of a push or pull request; 2x tha
 OUT_MAX_BYTES = 1_000_000_000
 FREE_MIN_BYTES = 1_000_000_000
 JOIN_SUBJECT = "The agent left its work on more than one branch: this joins them (box job)"
+# The shared folder (HQ #216): a folder here that reaches the box at SHARE_PATH before the agent starts. The agent
+# reads it and adds files to it; the files it added come back here after it stops. Sizes: what goes, packed, and what
+# may come back, each file and in all.
+SHARE_PATH = "/tmp/box-share"
+SHARE_MAX_BYTES = 2_000_000
+SHARE_FILE_MAX = 1_000_000
+SHARE_BACK_MAX = 5_000_000
+SHARE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}){0,9}")
+# Names Windows takes for a device, whatever follows the first dot (NUL.txt is NUL), in any case
+WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL"} | {f"{d}{n}" for d in ("COM", "LPT") for n in range(10)}
+PICK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}")  # a model or an effort, as claude takes it
 
 
 @dataclass(frozen=True)
@@ -248,7 +261,8 @@ AGENT_RUNNER = r'''#!/bin/bash
 # runs Claude Code for a box job in agent's own home. agent holds no GitHub credential, and as another user it cannot
 # read the processes or the home of `box`, which hold GITHUB_TOKEN_BOX.
 #   box-agent setup BUNDLE BRANCH       clone the starting commit from BUNDLE; install Claude Code if it is missing
-#   box-agent run LIMIT TOOLS PROMPT    run Claude Code for up to LIMIT s; its token is the first line of input
+#   box-agent run LIMIT TOOLS PROMPT [MODEL [EFFORT]]
+#                                       run Claude Code for up to LIMIT s; its token is the first line of input
 #   box-agent save REPORT OUT OUT2 START SUBJECT JOIN MAX
 #                                       copy the report into REPORT. Write the agent's commits as a git bundle into
 #                                       OUT first; then, if it left work uncommitted, the commits and that work (one
@@ -331,11 +345,14 @@ setup)
     command -v claude >/dev/null 2>&1 || { say "Claude Code is not on the path after installing it"; exit 1; }
   fi ;;
 run)
-  [ $# = 3 ] || { say "run takes LIMIT TOOLS PROMPT"; exit 2; }
+  [ $# -ge 3 ] && [ $# -le 5 ] || { say "run takes LIMIT TOOLS PROMPT [MODEL [EFFORT]]"; exit 2; }
   IFS= read -r CLAUDE_CODE_OAUTH_TOKEN || true
   export CLAUDE_CODE_OAUTH_TOKEN
   cd "$repo" || { say "the repo folder is gone"; exit 1; }
-  exec timeout -k 30 "$1" claude -p "$3" --allowedTools "$2" --disallowedTools AskUserQuestion </dev/null ;;
+  pick=()
+  [ -n "${4:-}" ] && pick+=(--model "$4")
+  [ -n "${5:-}" ] && pick+=(--effort "$5")
+  exec timeout -k 30 "$1" claude -p "$3" --allowedTools "$2" --disallowedTools AskUserQuestion "${pick[@]}" </dev/null ;;
 save)
   [ $# = 7 ] || { say "save takes REPORT OUT OUT2 START SUBJECT JOIN MAX"; exit 2; }
   report=$1 out=$2 out2=$3 start=$4 subject=$5 join=$6 max=$7 code=0 tip=
@@ -457,6 +474,78 @@ for attempt in range(3):
 sys.exit("could not open the pull request: " + last)
 '''
 
+# The shared folder on the box (HQ #216), run by box.
+#   open SHARE TAR LIST   make SHARE (it must not exist yet), unpack TAR into it, open every folder in it to the agent
+#                         (1777: the agent may add files, and may not move or change box's) and make every file sent
+#                         read-only (644); write the names sent into LIST, in box's home.
+#   back SHARE LIST FILE_MAX ALL_MAX
+#                         print each file the agent added, as a box-job: share-file line, base64. Only plain files with
+#                         plain names: no folder or file is followed through a link (fwalk, O_NOFOLLOW), a pipe is never
+#                         waited on (O_NONBLOCK), and nothing sent comes back. Run only once every process of agent's
+#                         is gone, so nothing changes under it.
+SHARE_PY = r'''
+import base64, os, re, stat, sys, tarfile
+mode, root = sys.argv[1], sys.argv[2]
+NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
+if mode == "open":
+    os.makedirs(os.path.dirname(root.rstrip("/")) or "/", exist_ok=True)
+    os.mkdir(root, 0o700)
+    with tarfile.open(sys.argv[3], "r:gz") as t:
+        members = [m for m in t.getmembers() if m.isfile() or m.isdir()]
+        kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+        t.extractall(root, members=members, **kw)
+    sent = []
+    for d, dirs, files in os.walk(root):
+        os.chmod(d, 0o1777)
+        for f in files:
+            os.chmod(os.path.join(d, f), 0o644)
+            sent.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+    with open(sys.argv[4], "w", encoding="utf-8") as f:
+        f.write("\n".join(sent) + "\n")
+elif mode == "back":
+    with open(sys.argv[3], encoding="utf-8") as f:
+        sent = set(f.read().split("\n"))
+    file_max, all_max = int(sys.argv[4]), int(sys.argv[5])
+    total, odd, big = 0, 0, []
+    for d, dirs, files, dfd in os.fwalk(root, follow_symlinks=False):
+        rel_d = os.path.relpath(d, root).replace(os.sep, "/")
+        keep = sorted(x for x in dirs if NAME.fullmatch(x))
+        odd += len(dirs) - len(keep)
+        dirs[:] = keep
+        for name in sorted(files):
+            rel = name if rel_d == "." else rel_d + "/" + name
+            if rel in sent:
+                continue
+            if not NAME.fullmatch(name):
+                odd += 1
+                continue
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+            except OSError:
+                odd += 1
+                continue
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    odd += 1
+                    continue
+                data, chunk = b"", b"x"
+                while chunk and len(data) <= file_max:
+                    chunk = os.read(fd, 65536)
+                    data += chunk
+            finally:
+                os.close(fd)
+            if len(data) > file_max or total + len(data) > all_max:
+                big.append(rel)
+                continue
+            total += len(data)
+            print("box-job: share-file %s %s" % (rel, base64.b64encode(data).decode("ascii")), flush=True)
+    if odd:
+        print("box-job: note: %d thing(s) the agent left in the shared folder are not plain files with plain names, "
+              "so they did not come back" % odd)
+    for rel in big:
+        print("box-job: note: %s in the shared folder is over the size that may come back" % rel)
+'''
+
 # The fixed script. Each @@NAME@@ is replaced, in one pass, by a shell-quoted value; none of them is a secret. Both
 # secrets are already in this script's environment (box.py exports them from ssh's input), and stay in box's processes.
 SCRIPT = r'''set -u
@@ -484,6 +573,10 @@ job_join=@@JOIN@@
 job_out_max=@@OUT_MAX@@
 job_free_min=@@FREE_MIN@@
 job_grace=@@GRACE@@
+job_share=@@SHARE@@
+job_share_py=@@SHARE_PY@@
+job_model=@@MODEL@@
+job_effort=@@EFFORT@@
 # By job_end (seconds from this script's start) the last push try is over, leaving the time to open the pull request
 # or bring the work back before the box is deleted.
 job_end=@@END@@
@@ -553,13 +646,24 @@ safe_git update-ref "refs/heads/$job_branch" "$job_start" || fail "could not mak
 safe_git bundle create -q "$job_hand/start.bundle" "refs/heads/$job_branch" || fail "could not hand the repo to the agent"
 chmod 755 "$job_hand" && chmod 644 "$job_hand/start.bundle" || fail "could not open the hand-off folder to the agent"
 
+if [ -n "$job_share" ]; then
+  { [ -n "${BOX_FILES:-}" ] && [ -s "$BOX_FILES" ]; } || fail "the shared folder did not reach the box"
+  timeout -k "$job_grace" 60 python3 -c "$job_share_py" open "$job_share" "$BOX_FILES" "$HOME/job-share-list" \
+    || fail "could not make the shared folder $job_share on the box"
+  say "the shared folder is at $job_share"
+fi
+
 say "setting up the agent"
 agent_step @@SETUP_SECS@@ setup "$job_hand/start.bundle" "$job_branch" </dev/null || fail "could not set up the agent (the box-agent lines above say why)"
 
 say "agent starting as the user agent, for up to $job_limit s"
-printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | agent_step "$((job_limit + @@RUN_EXTRA@@))" run "$job_limit" "$job_tools" "$job_prompt"
+printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | agent_step "$((job_limit + @@RUN_EXTRA@@))" run "$job_limit" "$job_tools" "$job_prompt" "$job_model" "$job_effort"
 job_exit=$?
 say "agent stopped (exit $job_exit)"
+if [ -n "$job_share" ]; then
+  timeout -k "$job_grace" 60 python3 -c "$job_share_py" back "$job_share" "$HOME/job-share-list" @@SHARE_FILE_MAX@@ @@SHARE_BACK_MAX@@ \
+    || say "note: the files the agent left in the shared folder could not all come back"
+fi
 
 for job_f in report.md out.bundle out-2.bundle; do : > "$job_hand/$job_f" || fail "could not make the hand-off files"; done
 chmod 666 "$job_hand/report.md" "$job_hand/out.bundle" "$job_hand/out-2.bundle" || fail "could not open the hand-off files to the agent"
@@ -650,10 +754,12 @@ say "pr $job_pr"
 def job_command(*, repo: str, start: str, base: str, branch: str, job: str, agent_timeout: float,
                 setup_timeout: float | None = None, git_base: str = GIT, api_base: str = API,
                 pause: float = RETRY_PAUSE, back_max: int = BUNDLE_BACK_MAX, limits: Limits = LIMITS,
-                out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES) -> str:
+                out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES, share_path: str = "",
+                model: str = "", effort: str = "") -> str:
     """The script the box runs. It holds no secret. Every @@NAME@@ in SCRIPT is replaced in one pass, so a marker
     inside a value (the job may quote one) is left as it is. setup_timeout is the box's time past the agent's own
-    (default: limits.budget()); the last push try ends limits.tail() before that runs out."""
+    (default: limits.budget()); the last push try ends limits.tail() before that runs out. share_path: where the
+    shared folder goes on the box, or "" for none (HQ #216). model, effort: claude's, or "" for its own."""
     if setup_timeout is None:
         setup_timeout = limits.budget(pause)
     values = {
@@ -668,6 +774,8 @@ def job_command(*, repo: str, start: str, base: str, branch: str, job: str, agen
         "CLONE_SECS": str(limits.clone), "FETCH_SECS": str(limits.fetch), "SETUP_SECS": str(limits.setup),
         "RUN_EXTRA": str(limits.run_extra), "SAVE_SECS": str(limits.save), "CLEAR_SECS": str(limits.clear),
         "PUSH_SECS": str(limits.push), "PR_SECS": str(limits.pr),
+        "SHARE": share_path, "SHARE_PY": SHARE_PY, "MODEL": model, "EFFORT": effort,
+        "SHARE_FILE_MAX": str(SHARE_FILE_MAX), "SHARE_BACK_MAX": str(SHARE_BACK_MAX),
     }
     return PLACEHOLDER.sub(lambda m: shlex.quote(values[m.group(1)]), SCRIPT)
 
@@ -687,6 +795,7 @@ class JobResult:
     saved: Path | None = None        # where the work was saved here, when the push failed for good
     notes: list[str] = field(default_factory=list)
     secret_names: list[str] = field(default_factory=list)
+    shared: list[str] = field(default_factory=list)  # files the agent added to the shared folder, saved here
 
 
 def exit_code(r: JobResult) -> int:
@@ -704,7 +813,7 @@ def read_markers(output: str) -> dict:
     lines = [ln[:-1] if ln.endswith("\r") else ln for ln in output.split("\n")]
     stops = [i for i, ln in enumerate(lines) if ln == MARK + "agent stopped" or ln.startswith(MARK + "agent stopped (")]
     first = stops[-1] if stops else 0
-    got: dict = {"started": bool(stops), "notes": [], "bundle": []}
+    got: dict = {"started": bool(stops), "notes": [], "bundle": [], "share": []}
     begin = None
     for i in range(first, len(lines)):
         ln = lines[i]
@@ -726,6 +835,10 @@ def read_markers(output: str) -> dict:
             got["notes"].append(rest[len("note: "):])
         elif rest.startswith("bundle-data "):
             got["bundle"].append(rest[len("bundle-data "):].strip())
+        elif rest.startswith("share-file "):
+            parts = rest.split(" ")
+            if len(parts) == 3:
+                got["share"].append((parts[1], parts[2]))
         elif rest == "report begins":
             begin = i
         elif rest == "report ends" and begin is not None:
@@ -742,7 +855,7 @@ class _HideBundle:
         self.out = out
 
     def write(self, text: str):
-        if not text.startswith(MARK + "bundle-data "):
+        if not text.startswith((MARK + "bundle-data ", MARK + "share-file ")):
             self.out.write(text)
 
     def flush(self):
@@ -766,6 +879,44 @@ def save_bundle(chunks: list[str], branch: str, save_dir: Path) -> Path | None:
     return path
 
 
+def pack_share(folder: Path) -> bytes:
+    """The shared folder as a gzip'd tar: its folders and plain files, never a link."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for p in sorted(Path(folder).rglob("*")):
+            if not p.is_symlink() and (p.is_dir() or p.is_file()):
+                t.add(p, arcname=p.relative_to(folder).as_posix(), recursive=False)
+    return buf.getvalue()
+
+
+def share_name_ok(rel: str) -> bool:
+    """A name a file from the shared folder may be saved under, on Linux, macOS and Windows alike: plain parts, none
+    of them a Windows device name, and none ending in a dot (Windows drops it, so the file would land elsewhere)."""
+    return bool(SHARE_NAME.fullmatch(rel)) and not any(
+        part.endswith(".") or part.split(".")[0].upper() in WINDOWS_DEVICES for part in rel.split("/"))
+
+
+def save_share(entries: list[tuple[str, str]], folder: Path) -> tuple[list[str], list[str]]:
+    """Write the files that came back from the shared folder into folder. Returns (the names saved, notes). A name
+    that is not plain, or that would land on anything but a plain file inside folder, is not written."""
+    saved, notes = [], []
+    root = Path(folder).resolve()
+    for rel, data in entries:
+        dest = root / rel
+        if not share_name_ok(rel) or dest.resolve().parent != dest.parent.resolve() \
+                or root not in dest.resolve().parents or dest.is_symlink() or (dest.exists() and not dest.is_file()):
+            notes.append("a file from the shared folder had a name that cannot be saved here, so it was not")
+            continue
+        try:
+            body = base64.b64decode(data, validate=True)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(body)
+            saved.append(rel)
+        except (binascii.Error, ValueError, OSError) as e:
+            notes.append(f"{rel} came back from the shared folder but could not be saved here ({e})")
+    return saved, notes
+
+
 _BOX_DEFAULTS = {k: p.default for k, p in inspect.signature(box.run_box).parameters.items()}
 
 
@@ -787,22 +938,38 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
             branch: str | None = None, agent_timeout: float = 3600, setup_timeout: float | None = None,
             git_base: str = GIT, api_base: str = API, retry_pause: float = RETRY_PAUSE, save_dir: Path | None = None,
             limits: Limits = LIMITS, out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES,
-            box_opts: dict | None = None, out=None, err=None, now: datetime | None = None) -> JobResult:
+            box_opts: dict | None = None, out=None, err=None, now: datetime | None = None,
+            share: Path | None = None, share_path: str = SHARE_PATH, model: str | None = None,
+            effort: str | None = None) -> JobResult:
     """Check with GitHub, then rent a box that does the job and opens the pull request, then delete the box.
-    Raises JobRefused before anything is rented; after that it never raises for a failed step."""
+    Raises JobRefused before anything is rented; after that it never raises for a failed step.
+    share (HQ #216): a folder here that reaches the box at share_path before the agent starts; the files the agent
+    adds to it come back into it. model, effort: passed to claude on the box."""
     out = out or sys.stdout
     check_names(repo, commit, base)
     missing = [n for n in SECRETS if not secrets.get(n)]
     if missing:
         raise JobRefused(f"not set: {', '.join(missing)}")
     check_job(text)
+    for what, value in (("model", model), ("effort", effort)):
+        if value is not None and not PICK_NAME.fullmatch(value):
+            raise JobRefused(f"{value!r} is not a {what} name")
+    if branch is not None and (not REF_NAME.fullmatch(branch) or ".." in branch):
+        raise JobRefused(f"{branch!r} is not a branch name")
+    files = None
+    if share is not None:
+        files = pack_share(Path(share))
+        if len(files) > SHARE_MAX_BYTES:
+            raise JobRefused(f"the shared folder {share} is {len(files)} bytes packed; the most it may be is "
+                             f"{SHARE_MAX_BYTES}")
     branch = branch or new_branch(now)
     if setup_timeout is None:
         setup_timeout = limits.budget(retry_pause)
     opts = dict(box_opts or {})
     opts["limit"] = box_limit(agent_timeout, setup_timeout, opts)
     sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
-                 pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min)
+                 pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min,
+                 share_path=share_path if share is not None else "", model=model or "", effort=effort or "")
     # The size, before GitHub is asked: the script's size does not depend on the answers but for the sha's length.
     probe = job_command(repo=repo, start="0" * 40, base=base or "main", branch=branch, job=text, **sizes)
     if len(probe.encode("utf-8")) > SCRIPT_MAX_BYTES:
@@ -813,6 +980,8 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     sent = {n: secrets[n] for n in SECRETS}  # the only GitHub credential that goes to the box is GITHUB_TOKEN_BOX
     opts.update(secrets=sent, cmd_timeout=agent_timeout + setup_timeout, out=_HideBundle(out),
                 agent_runner=AGENT_RUNNER)
+    if files is not None:
+        opts["files"] = files
     if err is not None:
         opts["err"] = err
     res = box.run_box(command, **opts)
@@ -832,6 +1001,9 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
             jr.notes.append(f"the work came back but could not be saved here ({e})")
         if jr.saved is None and not any("could not be saved here" in n for n in jr.notes):
             jr.notes.append("the work came back damaged, so it was not saved")
+    if got["share"] and share is not None:
+        jr.shared, more = save_share(got["share"], Path(share))
+        jr.notes += more
     jr.code = exit_code(jr)
     summary(jr, out, repo)
     return jr
@@ -849,6 +1021,8 @@ def summary(jr: JobResult, out, repo: str = "") -> None:
     if jr.saved:
         lines.append(f"job: the work is saved here: {jr.saved}. In a clone of {repo or 'the repo'}, get it with: "
                      f"git fetch {shlex.quote(str(jr.saved))} {jr.branch}:{jr.branch}")
+    if jr.shared:
+        lines.append(f"job: came back in the shared folder: {', '.join(sorted(jr.shared))}")
     lines += [f"job: note: {n}" for n in jr.notes]
     lines.append("job: what the agent reported:")
     lines += ["    " + ln for ln in (jr.report or "(no report came back)").splitlines()]
@@ -880,8 +1054,45 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=None, metavar="MINUTES",
                     help=f"minutes the sweep lets this box live (default {box.DEFAULT_LIMIT_MIN}, or longer when "
                          f"the timeouts need it; at most {box.MAX_LIMIT_MIN})")
+    ap.add_argument("--branch", help="the branch to push (default: box/job-<time>-<hex>); it must not exist yet")
+    ap.add_argument("--share", type=Path, help=f"a folder that reaches the box at {SHARE_PATH} before the agent "
+                    "starts; the files the agent adds come back into it (HQ #216)")
+    ap.add_argument("--expose", type=Path, help="a folder that holds the way in to the box while it lives: host, "
+                    "user, key, known_hosts, label (HQ #216)")
+    ap.add_argument("--stop-file", type=Path, help="a file whose appearing stops the job and deletes the box "
+                    "(default: stop in the --expose folder); the stop for a job that no signal reaches (HQ #216)")
+    ap.add_argument("--model", help="claude's model on the box")
+    ap.add_argument("--effort", help="claude's effort on the box")
     a = ap.parse_args(argv)
+    try:
+        return _run(a)
+    finally:
+        if a.expose is not None:
+            mark_ended(a.expose)
 
+
+ENDED = "ended"  # the done marker in the --expose folder (HQ #216); remote.py reads it by this name
+
+
+def mark_ended(folder: Path) -> None:
+    """job.py's last step when it has a way in folder (HQ #216): an `ended` file there. It is the proof, for remote.py,
+    that this job.py will touch its box no more (the box was deleted, reported not gone, or never rented), so a box
+    still named in the folder may be deleted by its label. A job.py that is killed writes none, and then only the
+    operating system's word that its PID is gone counts."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / (ENDED + ".new")
+        tmp.write_bytes(b"ended\n")
+        os.replace(tmp, folder / ENDED)
+    except OSError as e:
+        print(f"job: could not write {folder / ENDED} ({e})", file=sys.stderr)
+
+
+def _run(a) -> int:
+    if sys.version_info < box.PY_MIN:
+        print(f"job: needs Python {box.PY_MIN[0]}.{box.PY_MIN[1]} or newer; this is {sys.version.split()[0]}. "
+              "Nothing was rented.", file=sys.stderr)
+        return NOTHING_RENTED
     missing = [t for t in ("vultr-cli", "ssh", "ssh-keygen") if not box.shutil.which(t)]
     if missing:
         print(f"job: not installed here: {', '.join(missing)}. Nothing was rented.", file=sys.stderr)
@@ -898,9 +1109,11 @@ def main(argv: list[str] | None = None) -> int:
     secrets = {n: os.environ[n] for n in SECRETS}
     try:
         jr = run_job(a.repo, a.commit, text, github=GitHub(secrets["GITHUB_TOKEN_BOX"], api=API), secrets=secrets,
-                     base=a.base, agent_timeout=a.timeout,
+                     base=a.base, agent_timeout=a.timeout, branch=a.branch, share=a.share, model=a.model,
+                     effort=a.effort,
                      box_opts=dict(region=a.region, plan=a.plan, os_id=a.os_id, up_timeout=a.up_timeout,
-                                   limit=a.limit))
+                                   limit=a.limit, expose=a.expose,
+                                   stop_file=a.stop_file or (a.expose / "stop" if a.expose else None)))
     except JobRefused as e:
         print(f"job: {e}. Nothing was rented.", file=sys.stderr)
         return NOTHING_RENTED
