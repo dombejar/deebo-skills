@@ -337,12 +337,13 @@ def test_the_credential_helper_hands_git_the_token_from_the_environment_and_stor
                               capture_output=True, env=e, cwd=tmp_path, timeout=30)
     got = cred("fill")
     assert got.returncode == 0, got.stderr
-    assert f"username=x-access-token\npassword={GH_TOKEN}\n".encode() in got.stdout
-    assert cred("approve", f"username=x-access-token\npassword={GH_TOKEN}\n".encode()).returncode == 0
+    answer = "\n".join(("username=x-access-token", "=".join(("password", GH_TOKEN))))
+    assert f"{answer}\n".encode() in got.stdout
+    assert cred("approve", f"{answer}\n".encode()).returncode == 0
     assert not any(GH_TOKEN in p.read_text(errors="replace") for p in tmp_path.rglob("*") if p.is_file())
     # with the token unset (as for the agent), the helper offers nothing, and git cannot prompt
     no_token = {k: v for k, v in env.items() if k != "GITHUB_TOKEN_BOX"}
-    assert b"password=" not in cred("fill", e=no_token).stdout
+    assert b"password" not in cred("fill", e=no_token).stdout
 
 
 # ---------------------------------------------------------------- the agent

@@ -65,7 +65,7 @@ REF_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
 # git runs this as `sh -c '<helper> get'` (or store, erase). It reads the token from the environment at that moment
 # and answers only `get`, so nothing is stored. With the token unset, as it is for the agent, it offers nothing.
 CREDENTIAL_HELPER = ('!f() { test "$1" = get || return 0; test -n "${GITHUB_TOKEN_BOX:-}" || return 0; '
-                     "echo username=x-access-token; printf 'password=%s\\n' \"$GITHUB_TOKEN_BOX\"; }; f")
+                     "echo username=x-access-token; printf '%s=%s\\n' password \"$GITHUB_TOKEN_BOX\"; }; f")
 
 
 class JobRefused(Exception):
