@@ -1,0 +1,98 @@
+---
+name: box
+description: >-
+  Rent a Vultr server for one job: one command rents it, runs a shell command or a headless Claude agent on it as a
+  non-root user, prints the output, exits with the command's code, and deletes the server. Use when a session or
+  script needs a clean throwaway Linux machine, or an agent run away from this machine.
+---
+# Box
+
+A **box** is a rented Vultr server that lives for one job and is then deleted. `$SKILL_DIR/box.py` does the whole loop in one command: rent, wait until SSH answers, run the command as the non-root user `box`, print its output, delete the box, and ask Vultr again to confirm it is gone.
+
+```
+python3 $SKILL_DIR/box.py run   --cmd "uname -a"
+python3 $SKILL_DIR/box.py run   --cmd 'curl -s -H "Authorization: Bearer $API_TOKEN" https://example.test' --secret API_TOKEN
+python3 $SKILL_DIR/box.py agent --prompt "Use Bash to print the kernel name, then say it in one line."
+```
+
+`agent` installs Claude Code on the box with its official install script and runs `claude -p <prompt> --allowedTools Bash`, with its input closed. It needs `CLAUDE_CODE_OAUTH_TOKEN` in the environment, and passes it to the box as a secret.
+
+Options for both: `--secret NAME` (repeat it), `--region` (default `lax`), `--plan` (default `vc2-2c-4gb`), `--os` (default `2284`, Ubuntu 24.04), `--timeout` (seconds the command may run, default 1800), `--up-timeout` (seconds to rent the box and reach SSH, default 900).
+
+The command's output goes to stdout. The box's own messages go to stderr, each starting `box:`, with the time each step took.
+
+## What it needs
+
+- `vultr-cli` (3.4.0 was tested), `ssh` and `ssh-keygen` (OpenSSH) on the path, and Python 3.
+- `VULTR_API_KEY` in the environment. `vultr-cli` reads it from there, so it is never on a command line.
+- For `agent`: `CLAUDE_CODE_OAUTH_TOKEN` in the environment.
+
+Nothing is rented when a tool or a key is missing.
+
+## Getting the keys
+
+Both keys are in Doppler. The project and config are named in HQ issue #212. On a machine signed in to Doppler:
+
+```
+doppler run --project <project> --config <config> -- python3 $SKILL_DIR/box.py agent --prompt "..."
+```
+
+A Claude session on the PC cannot open Doppler's login. It reads the keys through the studio, as HQ issue #212 says.
+
+The Vultr key works only from the IP addresses on its allowed list. From any other address Vultr answers "Unauthorized IP address", and `box.py` says so plainly and rents nothing. Add the address in the Vultr dashboard, under Account, API.
+
+## What it costs
+
+The default box is plan `vc2-2c-4gb`: 2 cores, 4 GB, $0.03 an hour, in Los Angeles. Vultr bills a server until it is deleted, whether or not anything runs on it. A run of a few minutes costs a few cents at most (the first real run took 1.8 minutes, start to delete). A box left behind costs about $0.72 a day, which is why the delete is confirmed and the box carries a mark for the sweep (HQ #213).
+
+## The host key: how a caller knows it reached the right box
+
+Each run makes a fresh host key with `ssh-keygen` and puts it on the box in the cloud-init user data. The user data also deletes the image's own host keys. `box.py` then trusts only that key: a known-hosts file holding just that key and the box's address, `StrictHostKeyChecking=yes`, and `GlobalKnownHostsFile=/dev/null`. So SSH answers only from a machine that holds the key this run made, and a box that shows any other key never gets the command or a secret. If the key never matches, the run times out and the box is deleted.
+
+The cost of this choice: the host's private key goes to Vultr in the user data, and is on `vultr-cli`'s command line while the create call runs. It is made for this one box, lives in this run's temp folder, and is worth nothing once the box is deleted. Vultr, which holds it, runs the box anyway.
+
+Each run also makes a fresh client key. The box's only login is the user `box`, with that key. Root login and passwords are turned off. Nothing is added to the Vultr account but the server itself, so there is no SSH key object to clean up.
+
+## Cleanup
+
+- The delete runs whatever happens first: the command fails, a step times out, an error, Ctrl+C, a closed terminal, or a kill signal. A second Ctrl+C during the delete is ignored, with a message.
+- Cleanup can only match this run's box. A server is this run's when its id is the one the create call returned, or its label is this run's label exactly. The label is `box-<made time>-<12 random hex digits>`, so no other server has it. If the create call fails after Vultr made the server, the label still finds it.
+- After deleting, `box.py` lists the whole account again, every page, until no server with this run's id or label is left. If Vultr still lists it, or the account cannot be listed, it prints `BOX NOT CONFIRMED GONE`, the delete command to run by hand, and exits 90.
+
+## The mark
+
+Every box carries a mark that says it is a box and when it was made:
+
+- tags `box` and `box-made-<time>`, for example `box-made-20261208t153012z` (UTC);
+- the label `box-<the same time>-<12 hex digits>`.
+
+`made_at(instance)` in `box.py` reads it, and returns nothing unless all three parts are there and agree. Live servers have plain labels and never carry the mark (`decisions.md`, 2026-12-07).
+
+## Secrets
+
+`--secret NAME` passes the environment variable `NAME` to the command on the box. The value travels on SSH's input, never on a command line. Nothing here writes it to a file or a log, and any line of output or message that holds it is printed with `[secret NAME]` in its place. On the box, the command sees it as an ordinary environment variable. A secret name uses capitals, digits and `_`, and cannot be a shell setting such as `PATH`.
+
+## Exit codes
+
+The command's own exit code, or:
+
+| Code | Meaning |
+|---|---|
+| 2 | A tool, key or secret is missing. Nothing was rented. |
+| 1 | A Vultr error. The box was deleted. |
+| 124 | A step timed out. The box was deleted. |
+| 130 | Interrupted. The box was deleted. |
+| 97 | The command would have run as root, so it did not run. |
+| 90 | The box could not be confirmed gone. This beats every other code. |
+
+## Traps
+
+- Claude Code refuses to skip its permission prompts as root. That is one reason the command runs as `box`.
+- An agent whose input is open reads the rest of the script. `box.py` closes the command's input.
+- The box waits for its first-boot setup (cloud-init) to end before the command starts.
+- A known-hosts setting of `nul` makes Git's ssh write a file named `nul` in the working folder. `box.py` uses `/dev/null`.
+- The user `box` has no sudo. A job that needs packages installed as root does not fit yet.
+
+## Tests
+
+`python3 -m pytest $SKILL_DIR/tests -q`. The tests play Vultr with a fake account behind `Vultr.runner`, and the box with a local bash. No test rents a real box or calls Vultr.

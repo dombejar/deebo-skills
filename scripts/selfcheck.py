@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 
 REQUIRED = [
+    "box",
     "claude-accounts",
     "content-intake",
     "coordinate",
