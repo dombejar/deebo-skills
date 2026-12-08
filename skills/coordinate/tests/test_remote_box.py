@@ -27,8 +27,9 @@ import argparse, os, sys, time
 from pathlib import Path
 ap = argparse.ArgumentParser()
 for name in ("--repo", "--commit", "--base", "--job-file", "--share", "--expose", "--branch", "--model", "--effort",
-             "--timeout"):
+             "--timeout", "--plan"):
     ap.add_argument(name)
+ap.add_argument("--package", action="append")
 a = ap.parse_args()
 w = Path(os.environ["FAKE_WORLD"])
 (w / "job-argv.txt").write_text("\0".join(sys.argv[1:]))
@@ -169,14 +170,17 @@ class BoxBuilder(unittest.TestCase):
 
     def test_start_rents_a_fresh_box_through_job_py_with_the_pick_the_share_and_a_branch_of_its_own(self):
         said = self.start()
-        self.assertRegex(said, r"^t-1 on box: PID \d+, log .*/logs/t-1-1\.log, branch box/t-1-\d{8}t\d{6}z-[0-9a-f]{6}$")
+        self.assertRegex(said, r"^t-1 on box: PID \d+, log .*/logs/t-1-1\.log, branch box/t-1-\d{8}t\d{6}z-[0-9a-f]{6}, plan vc2-2c-4gb$")
         self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
         argv = (self.world / "job-argv.txt").read_text().split("\0")
+        # with neither --plan nor a package, job.py is started exactly as before (HQ #222)
+        self.assertNotIn("--plan", argv)
+        self.assertNotIn("--package", argv)
         opt = lambda name: argv[argv.index(name) + 1]  # noqa: E731
         self.assertEqual((opt("--repo"), opt("--commit"), opt("--base")), ("acme/scratch", "run-branch", "run-branch"))
         self.assertEqual((opt("--model"), opt("--effort")), ("opus", "high"))
         self.assertEqual(opt("--timeout"), "10800")
-        self.assertEqual(opt("--branch"), said.rsplit("branch ", 1)[1].strip())
+        self.assertEqual(opt("--branch"), said.rsplit("branch ", 1)[1].split(",")[0].strip())
         self.assertEqual(Path(opt("--share")), self.home / "share")
         self.assertEqual(Path(opt("--expose")), self.home / "way")
         self.assertEqual(Path((self.world / "job-cwd.txt").read_text()), self.home)  # a bundle that could not be pushed lands here
@@ -192,6 +196,32 @@ class BoxBuilder(unittest.TestCase):
         self.assertEqual(oct((self.home / "way").stat().st_mode & 0o777), "0o700")
         log = (self.home / "logs" / "t-1-1.log").read_text()
         self.assertTrue(log.startswith("start-builder: model=opus effort=high machine=box\n"), log)
+
+    def test_a_plan_and_packages_reach_job_py_and_status_shows_the_plan(self):
+        # HQ #222: the size and the system packages come from the project's machine file, through start
+        pkgs = self.root / "packages.txt"
+        pkgs.write_text("# what Chromium needs\nlibnss3 libgbm1\nlibasound2t64  # sound\n", encoding="utf-8")
+        said = self.start("--plan", "vc2-4c-8gb", "--package", "libcairo2", "--packages-file", pkgs)
+        self.assertIn(", plan vc2-4c-8gb, 4 system packages", said)
+        self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
+        argv = (self.world / "job-argv.txt").read_text().split("\0")
+        self.assertEqual(argv[argv.index("--plan") + 1], "vc2-4c-8gb")
+        self.assertEqual([argv[i + 1] for i, x in enumerate(argv) if x == "--package"],
+                         ["libcairo2", "libnss3", "libgbm1", "libasound2t64"])
+        st = self.status()
+        self.assertIn("\nplan=vc2-4c-8gb\n", st)
+        self.assertIn("\npackages=libcairo2 libnss3 libgbm1 libasound2t64\n", st)
+
+    def test_a_bad_package_name_or_plan_is_refused_before_job_py_starts(self):
+        for extra, said in ((("--package", "libnss3;reboot"), "not a plain package name"),
+                            (("--package=-y",), "not a plain package name"),
+                            (("--plan", "vc2 4c"), "not a Vultr plan name")):
+            with self.assertRaises(SystemExit) as e:
+                self.start(*extra)
+            self.assertIn(said, str(e.exception))
+            self.assertIn("Nothing was rented", str(e.exception))
+        self.assertFalse((self.world / "job-argv.txt").exists())
+        self.assertFalse((self.home / "pid").exists())
 
     def test_one_box_per_ticket_at_a_time(self):
         self.start()
@@ -253,6 +283,16 @@ class BoxBuilder(unittest.TestCase):
             self.assertFalse((self.run_dir / other).exists(), other)
         self.assertEqual(self.ssh_calls, ["192.0.2.10"])
         self.assertNotIn("copied", self.status())  # nothing new, nothing copied
+
+    def test_status_names_the_pull_request_in_a_log_with_windows_line_ends(self):
+        # job.py on Windows writes its log with CRLF, and status reads it as bytes (HQ #222's real run)
+        self.start()
+        (self.world / "hold").unlink()
+        self.wait_ended()
+        log = self.home / "logs" / "t-1-1.log"
+        log.write_bytes(log.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        st = self.status()
+        self.assertIn("\npr=https://github.example/acme/scratch/pull/7\n", st)
 
     def test_after_the_box_is_gone_status_takes_the_report_that_came_back_and_names_the_pull_request(self):
         self.start()

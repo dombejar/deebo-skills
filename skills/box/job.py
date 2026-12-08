@@ -4,6 +4,7 @@ pull request before the box is deleted.
 
     python job.py --repo OWNER/NAME --commit SHA_OR_REF --job "what to do" [--base BRANCH] [--timeout 3600]
                   [--region lax] [--plan vc2-2c-4gb] [--os 2284] [--up-timeout 900]
+                  [--package NAME ...] [--packages-file FILE]
 
 Needs VULTR_API_KEY, CLAUDE_CODE_OAUTH_TOKEN and GITHUB_TOKEN_BOX in the environment.
 
@@ -22,6 +23,10 @@ Needs VULTR_API_KEY, CLAUDE_CODE_OAUTH_TOKEN and GITHUB_TOKEN_BOX in the environ
    `[unfinished]` unless the agent finished. If the push fails for good, the work comes back to this machine as a
    bundle file. The agent's report goes in the pull request's body and on this machine's stdout.
 4. box.run_box deletes the box and confirms it is gone.
+
+System packages (--package, --packages-file, HQ #222) are installed as root at the box's first boot, before the script
+starts, as box.py does them: a bad name is refused before anything is rented or GitHub is asked, and one that does not
+install ends the job with no pull request and a line that names it.
 
 GITHUB_TOKEN_BOX reaches git through a credential helper that reads it from the environment each time, answers only
 for the repo's host, and stores nothing. No credential file, no .netrc, no remote URL and no command line holds it, on
@@ -945,7 +950,8 @@ def box_limit(agent_timeout: float, setup_timeout: float, opts: dict) -> int | N
     cap, is refused before anything is rented or GitHub is asked. Raises JobRefused."""
     get = lambda k: opts.get(k, _BOX_DEFAULTS[k])  # noqa: E731
     try:
-        return box.box_limit(opts.get("limit"), up_timeout=get("up_timeout"), cmd_timeout=agent_timeout + setup_timeout,
+        return box.box_limit(opts.get("limit"), up_timeout=get("up_timeout"),
+                             cmd_timeout=agent_timeout + setup_timeout + box.packages_time(opts.get("packages")),
                              gone_timeout=get("gone_timeout"), unseen_wait=get("unseen_wait"),
                              unseen_tries=get("unseen_tries"))
     except box.BoxError as e:
@@ -984,6 +990,10 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     if setup_timeout is None:
         setup_timeout = limits.budget(retry_pause)
     opts = dict(box_opts or {})
+    try:
+        box.check_packages(list(opts.get("packages") or []))
+    except box.BoxError as e:
+        raise JobRefused(str(e)) from None
     opts["limit"] = box_limit(agent_timeout, setup_timeout, opts)
     sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
                  pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min,
@@ -1081,6 +1091,7 @@ def main(argv: list[str] | None = None) -> int:
                     "(default: stop in the --expose folder); the stop for a job that no signal reaches (HQ #216)")
     ap.add_argument("--model", help="claude's model on the box")
     ap.add_argument("--effort", help="claude's effort on the box")
+    box.add_package_options(ap)
     a = ap.parse_args(argv)
     try:
         return _run(a)
@@ -1126,11 +1137,16 @@ def _run(a) -> int:
         return NOTHING_RENTED
     secrets = {n: os.environ[n] for n in SECRETS}
     try:
+        packages = box.packages_from(a)
+    except box.BoxError as e:
+        print(f"job: {e}. Nothing was rented.", file=sys.stderr)
+        return NOTHING_RENTED
+    try:
         jr = run_job(a.repo, a.commit, text, github=GitHub(secrets["GITHUB_TOKEN_BOX"], api=API), secrets=secrets,
                      base=a.base, agent_timeout=a.timeout, branch=a.branch, share=a.share, model=a.model,
                      effort=a.effort,
                      box_opts=dict(region=a.region, plan=a.plan, os_id=a.os_id, up_timeout=a.up_timeout,
-                                   limit=a.limit, expose=a.expose,
+                                   limit=a.limit, expose=a.expose, packages=packages,
                                    stop_file=a.stop_file or (a.expose / "stop" if a.expose else None)))
     except JobRefused as e:
         print(f"job: {e}. Nothing was rented.", file=sys.stderr)

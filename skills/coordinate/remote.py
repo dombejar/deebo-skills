@@ -19,7 +19,8 @@ background. The box clones the repo itself, so it takes --repo and --commit (and
 --worktree and --launcher, and the keys job.py needs come from this machine's environment:
 
     python remote.py start  --machine box --run <run folder> --id t-24 --brief <brief file> --repo OWNER/NAME
-                            --commit <integration branch> [--base BRANCH] [--timeout 10800] --model opus --effort high ...
+                            --commit <integration branch> [--base BRANCH] [--timeout 10800] --model opus --effort high
+                            [--plan vc2-4c-8gb] [--package NAME ...] [--packages-file FILE] ...
     python remote.py status --machine box --run <run folder> --id t-24
     python remote.py stop   --machine box --run <run folder> --id t-24 [--wait 300]
 
@@ -30,6 +31,8 @@ pull request. stop asks job.py to end (a stop file it looks for, and SIGTERM whe
 deletes the box; when job.py is proved gone (its done marker, or the system's word on the PID) and left its way in
 behind, stop, or the next start, deletes that box by its label. On no proof nothing is deleted or started. The box
 is also deleted when the pull request is up or the job fails; the sweep (HQ #213) deletes one a crash left behind.
+--plan (the box's Vultr size) and the system packages (HQ #222) go to job.py as they are; a run takes them from the
+project's machine file. status shows the plan.
 """
 import argparse
 import base64
@@ -542,6 +545,14 @@ def start_box(a):
     unset = [k for k in BOX_KEYS if not os.environ.get(k)]
     if unset:
         raise ValueError("not set in the environment: %s. Nothing was rented" % ", ".join(unset))
+    box = _box_module()
+    if a.plan is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", a.plan):
+        raise ValueError("--plan %r is not a Vultr plan name. Nothing was rented" % a.plan)
+    try:
+        packages = box.packages_from(a)
+    except box.BoxError as e:
+        raise ValueError("%s. Nothing was rented" % e) from None
+    plan = a.plan or box.PLAN
     brief = Path(a.brief).read_text(encoding="utf-8-sig")
     home = box_home(a.run, a.id)
     pid, state = job_state(home)
@@ -595,8 +606,12 @@ def start_box(a):
     argv = [sys.executable, "-u", str(BOX_JOB), "--repo", a.repo, "--commit", a.commit, "--base", base,
             "--job-file", str(job_file), "--share", str(share), "--expose", str(way), "--branch", branch,
             "--model", a.model, "--effort", a.effort, "--timeout", str(int(a.timeout))]
+    if a.plan is not None:  # with neither option, job.py is started exactly as before (HQ #222)
+        argv += ["--plan", a.plan]
+    for name in packages:
+        argv += ["--package", name]
     pid = spawn_job(argv, log, home)
-    meta = {"log": str(log), "branch": branch, "repo": a.repo, "base": base}
+    meta = {"log": str(log), "branch": branch, "repo": a.repo, "base": base, "plan": plan, "packages": packages}
     note = ""
     if WINDOWS:
         try:
@@ -609,7 +624,8 @@ def start_box(a):
     # job.json before pid, each whole: a reader that finds the PID finds its start time with it
     write_now(home / "job.json", json.dumps(meta))
     write_now(home / "pid", "%d\n" % pid)
-    print("%s on box: PID %d, log %s, branch %s%s" % (a.id, pid, log, branch, note))
+    print("%s on box: PID %d, log %s, branch %s, plan %s%s%s" % (
+        a.id, pid, log, branch, plan, ", " + box._count(len(packages), "system package") if packages else "", note))
 
 
 def read_log(log):
@@ -750,11 +766,15 @@ def status_box(a):
         print("box=pending (being rented, or being deleted)")
     else:
         print("box=none")
-    prs = re.findall(r"^job: pull request: (\S+)$", tail, flags=re.M)
+    prs = re.findall(r"^job: pull request: (\S+)\r?$", tail, flags=re.M)
     if prs:
         print("pr=" + prs[-1])
     print("log=%s" % log)
     print("branch=%s" % meta.get("branch", ""))
+    if meta.get("plan"):
+        print("plan=%s" % meta["plan"])
+    if meta.get("packages"):
+        print("packages=%s" % " ".join(meta["packages"]))
     print("--- log, last lines")
     for ln in tail.splitlines()[-8:]:
         print("| " + ln[:LINE_MAX])
@@ -850,6 +870,8 @@ def main(argv=None):
         p.add_argument("--commit", required=True)
         p.add_argument("--base")
         p.add_argument("--timeout", type=float, default=BOX_TIMEOUT)
+        p.add_argument("--plan", help="the box's Vultr plan (default box.py's: vc2-2c-4gb), from the machine file")
+        _box_module().add_package_options(p)
     sub.choices["stop"].add_argument("--wait", type=float, default=300)
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a log line can hold any character

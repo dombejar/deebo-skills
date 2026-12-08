@@ -2,19 +2,23 @@
 """A box (HQ #212): a rented Vultr server that lives for one job and is then deleted.
 
     python box.py run   --cmd "uname -a" [--secret NAME ...] [--region lax] [--plan vc2-2c-4gb] [--os 2284]
-                        [--timeout 1800] [--up-timeout 900]
+                        [--timeout 1800] [--up-timeout 900] [--package NAME ...] [--packages-file FILE]
     python box.py agent --prompt "..."   [the same options]
 
 One command does the whole loop: rent, wait until SSH answers, run the command as the non-root user `box`, print its
 output, delete the box, and confirm with Vultr that it is gone. It exits with the command's own exit code, or:
 2 a missing tool, key or secret (nothing rented), 1 a Vultr error, 124 a step timed out, 130 interrupted,
-97 the command would have run as root, 90 the box could NOT be confirmed gone (this beats every other code). The
+97 the command would have run as root, 96 a system package asked for did not install (HQ #222), 90 the box could NOT be confirmed gone (this beats every other code). The
 command's own code can be any of these numbers too: the `box:` lines on stderr say which it was.
 
 Doors to the outside, each one a seam a test swaps for a fake:
 - Vultr: every call is `vultr-cli ... -o json` through Vultr.runner. The key is VULTR_API_KEY in the environment.
 - SSH: Ssh.spawn starts every ssh process.
 - Keys: keygen() makes this run's host key and client key with ssh-keygen.
+
+System packages (--package, --packages-file, HQ #222) are installed as root by the box's first boot, before the
+command starts. A name that is not a plain package name is refused before anything is rented; a package that does not
+install stops the run with exit 96 and a line that names it, and the box is deleted.
 
 A secret (--secret NAME, read from this machine's environment) travels only on ssh's input. It is never on a command
 line, never written to a file here, and any line of output that holds it is printed with `[secret NAME]` in its place.
@@ -47,6 +51,7 @@ AGENT_USER = "agent"
 AGENT_RUNNER = "/usr/local/bin/box-agent"
 
 GONE_NOT_CONFIRMED = 90
+PACKAGES_FAILED = 96
 ROOT_REFUSED = 97
 TIMED_OUT = 124
 INTERRUPTED = 130
@@ -59,6 +64,15 @@ DEFAULT_LIMIT_MIN = 120
 MAX_LIMIT_MIN = 24 * 60
 LIMIT_TAG = re.compile(r"box-limit-(\d{1,6})m")
 LIMIT_MARGIN_MIN = 15
+# System packages (HQ #222): plain Debian package names only, no version, no architecture, no option.
+PACKAGE_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]{0,99}")
+PACKAGES_MAX = 300
+PACKAGES_RUNNER = "/usr/local/sbin/box-packages"
+PACKAGES_STATUS = "/var/lib/box-packages"  # what first boot's install said: ok, update, or bad NAME...
+PACKAGES_LOG = "/var/log/box-packages.log"
+# The most first boot's install may add to the command's time: apt's lock wait (an image's own updates may hold it
+# for minutes at first boot) and the install itself.
+PACKAGES_SECS = 900
 SECRET_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 # Names that would change how the shell on the box runs, rather than hand the command a value.
 SECRET_REFUSED = re.compile(r"PATH|HOME|SHELL|IFS|ENV|BASH_ENV|PS4|LD_.*|BASH_.*|BOX_.*")
@@ -231,22 +245,29 @@ def keygen(work: Path) -> Keys:
                 client_public=Path(str(paths["client"]) + ".pub").read_text(encoding="utf-8").strip())
 
 
-def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) -> str:
+def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None,
+                 packages: list[str] | None = None) -> str:
     """User data for the box's first boot: our host key in place of the image's own, root and passwords off, and one
     non-root user who logs in with this run's client key only. No secret is in here.
 
     With agent_runner (a program's text, HQ #215), the box also gets a second user, AGENT_USER, with no login, and the
     program at AGENT_RUNNER, owned by root. A sudoers rule lets `user` run that one program as AGENT_USER, and nothing
-    else: so an agent can run as a user that cannot read `user`'s processes, home or secrets."""
+    else: so an agent can run as a user that cannot read `user`'s processes, home or secrets.
+
+    With packages (plain package names, HQ #222), first boot installs them as root with apt, from PACKAGES_RUNNER, and
+    writes what happened to PACKAGES_STATUS, which REMOTE reads before the command starts."""
     priv = "\n".join("    " + ln for ln in keys.host_private.strip().splitlines())
-    extra = ""
+    if packages:
+        check_packages(packages)
+    users, files, runcmd = "", "", ""
     if agent_runner is not None:
         runner = base64.b64encode(agent_runner.encode("utf-8")).decode("ascii")
-        extra = (
+        users = (
             f"  - name: {AGENT_USER}\n"
             "    shell: /bin/bash\n"
             "    lock_passwd: true\n"
-            "write_files:\n"
+        )
+        files += (
             f"  - path: {AGENT_RUNNER}\n"
             "    owner: root:root\n"
             "    permissions: '0755'\n"
@@ -259,6 +280,18 @@ def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) 
             f"      Defaults:{user} env_reset\n"
             f"      {user} ALL=({AGENT_USER}) NOPASSWD: {AGENT_RUNNER}\n"
         )
+    if packages:
+        files += (
+            f"  - path: {PACKAGES_RUNNER}\n"
+            "    owner: root:root\n"
+            "    permissions: '0755'\n"
+            "    encoding: b64\n"
+            f"    content: {base64.b64encode(PACKAGES_SCRIPT.encode('utf-8')).decode('ascii')}\n"
+        )
+        # each name was checked against PACKAGE_NAME, so single quotes hold it whole; quoted, YAML never reads a
+        # name such as `yes` or `1` as anything but text
+        runcmd = "runcmd:\n" + f"  - [{', '.join(repr(n) for n in [PACKAGES_RUNNER] + list(packages))}]\n"
+    extra = users + (f"write_files:\n{files}" if files else "") + runcmd
     return (
         "#cloud-config\n"
         "ssh_deletekeys: true\n"
@@ -279,15 +312,73 @@ def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) 
     )
 
 
+def check_packages(packages: list[str]) -> None:
+    """Raise BoxError unless every name is a plain package name (HQ #222)."""
+    if len(packages) > PACKAGES_MAX:
+        raise BoxError(f"{len(packages)} packages were asked for; the most a box takes is {PACKAGES_MAX}")
+    for name in packages:
+        if not isinstance(name, str) or not PACKAGE_NAME.fullmatch(name):
+            raise BoxError(f"{name!r} is not a plain package name (small letters, digits, and + . - after the "
+                           "first, with no version or option)")
+
+
+def read_packages(path: Path) -> list[str]:
+    """Package names from a file: any spacing or lines, and # starts a note to the end of its line. Not checked here."""
+    names = []
+    for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
+        names += line.split("#", 1)[0].split()
+    return names
+
+
+def _count(n: int, thing: str) -> str:
+    return f"{n} {thing}" + ("" if n == 1 else "s")
+
+
+def packages_time(packages: list[str] | None) -> int:
+    """Seconds first boot's install may add to the command's time (HQ #222)."""
+    return PACKAGES_SECS if packages else 0
+
+
+# Run as root by the box's first boot (cloud-init runcmd), with the package names as its arguments. It fetches apt's
+# lists (tried for up to 5 minutes: the image's own daily apt job may hold their lock at first boot), then installs
+# every name in one go. If that fails, it asks apt, one name at a time and without installing (-s), which ones would
+# not install, so the run can name them quickly. Its word goes to PACKAGES_STATUS, written whole: ok, update (apt's
+# lists could not be fetched), or bad NAME...
+PACKAGES_SCRIPT = f'''#!/bin/bash
+set -u
+status={PACKAGES_STATUS}
+log={PACKAGES_LOG}
+say() {{ printf '%s\\n' "$1" > "$status.new" && mv -f "$status.new" "$status"; }}
+rm -f "$status"
+export DEBIAN_FRONTEND=noninteractive
+run_apt() {{ apt-get -q -o DPkg::Lock::Timeout=600 "$@" >>"$log" 2>&1 </dev/null; }}
+tries=0
+until run_apt update; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 20 ]; then say update; exit 1; fi
+  sleep 15
+done
+if run_apt install -y --no-install-recommends "$@"; then say ok; exit 0; fi
+bad=
+for p in "$@"; do
+  run_apt install -s --no-install-recommends "$p" || bad="$bad $p"
+done
+say "bad${{bad:- (apt could not install them together; see its log)}}"
+exit 1
+'''
+
+
 # ---------------------------------------------------------------- SSH
 
 # What the box runs. It is fixed and holds no secret: the secrets and the command come on ssh's input, one line each,
 # base64, then END. It refuses root, waits for first boot to end, and runs the command with its input closed (an agent
 # that reads its input would otherwise read nothing it should). Files sent with the command (HQ #216) come as one more
-# line, F, and wait for the command in $HOME/box-files (mode 600), named by $BOX_FILES.
+# line, F, and wait for the command in $HOME/box-files (mode 600), named by $BOX_FILES. When system packages were asked
+# for (HQ #222), a line P says so, and the command starts only if first boot's install said ok.
 REMOTE = r'''set -u
 if [ "$(id -u)" = 0 ]; then echo "box: refusing to run the command as root" >&2; exit 97; fi
 box_cmd=
+box_pkgs=
 while IFS= read -r box_line; do
   case "$box_line" in
     END) break ;;
@@ -297,22 +388,42 @@ while IFS= read -r box_line; do
     "F "*) ( umask 077; printf %s "${box_line#F }" | base64 -d > "$HOME/box-files" ) \
              || { echo "box: could not write the files sent with the command" >&2; exit 1; }
            export BOX_FILES="$HOME/box-files" ;;
+    P) box_pkgs=1 ;;
   esac
 done
 unset box_line box_rest box_name
 if command -v cloud-init >/dev/null 2>&1; then cloud-init status --wait >/dev/null 2>&1 || true; fi
+if [ -n "$box_pkgs" ]; then
+  box_st=$(head -c 2000 @@STATUS@@ 2>/dev/null || true)
+  case "$box_st" in
+    ok) ;;
+    "bad "*) echo "box: these system packages did not install:${box_st#bad}" >&2 ;;
+    update) echo "box: the system packages did not install: apt could not fetch its package lists" >&2 ;;
+    *) echo "box: the system packages did not install: first boot left no word of the install" >&2 ;;
+  esac
+  if [ "$box_st" != ok ]; then
+    tail -n 8 @@LOG@@ 2>/dev/null | sed 's/^/box: apt: /' >&2
+    exit 96
+  fi
+fi
+unset box_pkgs box_st
 cd "$HOME" 2>/dev/null || true
 exec bash -c "$box_cmd" </dev/null 2>&1
 '''
 
 
-def payload(command: str, secrets: dict[str, str], files: bytes | None = None) -> bytes:
+REMOTE = REMOTE.replace("@@STATUS@@", PACKAGES_STATUS).replace("@@LOG@@", PACKAGES_LOG)
+
+
+def payload(command: str, secrets: dict[str, str], files: bytes | None = None, packages: bool = False) -> bytes:
     """What goes on ssh's input."""
     def b64(s):
         return base64.b64encode(s.encode("utf-8")).decode("ascii")
     lines = [f"S {name} {b64(value)}" for name, value in secrets.items()]
     if files is not None:
         lines.append("F " + base64.b64encode(files).decode("ascii"))
+    if packages:
+        lines.append("P")
     lines += [f"C {b64(command)}", "END"]
     return ("\n".join(lines) + "\n").encode("ascii")
 
@@ -531,7 +642,7 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
             unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
             agent_runner: str | None = None, limit: int | None = None, files: bytes | None = None,
-            expose: Path | None = None, stop_file: Path | None = None) -> Result:
+            expose: Path | None = None, stop_file: Path | None = None, packages: list[str] | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
     result says what happened. The delete runs whatever happens before it. agent_runner: see cloud_config. Raises
     BoxError only before anything is rented: a bad secret name, or a limit (minutes the sweep lets the box live)
@@ -543,9 +654,15 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
     run's host key, and removed before the box is deleted, whatever happens.
     stop_file (HQ #216): a file whose appearing asks the run to stop, as Ctrl+C does: the box is deleted. It is
     looked for at most a second apart. It is the stop for a run started with no console, which no signal can reach
-    on Windows."""
+    on Windows.
+    packages (HQ #222): plain package names first boot installs as root before the command starts. The command gets
+    packages_time() more seconds for it. One that does not install ends the run with PACKAGES_FAILED; the box is
+    deleted."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
+    packages = list(packages or [])
+    check_packages(packages)
+    cmd_timeout = cmd_timeout + packages_time(packages)
     limit = box_limit(limit, up_timeout=up_timeout, cmd_timeout=cmd_timeout, gone_timeout=gone_timeout,
                       unseen_wait=unseen_wait, unseen_tries=unseen_tries)
     redact = redactor(secrets)
@@ -588,10 +705,11 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             raise KeyboardInterrupt
         work = Path(tempfile.mkdtemp(prefix="box-"))
         keys = make_keys(work)
-        say(f"renting {plan} in {region} as {label}")
+        say(f"renting {plan} in {region} as {label}"
+            + (f", with {_count(len(packages), 'system package')} at first boot" if packages else ""))
         asked = True
         inst = vultr.create(label=label, tags=tags, region=region, plan=plan, os_id=os_id,
-                            userdata=cloud_config(keys, user, agent_runner))
+                            userdata=cloud_config(keys, user, agent_runner, packages))
         res.box_id = inst.get("id") or None
         if not res.box_id:
             raise VultrError("vultr-cli instance create gave no instance id")
@@ -605,9 +723,13 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         say(f"ssh answered with this run's host key after {time.monotonic() - started:.0f} s; running as {user}")
         if expose is not None:
             _expose(Path(expose), ip=ip, user=user, keys=keys, known=known, label=label)
-        res.code = ssh.run(payload(command, secrets, files), cmd_timeout, on_line, on_err)
+        res.code = ssh.run(payload(command, secrets, files, bool(packages)), cmd_timeout, on_line, on_err)
         if res.code == ROOT_REFUSED:
             res.error = "the command would have run as root"
+        elif res.code == PACKAGES_FAILED and packages:
+            said = [ln for ln in res.log if "did not install" in ln]
+            if said:
+                res.error = said[-1].split("box: ", 2)[-1]
         say(f"command exited {res.code}")
 
     with _Guard(say, body.__code__) as guard:
@@ -818,6 +940,27 @@ def agent_command(prompt: str) -> str:
 
 # ---------------------------------------------------------------- the command line
 
+def add_package_options(p: argparse.ArgumentParser) -> None:
+    """--package and --packages-file (HQ #222), for box.py and job.py alike."""
+    p.add_argument("--package", action="append", default=[], metavar="NAME",
+                   help="a system package (apt) the box's first boot installs as root before the command (repeat)")
+    p.add_argument("--packages-file", type=Path, metavar="FILE",
+                   help="a file of system package names, by spaces or lines; # starts a note")
+
+
+def packages_from(a) -> list[str]:
+    """The packages a command line asks for, checked, in order, each once. Raises BoxError."""
+    names = list(a.package)
+    if a.packages_file is not None:
+        try:
+            names += read_packages(a.packages_file)
+        except (OSError, UnicodeDecodeError) as e:
+            raise BoxError(f"cannot read the packages file ({e})") from None
+    names = list(dict.fromkeys(names))
+    check_packages(names)
+    return names
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="box.py", description="Rent a Vultr box, run one command on it, delete it.")
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -837,6 +980,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--limit", type=int, default=None, metavar="MINUTES",
                        help=f"minutes the sweep lets this box live (default {DEFAULT_LIMIT_MIN}, "
                             f"or longer when the timeouts need it; at most {MAX_LIMIT_MIN})")
+        add_package_options(p)
     a = ap.parse_args(argv)
 
     if sys.version_info < PY_MIN:
@@ -854,14 +998,22 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     secrets = {n: os.environ[n] for n in names}
     try:
+        packages = packages_from(a)
         check_secrets(secrets)
-        box_limit(a.limit, up_timeout=a.up_timeout, cmd_timeout=a.timeout)
+        box_limit(a.limit, up_timeout=a.up_timeout, cmd_timeout=a.timeout + packages_time(packages))
     except BoxError as e:
         print(f"box: {e}. Nothing was rented.", file=sys.stderr)
         return 2
-    command = a.cmd if a.mode == "run" else agent_command(a.prompt)
+    if a.mode == "run":
+        # A command typed or built on Windows can carry CR line ends, which bash on the box refuses
+        # (`set: -: invalid option`). No shell command needs a CR, so they go.
+        command = a.cmd.replace("\r\n", "\n").replace("\r", "\n")
+        if command != a.cmd:
+            print("box: the command's CR line ends were made plain line ends", file=sys.stderr)
+    else:
+        command = agent_command(a.prompt)
     res = run_box(command, secrets=secrets, region=a.region, plan=a.plan, os_id=a.os_id,
-                  up_timeout=a.up_timeout, cmd_timeout=a.timeout, limit=a.limit)
+                  up_timeout=a.up_timeout, cmd_timeout=a.timeout, limit=a.limit, packages=packages)
     return res.code if res.gone else GONE_NOT_CONFIRMED
 
 
