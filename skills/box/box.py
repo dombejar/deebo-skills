@@ -282,7 +282,8 @@ def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) 
 
 # What the box runs. It is fixed and holds no secret: the secrets and the command come on ssh's input, one line each,
 # base64, then END. It refuses root, waits for first boot to end, and runs the command with its input closed (an agent
-# that reads its input would otherwise read nothing it should).
+# that reads its input would otherwise read nothing it should). Files sent with the command (HQ #216) come as one more
+# line, F, and wait for the command in $HOME/box-files (mode 600), named by $BOX_FILES.
 REMOTE = r'''set -u
 if [ "$(id -u)" = 0 ]; then echo "box: refusing to run the command as root" >&2; exit 97; fi
 box_cmd=
@@ -292,6 +293,9 @@ while IFS= read -r box_line; do
     "S "*) box_rest=${box_line#S }; box_name=${box_rest%% *}
            export "$box_name=$(printf %s "${box_rest#* }" | base64 -d)" ;;
     "C "*) box_cmd=$(printf %s "${box_line#C }" | base64 -d) ;;
+    "F "*) ( umask 077; printf %s "${box_line#F }" | base64 -d > "$HOME/box-files" ) \
+             || { echo "box: could not write the files sent with the command" >&2; exit 1; }
+           export BOX_FILES="$HOME/box-files" ;;
   esac
 done
 unset box_line box_rest box_name
@@ -301,11 +305,13 @@ exec bash -c "$box_cmd" </dev/null 2>&1
 '''
 
 
-def payload(command: str, secrets: dict[str, str]) -> bytes:
+def payload(command: str, secrets: dict[str, str], files: bytes | None = None) -> bytes:
     """What goes on ssh's input."""
     def b64(s):
         return base64.b64encode(s.encode("utf-8")).decode("ascii")
     lines = [f"S {name} {b64(value)}" for name, value in secrets.items()]
+    if files is not None:
+        lines.append("F " + base64.b64encode(files).decode("ascii"))
     lines += [f"C {b64(command)}", "END"]
     return ("\n".join(lines) + "\n").encode("ascii")
 
@@ -477,11 +483,17 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             make_keys=keygen, region: str = REGION, plan: str = PLAN, os_id: int = OS_ID, user: str = USER,
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
             unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
-            agent_runner: str | None = None, limit: int | None = None) -> Result:
+            agent_runner: str | None = None, limit: int | None = None, files: bytes | None = None,
+            expose: Path | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
     result says what happened. The delete runs whatever happens before it. agent_runner: see cloud_config. Raises
     BoxError only before anything is rented: a bad secret name, or a limit (minutes the sweep lets the box live)
-    shorter than the timeouts need."""
+    shorter than the timeouts need.
+
+    files (HQ #216): bytes that reach the box with the command, in $HOME/box-files, named by $BOX_FILES.
+    expose (HQ #216): a folder on this machine that holds the way in while the command runs: `host`, `user`, `key`
+    (a copy of this run's client key, mode 600), `known_hosts` and `label`. They are written once ssh answers with this
+    run's host key, and removed before the box is deleted, whatever happens."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
     limit = box_limit(limit, up_timeout=up_timeout, cmd_timeout=cmd_timeout, gone_timeout=gone_timeout,
@@ -541,7 +553,9 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         ssh = ssh_class(keys, known, ip, user)
         _wait_ssh(ssh, deadline, poll)
         say(f"ssh answered with this run's host key after {time.monotonic() - started:.0f} s; running as {user}")
-        res.code = ssh.run(payload(command, secrets), cmd_timeout, on_line, on_err)
+        if expose is not None:
+            _expose(Path(expose), ip=ip, user=user, keys=keys, known=known, label=label)
+        res.code = ssh.run(payload(command, secrets, files), cmd_timeout, on_line, on_err)
         if res.code == ROOT_REFUSED:
             res.error = "the command would have run as root"
         say(f"command exited {res.code}")
@@ -564,6 +578,8 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             say(f"failed: {res.error}")
         finally:
             guard.cleaning = True
+            if expose is not None:
+                _unexpose(Path(expose), say)
             try:
                 if asked:
                     res.gone = cleanup(vultr, label, res.box_id, timeout=gone_timeout, poll=poll, say=say,
@@ -582,6 +598,34 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
     res.seconds = time.monotonic() - started
     say(f"done in {res.seconds / 60:.1f} min")
     return res
+
+
+EXPOSED = ("host", "user", "key", "known_hosts", "label")
+
+
+def _expose(folder: Path, *, ip: str, user: str, keys: Keys, known: Path, label: str) -> None:
+    """Write the way in to a live box (HQ #216): only this machine's user may read it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    texts = {"host": ip + "\n", "user": user + "\n", "key": keys.client_key.read_text(encoding="utf-8"),
+             "known_hosts": known.read_text(encoding="utf-8"), "label": label + "\n"}
+    for name in ("key", "known_hosts", "user", "label", "host"):  # host last: a reader that sees it sees the rest
+        tmp = folder / (name + ".new")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(texts[name])
+        os.replace(tmp, folder / name)
+
+
+def _unexpose(folder: Path, say) -> None:
+    for name in ("host",) + tuple(n for n in EXPOSED if n != "host"):  # host first: no reader starts on a dying box
+        for p in (folder / name, folder / (name + ".new")):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                say(f"could not remove {p} ({e})")
 
 
 def _wait_active(vultr: Vultr, iid: str, deadline: float, poll: float) -> str:

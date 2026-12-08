@@ -1,0 +1,209 @@
+"""What /coordinate needs to put a builder on a box (HQ #216), in box.py and job.py: files that go to the box with
+the command, a way to reach the box while it lives, a shared folder the builder reads and writes, and the builder's
+model and effort. Fake Vultr, fake box and fake GitHub, from test_box.py and test_job.py. No test rents a box.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import box  # noqa: E402
+import job  # noqa: E402
+from test_box import FakeAccount, world  # noqa: E402,F401  (world is a fixture)
+from test_job import jw, git, REPO  # noqa: E402,F401  (jw is a fixture)
+
+
+# ---------------------------------------------------------------- box.py: files with the command, and the way in
+
+def test_files_go_to_the_box_with_the_command_and_the_command_finds_them(world):
+    blob = os.urandom(5000)
+    (world.home / "expected").write_bytes(blob)
+    res, out, err = world('cmp "$BOX_FILES" "$HOME/expected" && echo same; stat -c %a "$BOX_FILES"', FakeAccount(),
+                          files=blob)
+    assert res.code == 0, err
+    assert out.split() == ["same", "600"]
+
+
+def test_without_files_the_command_sees_no_files_variable(world):
+    res, out, err = world('echo "[${BOX_FILES-unset}]"', FakeAccount())
+    assert res.code == 0 and out.strip() == "[unset]"
+
+
+def test_the_way_in_is_there_while_the_box_lives_and_gone_when_it_is_deleted(world, tmp_path):
+    way = tmp_path / "way-in"
+    res, out, err = world("echo up", FakeAccount(), expose=way)
+    assert res.code == 0 and res.gone, err
+    # while the command ran, FakeSsh saw nothing of it (it sits outside the run's temp folder); now it is all gone
+    assert not any(way.iterdir())
+
+
+def test_the_way_in_holds_the_address_key_and_host_key_while_the_command_runs(world, tmp_path):
+    way = tmp_path / "way-in"
+    seen = {}
+
+    class Peek(box.Ssh):
+        def run(self, data, timeout, on_line, on_err):
+            for p in way.iterdir():
+                seen[p.name] = (p.read_text(), p.stat().st_mode & 0o777)
+            seen["dir"] = ("", way.stat().st_mode & 0o777)
+            return 0
+
+        def probe(self, timeout=30):
+            return True, ""
+
+    res = box.run_box("true", vultr=box.Vultr(runner=FakeAccount()), ssh_class=Peek,
+                      make_keys=__import__("test_box").fake_keys, expose=way, out=io.StringIO(), err=io.StringIO(),
+                      **__import__("test_box").FAST)
+    assert res.code == 0 and res.gone
+    assert seen["host"][0].strip() == "192.0.2.10" and seen["user"][0].strip() == "box"
+    assert seen["key"] == ("FAKE CLIENT KEY\n", 0o600)
+    assert seen["known_hosts"][0] == "192.0.2.10 ssh-ed25519 AAAAFAKEHOSTKEY\n"
+    assert seen["label"][0].strip() == res.label
+    assert seen["dir"][1] == 0o700
+    assert list(way.iterdir()) == []
+
+
+def test_the_way_in_is_removed_when_the_command_fails_or_times_out(world, tmp_path):
+    way = tmp_path / "way-in"
+    res, out, err = world("sleep 5", FakeAccount(), expose=way, cmd_timeout=0.5)
+    assert res.code == box.TIMED_OUT and res.gone
+    assert list(way.iterdir()) == []
+
+
+# ---------------------------------------------------------------- job.py: the shared folder, the model and the effort
+
+FAKE_BUILDER = r'''#!/bin/bash
+# A fake builder on the fake box: it reads the rules in the shared folder, writes a report and a handover there, and
+# tries to change and to point at what it must not.
+printf '%s\0' "$@" > "$FAKE_LOGS/claude-args.txt"
+S=@@SHARE@@
+cp "$S/BUILD-RULES.md" "$FAKE_LOGS/rules-seen.txt"
+printf 'Ticket: t-1\nState: done\n' > "$S/reports/t-1.md"
+printf 'left\n' > "$S/handovers/t-1-1.md"
+echo changed >> "$S/BUILD-RULES.md" 2>/dev/null
+ln -s "$HOME/claude-env.txt" "$S/reports/link.md"
+mkfifo "$S/reports/pipe.md"
+printf 'x' > "$S/reports/odd name.md"
+env > "$HOME/claude-env.txt"
+printf 'apple\n' > fruit.txt; git add fruit.txt; git commit -q -m "Add made-up fruit"
+printf 'Finished: yes\nDone.\n' > "$HOME/job-report.md"
+exit 0
+'''
+
+
+@pytest.fixture
+def share(tmp_path):
+    d = tmp_path / "share-here"
+    (d / "reports").mkdir(parents=True)
+    (d / "handovers").mkdir()
+    (d / "BUILD-RULES.md").write_text("Run folder: `/tmp/box-share`\n")
+    (d / "scripts").mkdir()
+    (d / "scripts" / "run.py").write_text("print('made up')\n")
+    return d
+
+
+def builder_world(jw, monkeypatch, share_path):
+    """The fake sudo resets the environment, as the real one does, so the fake builder holds the path itself."""
+    (jw.tmp / "fake-bin" / "claude").write_text(FAKE_BUILDER.replace("@@SHARE@@", shlex.quote(str(share_path))))
+
+
+def test_the_shared_folder_reaches_the_agent_and_its_new_files_come_back(jw, monkeypatch, share, tmp_path):
+    there = tmp_path / "on-the-box" / "box-share"
+    builder_world(jw, monkeypatch, there)
+    res, out, err, account = jw(share=share, share_path=str(there))
+    assert res.code == job.OK, out + err
+    assert (jw.logs / "rules-seen.txt").read_text() == "Run folder: `/tmp/box-share`\n"
+    # what the agent wrote came back into the folder here; what was sent did not come back, and was not changed
+    assert (share / "reports" / "t-1.md").read_text() == "Ticket: t-1\nState: done\n"
+    assert (share / "handovers" / "t-1-1.md").read_text() == "left\n"
+    assert sorted(res.shared) == ["handovers/t-1-1.md", "reports/t-1.md"]
+    assert (share / "BUILD-RULES.md").read_text() == "Run folder: `/tmp/box-share`\n"
+    # a link, a pipe and an odd name never come back, and the job does not hang on the pipe
+    for name in ("link.md", "pipe.md", "odd name.md"):
+        assert not (share / "reports" / name).exists(), name
+    assert "3 thing(s) the agent left in the shared folder are not plain files with plain names, so they did not " \
+           "come back" in res.notes
+    assert "job: came back in the shared folder: handovers/t-1-1.md, reports/t-1.md" in out
+    assert "share-file" not in out  # the files' base64 went to the folder, not the screen
+    assert res.box.gone and account.ours() == []
+
+
+def test_the_folders_of_the_share_are_open_to_the_agent_and_the_files_sent_are_read_only(jw, monkeypatch, share,
+                                                                                        tmp_path):
+    there = tmp_path / "on-the-box" / "box-share"
+    builder_world(jw, monkeypatch, there)
+    res, out, err, account = jw(share=share, share_path=str(there))
+    assert res.code == job.OK, out + err
+    assert there.stat().st_mode & 0o7777 == 0o1777
+    assert (there / "reports").stat().st_mode & 0o7777 == 0o1777
+    assert (there / "BUILD-RULES.md").stat().st_mode & 0o777 == 0o644
+
+
+def test_a_shared_folder_too_big_is_refused_before_a_box_is_rented(jw, share, tmp_path):
+    (share / "noise.bin").write_bytes(os.urandom(job.SHARE_MAX_BYTES + 1000))
+    account = FakeAccount()
+    with pytest.raises(job.JobRefused) as e:
+        jw(share=share, account=account)
+    assert "shared folder" in str(e.value)
+    assert account.calls == []
+
+
+def test_a_box_that_already_has_the_shared_folder_stops_before_the_agent_runs(jw, monkeypatch, share, tmp_path):
+    there = tmp_path / "on-the-box" / "box-share"
+    there.mkdir(parents=True)
+    builder_world(jw, monkeypatch, there)
+    res, out, err, account = jw(share=share, share_path=str(there))
+    assert res.pr_url is None and "shared folder" in res.why
+    assert not (jw.logs / "claude-args.txt").exists()
+    assert res.box.gone
+
+
+def test_the_model_and_effort_reach_claude_on_the_box(jw):
+    res, out, err, account = jw(model="opus", effort="high")
+    assert res.code == job.OK, out + err
+    args = (jw.logs / "claude-args.txt").read_text().split("\0")
+    assert args[args.index("--model") + 1] == "opus" and args[args.index("--effort") + 1] == "high"
+
+
+def test_without_a_model_claude_is_started_as_before(jw):
+    res, out, err, account = jw()
+    args = (jw.logs / "claude-args.txt").read_text().split("\0")
+    assert "--model" not in args and "--effort" not in args
+
+
+@pytest.mark.parametrize("kw", [{"model": "opus; rm"}, {"effort": "--x"}, {"branch": "box/../x"}])
+def test_an_odd_model_effort_or_branch_is_refused_before_a_box_is_rented(jw, kw):
+    account = FakeAccount()
+    with pytest.raises(job.JobRefused):
+        jw(account=account, **kw)
+    assert account.calls == []
+
+
+def test_a_branch_given_is_the_branch_pushed(jw):
+    res, out, err, account = jw(branch="box/t-1-made-up")
+    assert res.code == job.OK, out + err
+    assert jw.gh.pulls[0]["head"] == "box/t-1-made-up"
+
+
+def test_job_py_passes_the_share_the_way_in_the_branch_and_the_pick(monkeypatch, tmp_path):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    seen = {}
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: seen.update(kw) or (_ for _ in ()).throw(job.JobRefused("x")))
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--share", str(tmp_path), "--expose",
+                     str(tmp_path / "way"), "--branch", "box/t-1-x", "--model", "opus", "--effort", "high"]) == 2
+    assert seen["share"] == tmp_path and seen["branch"] == "box/t-1-x"
+    assert seen["model"] == "opus" and seen["effort"] == "high"
+    assert seen["box_opts"]["expose"] == tmp_path / "way"
