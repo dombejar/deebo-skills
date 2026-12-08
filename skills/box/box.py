@@ -21,6 +21,7 @@ line, never written to a file here, and any line of output that holds it is prin
 """
 from __future__ import annotations
 
+import _thread
 import argparse
 import base64
 import json
@@ -282,7 +283,8 @@ def cloud_config(keys: Keys, user: str = USER, agent_runner: str | None = None) 
 
 # What the box runs. It is fixed and holds no secret: the secrets and the command come on ssh's input, one line each,
 # base64, then END. It refuses root, waits for first boot to end, and runs the command with its input closed (an agent
-# that reads its input would otherwise read nothing it should).
+# that reads its input would otherwise read nothing it should). Files sent with the command (HQ #216) come as one more
+# line, F, and wait for the command in $HOME/box-files (mode 600), named by $BOX_FILES.
 REMOTE = r'''set -u
 if [ "$(id -u)" = 0 ]; then echo "box: refusing to run the command as root" >&2; exit 97; fi
 box_cmd=
@@ -292,6 +294,9 @@ while IFS= read -r box_line; do
     "S "*) box_rest=${box_line#S }; box_name=${box_rest%% *}
            export "$box_name=$(printf %s "${box_rest#* }" | base64 -d)" ;;
     "C "*) box_cmd=$(printf %s "${box_line#C }" | base64 -d) ;;
+    "F "*) ( umask 077; printf %s "${box_line#F }" | base64 -d > "$HOME/box-files" ) \
+             || { echo "box: could not write the files sent with the command" >&2; exit 1; }
+           export BOX_FILES="$HOME/box-files" ;;
   esac
 done
 unset box_line box_rest box_name
@@ -301,11 +306,13 @@ exec bash -c "$box_cmd" </dev/null 2>&1
 '''
 
 
-def payload(command: str, secrets: dict[str, str]) -> bytes:
+def payload(command: str, secrets: dict[str, str], files: bytes | None = None) -> bytes:
     """What goes on ssh's input."""
     def b64(s):
         return base64.b64encode(s.encode("utf-8")).decode("ascii")
     lines = [f"S {name} {b64(value)}" for name, value in secrets.items()]
+    if files is not None:
+        lines.append("F " + base64.b64encode(files).decode("ascii"))
     lines += [f"C {b64(command)}", "END"]
     return ("\n".join(lines) + "\n").encode("ascii")
 
@@ -364,7 +371,7 @@ class Ssh:
                 p.stdin.close()
             except OSError:
                 pass  # ssh already gone: its exit code says why
-            code = p.wait(timeout=timeout)
+            code = _wait(p, timeout)
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
@@ -376,6 +383,18 @@ class Ssh:
             for t in pumps:
                 t.join(timeout=5)
         return code
+
+
+def _wait(p: subprocess.Popen, timeout: float) -> int:
+    """p.wait(timeout), a second at a time: on Windows one long wait holds off a stop until ssh ends, because Python
+    runs a stop's handler only between steps (HQ #216). Raises subprocess.TimeoutExpired as p.wait does."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return p.wait(timeout=max(0.0, min(1.0, deadline - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
 
 
 def _stop(p: subprocess.Popen) -> None:
@@ -459,6 +478,40 @@ class _Guard:
         return False
 
 
+class _StopWatch:
+    """Looks for a stop file while the run's steps go (HQ #216). When it appears, the main thread gets a Ctrl+C, so
+    the guard stops the run the way a signal would. A file already there stops the run before anything is rented."""
+
+    def __init__(self, stop_file: Path | None, guard: _Guard, every: float):
+        self.path, self.guard, self.every = (Path(stop_file) if stop_file else None), guard, every
+        self.done = threading.Event()
+        self.thread = None
+
+    def start(self) -> None:
+        if self.path is None:
+            return
+        if self.path.exists():
+            self.guard.stop_asked = True
+            return
+        if signal.SIGINT not in self.guard.old:
+            return  # the guard holds no Ctrl+C here (not the main thread), so a Ctrl+C would end the job unguarded
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while not self.done.wait(self.every):
+            if self.path.exists():
+                self.guard.say("a stop was asked for (stop file): the box will be deleted")
+                _thread.interrupt_main()  # the guard's Ctrl+C handler runs in the main thread
+                return
+
+    def end(self) -> None:
+        """Called once the steps are over: a stop that comes during the delete is only noted, as a signal is."""
+        self.done.set()
+        if self.thread is not None:
+            self.thread.join()
+
+
 def _on_stack(frame, code) -> bool:
     while frame is not None:
         if frame.f_code is code:
@@ -477,11 +530,20 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             make_keys=keygen, region: str = REGION, plan: str = PLAN, os_id: int = OS_ID, user: str = USER,
             up_timeout: float = 900, cmd_timeout: float = 1800, gone_timeout: float = 180, poll: float = 5,
             unseen_wait: float = 15, unseen_tries: int = 3, out=None, err=None, now: datetime | None = None, token: str | None = None,
-            agent_runner: str | None = None, limit: int | None = None) -> Result:
+            agent_runner: str | None = None, limit: int | None = None, files: bytes | None = None,
+            expose: Path | None = None, stop_file: Path | None = None) -> Result:
     """Rent a box, run command on it as `user`, delete it, confirm it is gone. Never raises for a failed step: the
     result says what happened. The delete runs whatever happens before it. agent_runner: see cloud_config. Raises
     BoxError only before anything is rented: a bad secret name, or a limit (minutes the sweep lets the box live)
-    shorter than the timeouts need."""
+    shorter than the timeouts need.
+
+    files (HQ #216): bytes that reach the box with the command, in $HOME/box-files, named by $BOX_FILES.
+    expose (HQ #216): a folder on this machine that holds the way in while the command runs: `host`, `user`, `key`
+    (a copy of this run's client key, mode 600), `known_hosts` and `label`. They are written once ssh answers with this
+    run's host key, and removed before the box is deleted, whatever happens.
+    stop_file (HQ #216): a file whose appearing asks the run to stop, as Ctrl+C does: the box is deleted. It is
+    looked for at most a second apart. It is the stop for a run started with no console, which no signal can reach
+    on Windows."""
     secrets = dict(secrets or {})
     check_secrets(secrets)
     limit = box_limit(limit, up_timeout=up_timeout, cmd_timeout=cmd_timeout, gone_timeout=gone_timeout,
@@ -541,13 +603,17 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
         ssh = ssh_class(keys, known, ip, user)
         _wait_ssh(ssh, deadline, poll)
         say(f"ssh answered with this run's host key after {time.monotonic() - started:.0f} s; running as {user}")
-        res.code = ssh.run(payload(command, secrets), cmd_timeout, on_line, on_err)
+        if expose is not None:
+            _expose(Path(expose), ip=ip, user=user, keys=keys, known=known, label=label)
+        res.code = ssh.run(payload(command, secrets, files), cmd_timeout, on_line, on_err)
         if res.code == ROOT_REFUSED:
             res.error = "the command would have run as root"
         say(f"command exited {res.code}")
 
     with _Guard(say, body.__code__) as guard:
+        watch = _StopWatch(stop_file, guard, min(poll, 1.0))
         try:
+            watch.start()
             body()
         except BoxTimeout as e:
             res.code, res.error = TIMED_OUT, redact(str(e))
@@ -564,6 +630,17 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
             say(f"failed: {res.error}")
         finally:
             guard.cleaning = True
+            try:
+                # inside the net (HQ #216): a stop that lands here, or a failure clearing the way in, never skips the
+                # delete below
+                try:
+                    watch.end()
+                finally:
+                    if expose is not None:
+                        _unexpose(Path(expose), say)
+            except BaseException as e:  # noqa: BLE001 - note it and go on to the delete
+                say(f"the stop watch or the way in could not be cleared ({type(e).__name__}: {e}); "
+                    "deleting the box anyway")
             try:
                 if asked:
                     res.gone = cleanup(vultr, label, res.box_id, timeout=gone_timeout, poll=poll, say=say,
@@ -582,6 +659,41 @@ def run_box(command: str, *, secrets: dict[str, str] | None = None, vultr: Vultr
     res.seconds = time.monotonic() - started
     say(f"done in {res.seconds / 60:.1f} min")
     return res
+
+
+EXPOSED = ("host", "user", "key", "known_hosts", "label")
+# Python here: 3.10 or newer. Before 3.10 the stop file's Ctrl+C (_thread.interrupt_main) could come as a bare
+# KeyboardInterrupt past the guard. main() refuses an older one before anything is rented (HQ #216).
+PY_MIN = (3, 10)
+
+
+def _expose(folder: Path, *, ip: str, user: str, keys: Keys, known: Path, label: str) -> None:
+    """Write the way in to a live box (HQ #216): only this machine's user may read it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    # bytes, never text: on Windows text mode would turn each line end of the key into CRLF, which ssh refuses
+    texts = {"host": (ip + "\n").encode("ascii"), "user": (user + "\n").encode("ascii"),
+             "key": keys.client_key.read_bytes(), "known_hosts": known.read_bytes(),
+             "label": (label + "\n").encode("ascii")}
+    for name in ("key", "known_hosts", "user", "label", "host"):  # host last: a reader that sees it sees the rest
+        tmp = folder / (name + ".new")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(texts[name])
+        os.replace(tmp, folder / name)
+
+
+def _unexpose(folder: Path, say) -> None:
+    """Remove the way in, and the stop file in its folder (spent: a stale one would stop the next run there)."""
+    # host first: no reader starts on a dying box
+    for name in ("host",) + tuple(n for n in EXPOSED if n != "host") + ("stop",):
+        for p in (folder / name, folder / (name + ".new")):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                say(f"could not remove {p} ({e})")
 
 
 def _wait_active(vultr: Vultr, iid: str, deadline: float, poll: float) -> str:
@@ -727,6 +839,10 @@ def main(argv: list[str] | None = None) -> int:
                             f"or longer when the timeouts need it; at most {MAX_LIMIT_MIN})")
     a = ap.parse_args(argv)
 
+    if sys.version_info < PY_MIN:
+        print(f"box: needs Python {PY_MIN[0]}.{PY_MIN[1]} or newer; this is {sys.version.split()[0]}. "
+              "Nothing was rented.", file=sys.stderr)
+        return 2
     names = list(dict.fromkeys(a.secret + (["CLAUDE_CODE_OAUTH_TOKEN"] if a.mode == "agent" else [])))
     missing = [t for t in ("vultr-cli", "ssh", "ssh-keygen") if not shutil.which(t)]
     if missing:

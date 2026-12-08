@@ -25,7 +25,7 @@ The command's output goes to stdout. The box's own messages go to stderr, each s
 
 ## What it needs
 
-- `vultr-cli` (3.4.0 was tested), `ssh` and `ssh-keygen` (OpenSSH) on the path, and Python 3.
+- `vultr-cli` (3.4.0 was tested), `ssh` and `ssh-keygen` (OpenSSH) on the path, and Python 3.10 or newer (`box.py` and `job.py` refuse an older one before anything is rented).
 - `VULTR_API_KEY` in the environment. `vultr-cli` reads it from there, so it is never on a command line.
 - For `agent`: `CLAUDE_CODE_OAUTH_TOKEN` in the environment.
 
@@ -133,7 +133,7 @@ Vultr has none that fits (checked against Vultr's docs, 2026-12-08). Its older s
 python3 $SKILL_DIR/job.py --repo OWNER/NAME --commit main --job "Add a NOTES.md that lists three made-up fruit."
 ```
 
-Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout`, `--limit` as for `box.py`.
+Options: `--job-file FILE` in place of `--job`, `--share`, `--expose`, `--stop-file`, `--branch`, `--model` and `--effort` (see A builder for /coordinate, below), `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout`, `--limit` as for `box.py`.
 
 It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in the environment. `GITHUB_TOKEN_BOX` is a fine-grained token Dom makes: only the repos he picks, read and write on code and pull requests, read on issues, with an end date. It is in Doppler, project `brain`, config `prd`.
 
@@ -153,6 +153,25 @@ The report comes back on stdout: lines starting `job:` say whether the job finis
 Exit codes: 0 finished, with a pull request; 3 a pull request, but the job did not finish; 4 no pull request came back (the `job:` lines say why, and where the work is); 2 nothing was rented; 90 the box could not be confirmed gone (this beats every other code).
 
 What the pre-check cannot prove: GitHub answers the repo call for a public repo whatever the token covers, and its `permissions` there describe Dom's account, not the token. So for a public repo, a token that does not list it passes the check, and the job fails at the push, after the box is rented. The work then comes back as a bundle. For a private repo the token does not list, GitHub answers 404 and the job stops before renting.
+
+### A builder for /coordinate (HQ #216)
+
+`/coordinate` runs `job.py` for a ticket marked for a box (`remote.py start --machine box`, in the `coordinate` skill). Six options are there for it; a job that uses none of them runs as before.
+
+- `--share DIR`: a folder here that reaches the box at `/tmp/box-share` before the agent starts (the mirror run folder: the build rules, the scripts, `reports/`, `handovers/`). It goes packed on SSH's input, at most 2,000,000 bytes; a bigger one is refused before anything is rented. On the box, every folder in it is open to `agent` (mode 1777: it may add files, and may not move or change the ones sent) and every file sent is read-only (644). If `/tmp/box-share` is already there, the job stops before the agent starts. After the agent stops and all its processes are killed, each file it added comes back into `DIR`: only plain files with plain names (letters, digits, `.`, `_`, `-`), never through a link (`os.fwalk`, `O_NOFOLLOW`), never a pipe, at most 1,000,000 bytes each and 5,000,000 in all, under a 60 s limit (part of the 270 s for the box's own short steps). Here a file is not saved under a Windows device name (`CON`, `NUL.txt`, `COM1` and the like) or a name with a part that ends in a dot. A `job: note:` line counts what did not come back, and a `job: came back in the shared folder:` line names what did.
+- `--expose DIR`: while the box lives, `DIR` (mode 700) holds the way in: `host`, `user`, `key` (a copy of this run's client key, mode 600), `known_hosts` (this run's host key only) and `label`. They are written once SSH answers with this run's host key, and removed before the box is deleted, whatever happens, with the stop file there. As its last step `job.py` writes `ended` in `DIR`: the proof that it will touch its box no more. The coordinator reads the builder's report over SSH with them. Anyone who can read `DIR` can log in as `box`, whose processes hold `GITHUB_TOKEN_BOX`, so keep it in a folder only this machine's user can read, never on a shared drive.
+- `--stop-file FILE` (default: `stop` in the `--expose` folder): when this file appears, the job stops as Ctrl+C stops it, and the box is deleted. `job.py` looks for it at most a second apart. It is the stop that needs no signal: on Windows `job.py` runs with a console of its own and no window, which no Ctrl+Break from another console reaches.
+- `--branch NAME`: the branch to push, in place of `box/job-<time>-<hex>`. It must not exist yet in the repo.
+- `--model NAME`, `--effort LEVEL`: passed to `claude -p` on the box as `--model` and `--effort`.
+
+`box.py` has the parts this needs, as `run_box` options: `files` (bytes that reach the box with the command, in `$HOME/box-files`, mode 600, named by `$BOX_FILES`), `expose` (the folder above, written as bytes, so the key keeps its plain line ends on Windows) and `stop_file`.
+
+What `remote.py --machine box` does with them (the coordinate skill says when and how the coordinator uses it):
+
+- `start` runs `job.py` here in the background, with its output in `~/.coordinate/<run folder name>/box/<ticket id>/logs/<ticket id>-<n>.log`. That folder also holds `share/` (the mirror run folder: `BUILD-RULES.md`, `coordinator.txt`, `run-state.json` and the coordinate scripts, with every path of the run folder turned into `/tmp/box-share`'s), `way/` (`--expose`) and `job.json`. A bundle of work that could not be pushed lands there too.
+- The box clones the repo at `--commit`, and the builder works on a new branch, `box/<ticket id>-<time>-<6 hex digits>`. The pull request goes into `--base` (default: `--commit`). The builder may work for 10800 s (`--timeout`). It has the tools Bash, Read, Edit, Write, Glob and Grep: no Agent tool for reviewers, no messages, no remote to fetch from. `start` adds a note to its brief: on a box, do not push; the box pushes.
+- `status` reads the report and handovers over SSH through `way/` while the box lives (at most 1,000,000 bytes a file, 4,000,000 in all, the last 20 handovers), and from `share/` once the job ended. It prints only the first 64 KB and the last 1 MB of the log. `agent=` and the box lines come from `job.py`'s own log lines (those at a line's start), found by a scan of the whole log that each status takes on from where the last stopped (`log-scan.json`).
+- `stop` writes the stop file, and sends SIGTERM where there are signals (never on Windows, so no reused PID is signalled). Whether the PID is still this `job.py` is checked by its command line, or on Windows by the time the process was made, saved at start. `job.py` counts as gone only on proof: its `ended` file in `way/`, or the system's word that no process has the PID or that another program has it. A failed check, or on Windows no saved start time, is unknown: `status` says `alive=unknown`, `start` refuses, and `stop` writes only the stop file, waits for `ended`, and deletes nothing without it. When `job.py` is gone and `way/label` is still there, `stop` (or the next `start`, before it clears `way/`) deletes that box by its label, as `box.py`'s cleanup does, writes `box: BOX CONFIRMED GONE` in the log, and removes `way/`; a box not confirmed gone keeps its label for the next stop, and the log says `BOX NOT CONFIRMED GONE`. `status` takes the last of those two lines.
 
 ### Where the GitHub token goes
 
