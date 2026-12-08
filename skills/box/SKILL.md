@@ -133,7 +133,7 @@ Vultr has none that fits (checked against Vultr's docs, 2026-12-08). Its older s
 python3 $SKILL_DIR/job.py --repo OWNER/NAME --commit main --job "Add a NOTES.md that lists three made-up fruit."
 ```
 
-Options: `--job-file FILE` in place of `--job`, `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout`, `--limit` as for `box.py`.
+Options: `--job-file FILE` in place of `--job`, `--share`, `--expose`, `--branch`, `--model` and `--effort` (see A builder for /coordinate, below), `--base BRANCH` (default: the repo's default branch), `--timeout` (seconds the agent may work, default 3600; the box gets 2700 s more, see below), and `--region`, `--plan`, `--os`, `--up-timeout`, `--limit` as for `box.py`.
 
 It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in the environment. `GITHUB_TOKEN_BOX` is a fine-grained token Dom makes: only the repos he picks, read and write on code and pull requests, read on issues, with an end date. It is in Doppler, project `brain`, config `prd`.
 
@@ -153,6 +153,17 @@ The report comes back on stdout: lines starting `job:` say whether the job finis
 Exit codes: 0 finished, with a pull request; 3 a pull request, but the job did not finish; 4 no pull request came back (the `job:` lines say why, and where the work is); 2 nothing was rented; 90 the box could not be confirmed gone (this beats every other code).
 
 What the pre-check cannot prove: GitHub answers the repo call for a public repo whatever the token covers, and its `permissions` there describe Dom's account, not the token. So for a public repo, a token that does not list it passes the check, and the job fails at the push, after the box is rented. The work then comes back as a bundle. For a private repo the token does not list, GitHub answers 404 and the job stops before renting.
+
+### A builder for /coordinate (HQ #216)
+
+`/coordinate` runs `job.py` for a ticket marked for a box (`remote.py start --machine box`, in the `coordinate` skill). Five options are there for it; a job that uses none of them runs as before.
+
+- `--share DIR`: a folder here that reaches the box at `/tmp/box-share` before the agent starts (the mirror run folder: the build rules, the scripts, `reports/`, `handovers/`). It goes packed on SSH's input, at most 2,000,000 bytes; a bigger one is refused before anything is rented. On the box, every folder in it is open to `agent` (mode 1777: it may add files, and may not move or change the ones sent) and every file sent is read-only (644). If `/tmp/box-share` is already there, the job stops before the agent starts. After the agent stops and all its processes are killed, each file it added comes back into `DIR`: only plain files with plain names (letters, digits, `.`, `_`, `-`), never through a link (`os.fwalk`, `O_NOFOLLOW`), never a pipe, at most 1,000,000 bytes each and 5,000,000 in all, under a 60 s limit (part of the 270 s for the box's own short steps). A `job: note:` line counts what did not come back, and a `job: came back in the shared folder:` line names what did.
+- `--expose DIR`: while the box lives, `DIR` (mode 700) holds the way in: `host`, `user`, `key` (a copy of this run's client key, mode 600), `known_hosts` (this run's host key only) and `label`. They are written once SSH answers with this run's host key, and removed before the box is deleted, whatever happens. The coordinator reads the builder's report over SSH with them. Anyone who can read `DIR` can log in as `box`, whose processes hold `GITHUB_TOKEN_BOX`, so keep it in a folder only this machine's user can read, never on a shared drive.
+- `--branch NAME`: the branch to push, in place of `box/job-<time>-<hex>`. It must not exist yet in the repo.
+- `--model NAME`, `--effort LEVEL`: passed to `claude -p` on the box as `--model` and `--effort`.
+
+`box.py` has the two parts this needs, as `run_box` options: `files` (bytes that reach the box with the command, in `$HOME/box-files`, mode 600, named by `$BOX_FILES`) and `expose` (the folder above).
 
 ### Where the GitHub token goes
 

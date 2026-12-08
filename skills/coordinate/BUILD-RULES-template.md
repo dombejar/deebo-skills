@@ -34,7 +34,7 @@ The coordinator fills in this section once.
 ## Limits
 
 - You may run as a hidden process with no chat. Nobody can answer a prompt. If a step is refused and you cannot work around it within these rules, save your report as `stuck`, name the refused command, and stop.
-- Do not push, except on another machine: if your brief's notes say `Machine: <name>`, push your ticket branch when you report, and no other branch. Commit on the ticket branch only. Never merge into the integration branch, and never touch the run's page or `run-state.json`. Only the coordinator does.
+- Do not push, except on another machine: if your brief's notes say `Machine: <name>`, push your ticket branch when you report, and no other branch. On a box (`Machine: box`), do not push: commit as you go, and when you stop the box pushes your branch and opens its pull request. Commit on the ticket branch only. Never merge into the integration branch, and never touch the run's page or `run-state.json`. Only the coordinator does.
 - Name every scratch file with your ticket id (for example `t17-codex-brief.txt`, `t17-codex-out.txt`), and keep them outside the repo. Never a shared `brief.txt`.
 - Wait for a process by its PID or with Monitor. Never by process name, and never with a loop that prints into your window while it waits.
 - When you search, pass a narrow `path`.
