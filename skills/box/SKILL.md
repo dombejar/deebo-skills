@@ -28,6 +28,7 @@ The command's output goes to stdout. The box's own messages go to stderr, each s
 - `vultr-cli` (3.4.0 was tested), `ssh` and `ssh-keygen` (OpenSSH) on the path, and Python 3.10 or newer (`box.py` and `job.py` refuse an older one before anything is rented).
 - `VULTR_API_KEY` in the environment. `vultr-cli` reads it from there, so it is never on a command line.
 - For `agent`: `CLAUDE_CODE_OAUTH_TOKEN` in the environment.
+- For `job.py` on Windows: `pip install truststore`. Python's own TLS check reads only the roots saved on disk, and Windows may not have saved a newer root yet (GitHub's chain moved to Sectigo's E46 root by 2026-12-08), so the pre-check fails with `CERTIFICATE_VERIFY_FAILED`. With truststore, Windows does the check. Without it, certifi's roots are used when installed.
 
 Nothing is rented when a tool or a key is missing.
 
