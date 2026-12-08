@@ -938,3 +938,26 @@ def test_a_box_short_of_space_deletes_the_agent_s_files_before_it_reads_the_work
     assert branch_log(jw, res) == [job.LEFTOVER_SUBJECT, "Add made-up fruit", "Start"]
     calls = [rec.split("\0")[:-1] for rec in (jw.logs / "sudo-argv.log").read_text().split("\x1e") if rec]
     assert [c[c.index("--") + 2] for c in calls if "-l" not in c][-4:] == ["save", "stop", "clear", "stop"]
+
+
+def test_the_github_pre_check_uses_the_system_tls_check_when_truststore_is_there(monkeypatch):
+    import ssl
+    import sys
+    import types
+    made = {}
+
+    class FakeCtx(ssl.SSLContext):
+        pass
+
+    fake = types.ModuleType("truststore")
+    fake.SSLContext = lambda proto: made.setdefault("ctx", FakeCtx(proto))
+    monkeypatch.setitem(sys.modules, "truststore", fake)
+    assert job._tls_context() is made["ctx"]
+
+
+def test_the_github_pre_check_falls_back_to_a_default_context_without_truststore(monkeypatch):
+    import ssl
+    import sys
+    monkeypatch.setitem(sys.modules, "truststore", None)
+    monkeypatch.setitem(sys.modules, "certifi", None)
+    assert isinstance(job._tls_context(), ssl.SSLContext)

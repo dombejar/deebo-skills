@@ -146,10 +146,28 @@ class JobRefused(Exception):
 
 # ---------------------------------------------------------------- GitHub, before renting
 
+def _tls_context():
+    """The TLS check for GitHub on the starting machine. Python's own check reads only the roots saved on disk,
+    and on Windows a newer root (for example Sectigo's E46, 2026-12-08) may not be saved yet, though Windows trusts it.
+    truststore, when installed, asks the operating system to check instead, as a browser does. Without it, certifi's
+    roots are used when installed, and else Python's default."""
+    import ssl
+    try:
+        import truststore  # type: ignore[import-not-found]
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except ImportError:
+        pass
+    try:
+        import certifi  # type: ignore[import-not-found]
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 def _urlopen(method: str, url: str, headers: dict, body: bytes | None) -> tuple[int, bytes]:
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=30, context=_tls_context()) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
