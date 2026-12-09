@@ -3,6 +3,7 @@
 Run: python -m pytest skills/coordinate/tests/test_older.py
 """
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -573,3 +574,35 @@ class Template(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WriteReport(unittest.TestCase):
+    """HQ #225: the Feel and Older lines go into the report by script, not by hand."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        global older
+        import older
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.rep = self.dir / "t-1.md"
+
+    def test_lines_replace_the_ones_there_and_older_follows_feel(self):
+        self.rep.write_text("Ticket: t-1\nFeel: <paste>\nOlder: <paste>\nDesign: x\n", encoding="utf-8")
+        older.write_report(self.rep, "Feel: fail 1 (I2) | older (I2)", "Older: I2 a.css 3 #57")
+        self.assertEqual(self.rep.read_text(encoding="utf-8"), "Ticket: t-1\nFeel: fail 1 (I2) | older (I2)\nOlder: I2 a.css 3 #57\nDesign: x\n")
+
+    def test_no_older_mark_drops_the_older_line(self):
+        self.rep.write_text("Ticket: t-1\nOlder: old\nFeel: x\n", encoding="utf-8")
+        older.write_report(self.rep, "Feel: pass", "Older: none")
+        self.assertEqual(self.rep.read_text(encoding="utf-8"), "Ticket: t-1\nFeel: pass\n")
+
+    def test_a_report_with_no_feel_line_gets_one_at_the_end(self):
+        self.rep.write_text("Ticket: t-1\n", encoding="utf-8")
+        older.write_report(self.rep, "pass", "Older: none")
+        self.assertEqual(self.rep.read_text(encoding="utf-8"), "Ticket: t-1\nFeel: pass\n")
+
+    def test_a_line_break_is_refused(self):
+        self.rep.write_text("Ticket: t-1\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            older.write_report(self.rep, "Feel: pass\nState: done", "Older: none")

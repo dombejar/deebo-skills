@@ -190,7 +190,7 @@ def start(a):
     word(a.launcher, "--launcher")
     if not a.worktree.strip():
         raise ValueError("--worktree is empty")
-    brief = Path(a.brief).read_text(encoding="utf-8-sig")
+    brief = run.check_brief(Path(a.brief).read_text(encoding="utf-8-sig"))
     where, bash = alias(a.machine), windows_bash(a.machine)
     home = home_of(where, bash)
     mirror = mirror_of(home, a.run)
@@ -608,7 +608,7 @@ def start_box(a):
     except box.BoxError as e:
         raise ValueError("%s. Nothing was rented" % e) from None
     plan = a.plan or box.PLAN
-    brief = Path(a.brief).read_text(encoding="utf-8-sig")
+    brief = run.check_brief(Path(a.brief).read_text(encoding="utf-8-sig"))
     home = box_home(a.run, a.id)
     pid, state = job_state(home)
     if state == "alive":
@@ -663,6 +663,8 @@ def start_box(a):
             "--model", a.model, "--effort", a.effort, "--timeout", str(int(a.timeout))]
     if a.plan is not None:  # with neither option, job.py is started exactly as before (HQ #222)
         argv += ["--plan", a.plan]
+    if a.issue is not None:  # HQ #225: the box reads the ticket and its comments and keeps them fresh for the builder
+        argv += ["--issue", str(a.issue)]
     for name in packages:
         argv += ["--package", name]
     pid = spawn_job(argv, log, home)
@@ -926,6 +928,8 @@ def main(argv=None):
         p.add_argument("--base")
         p.add_argument("--timeout", type=float, default=BOX_TIMEOUT)
         p.add_argument("--plan", help="the box's Vultr plan (default box.py's: vc2-2c-4gb), from the machine file")
+        p.add_argument("--issue", type=int, help="the ticket's GitHub issue number in --repo; the box keeps it and its "
+                       "comments fresh for the builder (HQ #225)")
         _box_module().add_package_options(p)
     sub.choices["stop"].add_argument("--wait", type=float, default=300)
     a = ap.parse_args(argv)

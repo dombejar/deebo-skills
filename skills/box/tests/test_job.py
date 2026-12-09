@@ -1026,3 +1026,57 @@ def test_main_hands_the_plan_and_packages_to_the_box(monkeypatch, tmp_path, caps
     monkeypatch.setattr(job, "run_job", lambda *a, **k: pytest.fail("ran with a bad package"))
     assert job.main(["--repo", REPO, "--commit", "main", "--job", "x", "--package", "a;b"]) == job.NOTHING_RENTED
     assert "not a plain package name" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- the ticket on the box (HQ #225)
+
+def test_an_issue_puts_its_note_in_the_prompt_and_a_bad_number_is_refused():
+    cmd = job.job_command(repo=REPO, start="a" * 40, base="main", branch="box/job-x", job="do it", agent_timeout=60,
+                          issue="225")
+    assert subprocess.run(["bash", "-n"], input=cmd, capture_output=True, text=True).returncode == 0
+    head = cmd[:cmd.index('job_git="$HOME/job-repo.git"')]
+    got = subprocess.run(["bash", "-c", head + 'printf "%s\\0" "$job_prompt" "$job_issue"'], capture_output=True, text=True)
+    prompt, issue = got.stdout.split("\0")[:2]
+    assert issue == "225" and job.ISSUE_PATH in prompt and "issue #225" in prompt
+    plain = job.job_command(repo=REPO, start="a" * 40, base="main", branch="box/job-x", job="do it", agent_timeout=60)
+    assert job.ISSUE_PATH not in plain.split("job_issue_dir=")[0]
+    for bad in ("0", "12a", "-1", "1;rm"):
+        with pytest.raises(ValueError):
+            job.job_command(repo=REPO, start="a" * 40, base="main", branch="box/job-x", job="x", agent_timeout=60, issue=bad)
+
+
+def test_the_issue_reader_writes_the_body_and_every_comment_readable_to_all(tmp_path):
+    seen = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Authorization")))
+            if self.path.endswith("/issues/7"):
+                body = {"title": "Fix it", "state": "open", "user": {"login": "dom"}, "created_at": "t0", "body": "The body"}
+            elif "page=1" in self.path:
+                body = [{"user": {"login": "dom"}, "created_at": "t1", "body": "First comment"}]
+            else:
+                body = []
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        out = tmp_path / "issue.md"
+        env = dict(os.environ, GITHUB_TOKEN_BOX="tok-x")
+        r = subprocess.run([sys.executable, "-c", job.ISSUE_PY, "http://127.0.0.1:%d" % srv.server_port, REPO, "7", str(out)],
+                           capture_output=True, text=True, env=env, timeout=30)
+    finally:
+        srv.shutdown()
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "# #7 Fix it" in text and "The body" in text and "Comment by dom at t1" in text and "First comment" in text
+    assert "tok-x" not in text and oct(out.stat().st_mode & 0o777) == "0o644"
+    assert all(auth == "Bearer tok-x" for _, auth in seen)
