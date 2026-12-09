@@ -82,9 +82,12 @@ alive() {
 '''
 
 
-def ssh(alias, script):
-    """Run a bash script on the machine. Bytes, so Windows does not turn its line ends into CRLF. Tests replace this."""
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", alias, "bash -s"],
+def ssh(alias, script, bash=None):
+    """Run a bash script on the machine. Bytes, so Windows does not turn its line ends into CRLF. Tests replace this.
+    bash: the Windows path of Git Bash on a Windows machine (its profile's "Bash for builders" row), whose SSH shell is
+    PowerShell; None runs plain `bash -s`."""
+    there = "& '%s' -s" % bash if bash else "bash -s"
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", alias, there],
                        input=script.encode("utf-8"), capture_output=True, timeout=120)
     out, err = r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
     if r.returncode:
@@ -110,6 +113,46 @@ def alias(machine, hq=None):
             if m:
                 return m.group(1)
     raise ValueError("%s has no SSH alias row in its How to reach it table" % prof)
+
+
+WIN_BASH = re.compile(r"[A-Za-z]:\\[^`'\"|&;$]*\\bash\.exe")
+
+
+def windows_bash(machine, hq=None):
+    """The Windows path of Git Bash from the profile's "Bash for builders" row (HQ #226), or None for a machine whose SSH
+    shell is bash. On Windows, OpenSSH kills everything a session started when it ends, so `nohup ... &` dies there."""
+    prof = Path(hq if hq is not None else hq_paths.hq_root()) / "machines" / (word(machine, "machine") + ".md")
+    for line in prof.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) > 1 and cells[0].lower() == "bash for builders":
+            m = re.search(r"`([^`]+)`", cells[1])
+            if not m or not WIN_BASH.fullmatch(m.group(1)):
+                raise ValueError("%s: the Bash for builders row must hold a Windows path to bash.exe in backticks" % prof)
+            return m.group(1)
+    return None
+
+
+# On Windows the builder is started through WMI, so it is not in the SSH session's job and outlives it. WMI starts it
+# with no environment from us, so every value goes on its command line; each is a word or a C:/ path, never a quote.
+WIN_RUN = r"""#!/bin/bash
+R=$1; ID=$2; L=$3; WT=$4; LAUNCHER=$5; MODEL=$6; EFFORT=$7
+export PATH="$HOME/.local/bin:$PATH"
+cd "$WT" || { echo "no folder $WT" >> "$L.err"; exit 3; }
+echo $$ > "$R/pids/$ID"
+exec "$LAUNCHER" -p --permission-mode auto --model "$MODEL" --effort "$EFFORT" < "$L.brief" >> "$L" 2>> "$L.err"
+"""
+WIN_WMI = r"""$q = [char]34
+$c = $q + $env:CB_BASH + $q
+foreach ($a in $env:CB_ARGS.Split('|')) { $c += ' ' + $q + $a + $q }
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine = $c}
+'WMI ' + $r.ReturnValue
+"""
+WIN_WMI_B64 = base64.b64encode(WIN_WMI.encode("utf-16-le")).decode()
+
+
+def home_of(where, bash):
+    """The home folder there. On Windows as C:/Users/..., which both Git Bash and Windows programs read."""
+    return ssh(where, ('cygpath -m "$HOME"\n' if bash else 'printf %s "$HOME"\n'), bash=bash).strip()
 
 
 def word(value, what):
@@ -148,8 +191,8 @@ def start(a):
     if not a.worktree.strip():
         raise ValueError("--worktree is empty")
     brief = Path(a.brief).read_text(encoding="utf-8-sig")
-    where = alias(a.machine)
-    home = ssh(where, 'printf %s "$HOME"\n').strip()
+    where, bash = alias(a.machine), windows_bash(a.machine)
+    home = home_of(where, bash)
     mirror = mirror_of(home, a.run)
     pairs = [(Path(a.run).resolve(), mirror), (HERE, mirror + "/scripts")]
     wt = '"$HOME"/' + shlex.quote(a.worktree[2:]) if a.worktree.startswith("~/") else shlex.quote(a.worktree)
@@ -172,11 +215,23 @@ def start(a):
     if (a.model_reason or "").strip():
         line += " reason=" + " ".join(a.model_reason.split())
     s += "printf '%%s\\n' %s > \"$L\"\n" % shlex.quote(line)
-    # nohup and every stream redirected, so the builder outlives this SSH session
-    s += 'nohup %s -p --permission-mode auto --model %s --effort %s < "$L.brief" >> "$L" 2> "$L.err" &\n' % (
-        shlex.quote(a.launcher), shlex.quote(a.model), shlex.quote(a.effort))
-    s += 'echo $! > "$R/pids/$ID"\necho "$L" > "$R/pids/$ID.log"\necho "STARTED $! $L"\n'
-    out = [ln for ln in ssh(where, s).splitlines() if ln.startswith("STARTED ")]
+    if bash:
+        word(a.model, "--model")
+        word(a.effort, "--effort")
+        s += put(WIN_RUN, '"$R/scripts/start-builder.sh"')
+        s += 'rm -f "$R/pids/$ID"; : > "$L.err"\n'
+        s += 'W=$(CB_BASH=%s CB_ARGS="$(cygpath -m "$R/scripts/start-builder.sh")|$R|$ID|$L|$(cygpath -m "$WT")|%s|%s|%s" ' % (
+            shlex.quote(bash), a.launcher, a.model, a.effort)
+        s += 'powershell.exe -NoProfile -NonInteractive -EncodedCommand %s </dev/null)\n' % WIN_WMI_B64
+        s += 'for i in $(seq 1 60); do [ -s "$R/pids/$ID" ] && break; sleep 0.25; done\n'
+        s += '[ -s "$R/pids/$ID" ] || { echo "REFUSED: the builder did not start ($W); see $L.err"; exit 3; }\n'
+        s += 'P=$(cat "$R/pids/$ID")\necho "$L" > "$R/pids/$ID.log"\necho "STARTED $P $L"\n'
+    else:
+        # nohup and every stream redirected, so the builder outlives this SSH session
+        s += 'nohup %s -p --permission-mode auto --model %s --effort %s < "$L.brief" >> "$L" 2> "$L.err" &\n' % (
+            shlex.quote(a.launcher), shlex.quote(a.model), shlex.quote(a.effort))
+        s += 'echo $! > "$R/pids/$ID"\necho "$L" > "$R/pids/$ID.log"\necho "STARTED $! $L"\n'
+    out = [ln for ln in ssh(where, s, bash=bash).splitlines() if ln.startswith("STARTED ")]
     if not out:
         raise ValueError("the machine did not say the builder started")
     pid, log = out[-1].split(" ", 2)[1:]
@@ -185,8 +240,8 @@ def start(a):
 
 def status(a):
     word(a.id, "--id")
-    where = alias(a.machine)
-    home = ssh(where, 'printf %s "$HOME"\n').strip()
+    where, bash = alias(a.machine), windows_bash(a.machine)
+    home = home_of(where, bash)
     mirror = mirror_of(home, a.run)
     s = head(mirror, a.id)
     s += '[ -f "$R/pids/$ID" ] || { echo "REFUSED: no builder for $ID was started there"; exit 3; }\n'
@@ -198,7 +253,7 @@ def status(a):
     # each log line gets "| " first, so a builder's line can never pass for a FILE line below
     s += 'echo "--- log, last lines"; tail -n 5 "$L" 2>/dev/null | sed "s/^/| /"; echo "--- err, last lines"; tail -n 5 "$L.err" 2>/dev/null | sed "s/^/| /"\n'
     s += 'for f in "$R/reports/$ID.md" "$R/handovers/$ID"-[0-9]*.md; do [ -f "$f" ] && printf "FILE %s %s\\n" "${f#$R/}" "$(base64 < "$f" | tr -d "\\n")"; done; true\n'
-    for ln in ssh(where, s).splitlines():
+    for ln in ssh(where, s, bash=bash).splitlines():
         if not ln.startswith("FILE "):
             print(ln)
             continue
