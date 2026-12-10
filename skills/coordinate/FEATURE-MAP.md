@@ -1,12 +1,14 @@
 # Feature map
 
-Updated 2026-11-29 · Source: HQ #95 (spec #84); HQ #112 (a path in a registered chart); HQ #98 (the driver); HQ #100 (a pasted report)
+Updated 2026-12-10 · Source: HQ #95 (spec #84); HQ #112 (a path in a registered chart); HQ #98 (the driver); HQ #100 (a pasted report); HQ #233 (commands open from the plugin)
 
 ## In one paragraph
 
-A feature map says what an app is for, and how to see each thing work, on made-up data. It is a plain-words file named `FEATURE-MAP.md` in the app's repo. A builder's report names the entries that ran. When the app changes, one source pass and one live pass update the map, and that update is at most one proved correction. A stale map does not pass. The batch walk and the privacy-only blind review stay as they are. The builder and the walk both run `skills/walkthrough/driver.py` (HQ #98).
+A feature map says what an app is for, and how to see each thing work, on made-up data. It is a plain-words file named `FEATURE-MAP.md` in the app's repo. A builder's report names the entries that ran. When the app changes, one source pass and one live pass update the map, and that update is at most one proved correction. A stale map does not pass. The builder and the walk both run the `walkthrough` skill's `driver.py` (HQ #98).
 
 The file holds no client data and no PHI. The names in it are made up.
+
+In the commands below, `$C` is the coordinate skill's folder in the installed deebo-skills plugin: the folder that holds this file. The walkthrough skill sits beside it, at `$C/../walkthrough`.
 
 ## The file
 
@@ -73,7 +75,7 @@ States and moves with no map entry and no test are listed. A test is a `test_*.p
 
 The check reads an `Entries ran` line even when the run's copy of the rules was made before that line was in the shape.
 
-`python -I skills/coordinate/run.py report --file <report> --rules <BUILD-RULES.md> --map <FEATURE-MAP.md> --diff <ticket diff> [--charts <repo>]`
+`python -I $C/run.py report --file <report> --rules <BUILD-RULES.md> --map <FEATURE-MAP.md> --diff <ticket diff> [--charts <repo>]`
 
 `--map` and `--diff` go together. Add `--charts` when the map names a path, or when the repo has a registered chart. The command writes nothing. A path change is not the one proved correction.
 
@@ -83,7 +85,7 @@ The check reads an `Entries ran` line even when the run's copy of the rules was 
 The builder and the walk both run one command (HQ #98):
 
 ```
-python -I skills/walkthrough/driver.py --map FEATURE-MAP.md --entries sign-in,page-numbers --out <out dir> --start <url>
+python -I $C/../walkthrough/driver.py --map FEATURE-MAP.md --entries sign-in,page-numbers --out <out dir> --start <url>
 ```
 
 Walkthrough map mode calls that command. It does not keep a second runner.
@@ -101,7 +103,7 @@ The stand-in board is [tests/fixtures/stand-in-app/](tests/fixtures/stand-in-app
 The same command runs a chart path. `--chart` is the chart file, `--bindings` maps each event to one click or one fill, and `--path` is the chart, then a state, a move, and the state it reaches. The report is pass or fail per step. A fill uses the made-up strings in the bindings file. Masks stay solid black blocks. The stand-in chart and bindings sit beside the stand-in board. HQ #114.
 
 ```
-python -I skills/walkthrough/driver.py --chart board.chart.json --bindings bindings.json --path "board closed sign_in welcome read reading" --out out --start http://127.0.0.1:9/
+python -I $C/../walkthrough/driver.py --chart board.chart.json --bindings bindings.json --path "board closed sign_in welcome read reading" --out out --start http://127.0.0.1:9/
 ```
 
 ## A pasted report
@@ -109,14 +111,12 @@ python -I skills/walkthrough/driver.py --chart board.chart.json --bindings bindi
 The coordinator runs this when Dom pastes a report. HQ #100. The command calls the driver above. It does not open a browser.
 
 ```
-python -I skills/coordinate/paste.py --map FEATURE-MAP.md --paste report.txt --out <scratch>
+python -I $C/paste.py --map FEATURE-MAP.md --paste report.txt --out <scratch>
 ```
 
 It matches the paste to entries on this map. It writes `repro.json` (those entries' steps, including the expect the driver adds) and `ticket.md`. File the ticket with `gh issue create --body-file`. The builder runs the driver command in the ticket.
 
 An empty paste is refused. A paste that matches no entry is refused. A paste that looks like PHI is refused: a member id, a social security number, a date of birth, a diagnosis, census data, an email address, a key, or a computer user path. A refusal writes nothing. The message names the kind of match, not the text.
-
-Slack, an inbox, and a subscription are a later ticket. Benny and Cursor Slack automations stay uninstalled.
 
 ## The maintenance pass
 
@@ -142,7 +142,7 @@ Data: Test Person 01
 The builder puts the one new `See it` sentence into `FEATURE-MAP.md`. Then:
 
 ```
-python -I skills/coordinate/run.py map maintain --map <new map> --was <map before> --diff <app diff> --source <source pass> --live <live pass> --app <app repo>
+python -I $C/run.py map maintain --map <new map> --was <map before> --diff <app diff> --source <source pass> --live <live pass> --app <app repo>
 ```
 
 - Nothing mapped changed, and the map is the same: `map fresh`.
@@ -154,6 +154,6 @@ python -I skills/coordinate/run.py map maintain --map <new map> --was <map befor
 
 The command writes nothing. A refused pass does not edit the map.
 
-`python -I skills/coordinate/run.py map check --map <FEATURE-MAP.md>` reads the shape and writes nothing. `map ok` means the map has entries. `no map` does not pass.
+`python -I $C/run.py map check --map <FEATURE-MAP.md>` reads the shape and writes nothing. `map ok` means the map has entries. `no map` does not pass.
 
 

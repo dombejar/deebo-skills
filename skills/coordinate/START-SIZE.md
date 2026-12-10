@@ -91,7 +91,7 @@ The connectors, largest first: Firecrawl 13,300; `claude-artifacts` 10,000; Clau
 
 The coordinator uses `gh`, `git`, `python $C/...` and built-in tools (`Monitor`, `ListAgents`, `SendMessage`, `Skill`). The one connector it uses is `claude-artifacts`, for the Artifact tool that publishes the Tower. The app's own `ccd_*`, `visualize` and `terminal` servers cannot be turned off.
 
-- **From a terminal:** no connector at all. Start with `claude --strict-mcp-config --mcp-config skills/coordinate/coordinator-mcp.json`. There is no Artifact tool, so the Tower stays `page.html` and Dom gets its path. This is the measured 36,596.
+- **From a terminal:** no connector at all. Start with `claude --strict-mcp-config --mcp-config $C/coordinator-mcp.json`. There is no Artifact tool, so the Tower stays `page.html` and Dom gets its path. This is the measured 36,596.
 - **In the app:** keep `claude-artifacts` and turn the rest off with `/mcp` before the first message. The client-project window above falls from about 118,000 to about 73,400 (62,400 less the 44,600 of removable connectors). This is an estimate from the transcript split, not a measured run: I could not drive the app's connector list from here.
 
 ## 4. What the limit leaves for the run
