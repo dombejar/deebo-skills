@@ -9,9 +9,12 @@ import unittest
 from pathlib import Path
 
 C = Path(__file__).resolve().parents[1]
-DOCS = ("SKILL.md", "STATE.md", "FEATURE-MAP.md", "BUILD-RULES-template.md", "MODELS.md", "START-SIZE.md")
+# The four files SKILL.md sends you to when their part of a run comes up (HQ #243).
+SIDE = ("BOX-BUILDERS.md", "RUN-SHEET.md", "REPORT-CHECK.md", "CLOSE.md")
+DOCS = ("SKILL.md", "STATE.md", "FEATURE-MAP.md", "BUILD-RULES-template.md", "MODELS.md", "START-SIZE.md",
+        "EVIDENCE.md") + SIDE
 # START-SIZE.md records what ran on 2026-11-28 and 2026-11-29, in HQ, so its measured rows keep HQ's paths.
-RULES = ("SKILL.md", "STATE.md", "FEATURE-MAP.md", "BUILD-RULES-template.md")
+RULES = ("SKILL.md", "STATE.md", "FEATURE-MAP.md", "BUILD-RULES-template.md") + SIDE
 STALE = ("skills/coordinate/", "skills/walkthrough/", "skills/box/", "<plugin folder>", "<HQ>", "HQ repo", "$SKILL_DIR")
 FOLDER = ("$C/", "<coordinate scripts>/")
 SCRIPT = re.compile(r"\bpython3?(?: -I)? (<coordinate scripts>/\S+?\.py|\S+?\.py)\b")
@@ -38,6 +41,19 @@ class DocPaths(unittest.TestCase):
             text = (C / name).read_text(encoding="utf-8")
             for stale in STALE:
                 self.assertNotIn(stale, text, "%s still says %s" % (name, stale))
+
+    def test_every_moved_block_has_a_pointer(self):
+        skill = (C / "SKILL.md").read_text(encoding="utf-8")
+        for name in SIDE:
+            self.assertTrue("`$C/%s`" % name in skill, "SKILL.md has no pointer to %s" % name)
+            first = (C / name).read_text(encoding="utf-8").split("\n\n")[1]
+            self.assertTrue(first.startswith("Read this file when"), "%s does not say when to read it" % name)
+        self.assertTrue("`EVIDENCE.md`" in skill, "SKILL.md never names EVIDENCE.md")
+        # the headings other files send a reader to still exist somewhere in the skill
+        box = (C / "BOX-BUILDERS.md").read_text(encoding="utf-8")
+        for heading in ("## Builders on another machine", "## A builder on a box"):
+            self.assertIn(heading, box)
+        self.assertIn("A builder for /coordinate", box)
 
     def test_the_template_fills_in_the_plugin_folder(self):
         text = (C / "BUILD-RULES-template.md").read_text(encoding="utf-8")

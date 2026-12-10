@@ -2,7 +2,7 @@
 
 The handover limit is half the running model's context window (Dom, 2026-12-01: "switch that 250k limit to 50% of the context window"; HQ #71, HQ PR 149). `run.py size` prints `limit=`, `model=` and `window=` from the table in `run.py`. That supersedes the old fixed limit. The measurements below were taken while the limit was a fixed 250,000, so their "room" figures are under that old number. #97 is not this change. Made-up data only. No health records were read.
 
-The start steps in `SKILL.md` use the 2026-11-29 table. The 2026-11-28 table is kept below it.
+The Start lean step in `SKILL.md` rests on the 2026-11-29 table. The 2026-11-28 table is kept below it.
 
 `context=` is the number `run.py size` prints. It is the last assistant message's `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens` + `output_tokens`.
 

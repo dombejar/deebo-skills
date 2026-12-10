@@ -2214,16 +2214,15 @@ def main(argv=None):
             if override_text:
                 add_override(state, a.id, override_text)
                 msg = override_text
-        if move:  # last, once every check has passed: a refused edit leaves the report where it was
-            page.build(state)
-            move[1].parent.mkdir(parents=True, exist_ok=True)
-            os.replace(move[0], move[1])
         if a.cmd == "check" and a.session is not None:  # before the state, so a failed write leaves the state as it was
             page.build(state)  # validates: a bad state must change nothing, coordinator.txt too
             tmp = sp.with_name("coordinator.txt.tmp")  # a builder that reads mid-write must never see half a name
             tmp.write_text(a.session + "\n", encoding="utf-8", newline="\n")
             os.replace(tmp, sp.with_name("coordinator.txt"))
-        write(state, sp, a.out)
+        write(state, sp, a.out)  # validates first: a refused state moves nothing
+        if move:  # after the state: a failed write leaves the report where it was, and the state names the move before the file moves
+            move[1].parent.mkdir(parents=True, exist_ok=True)
+            os.replace(move[0], move[1])
         if msg:
             print(msg)
     except (OSError, ValueError, AttributeError, KeyError, TypeError) as e:
