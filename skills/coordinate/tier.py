@@ -22,6 +22,7 @@ Exit 0 with the tier, 2 when the input is bad. Nothing here writes a file.
 import argparse
 import fnmatch
 import json
+import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -231,7 +232,7 @@ def render(result):
         ids = ",".join(result["click_tests"])
         out.append("Click tests: " + ", ".join(result["click_tests"]))
         out.append("Driver: python -I %s --map %s --entries %s --out <out dir> --start <url>"
-                   % (DRIVER, result["map"], ids))
+                   % (shlex.quote(str(DRIVER)), result["map"], ids))
     out.append("Files:")
     for row in result["files"]:
         kind = "screen %s" % row["screen"] if row.get("screen") else row["kind"]

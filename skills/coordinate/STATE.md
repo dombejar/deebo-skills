@@ -16,7 +16,9 @@ One JSON object. Every key is optional except where noted; missing keys give an 
     {"id": "t-24", "title": "...", "state": "building", "owner": "builder-1",
      "blocked_by": ["t-23"], "reason": "only for stuck", "mark": "small",
      "model": "opus", "effort": "high", "role": "builder", "model_reason": "only when above the default",
-     "size": 212000, "size_note": "only when no size can be read", "handovers": 1}
+     "size": 212000, "size_note": "only when no size can be read", "handovers": 1,
+     "size_peak": 240000, "tokens": 1800000, "token_sessions": {"<session id or name>": 1800000},
+     "fix_rounds": 1, "fix_rounds_fresh": 0, "superseded": 1}
   ],
   "builder_limits": {"soft": 200000, "hard": 300000},
   "progress": {"done": 4, "total": 10,
@@ -57,6 +59,12 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   - `tickets[].size`: the tokens in the builder's window at the last measure. Write it with `run.py size --worktree <builder's worktree> --state run-state.json --id <ticket id>`, never by hand. The command reads the newest session transcript in that worktree's project folder, records its `context=`, and prints `over=ok`, `over=soft` or `over=hard`. It also prints `limit=`, `model=` and `window=`: the coordinator handover limit, half that model's context window. Only an exact known id has a window. Any other id prints `limit=none`. `--state` still prints `over=ok`, `over=soft` or `over=hard` from the builder limits. The builder size is still recorded. With `--state` and no `--id`, it only prints, and writes nothing. A builder uses that form on itself, with no `--worktree`.
   - `tickets[].size_note`: the stand-in where no size can be read, for example `1 h 40, 210 tool uses`. Write it with `run.py ticket ... --size-note "<text>"`. An empty note clears it. A size and a note replace each other.
   - `tickets[].handovers`: how many times a fresh builder took over from a handover file. `run.py ticket ... --handover` adds one and clears `size` and `size_note`.
+  - The run's numbers (HQ #240): what later runs judge the limits, the starting effort and the fix-round rule by. They live only in the state, so a coordinator take-over keeps them, and no take-over step clears them. Write them only with these commands. `run.py numbers --state run-state.json` prints them for every ticket as a run sheet `table` block, and writes nothing.
+    - `size_peak`: the largest `size` ever recorded on the ticket, over every builder. `run.py size ... --id` keeps it, and `--handover` and `--size-note` leave it.
+    - `token_sessions` and `tokens`: each builder session's total tokens (`total=`), by name, and their sum. `run.py size ... --id` writes the measured session under its transcript's name, so a second measure, by this coordinator or the next, replaces it and never counts it twice. For a builder with no transcript to read, such as a subagent, record its total from the Agent result: `run.py ticket ... --tokens <n> --session <builder name>`. The same name again replaces.
+    - `fix_rounds`: `run.py ticket ... --fix-round` adds one each time findings go back to a builder. Add `--fresh-builder` when a fresh builder took the round, and `fix_rounds_fresh` counts it too (audit R8).
+    - `superseded`: old reports in `reports/old/`. `run.py ticket ... --supersede` moves `reports/<id>.md` to `reports/old/<id>-<n>.md` with the next number, and sets the count from the files there, so a move made by hand still counts. No report, or `--supersede` with a move to `done`, is refused and nothing moves.
+    - All of them must be whole numbers, 0 or more, and `token_sessions` an object of names to whole numbers, or the build fails and names the field. The card does not show them.
   - The card shows `Size: 212,000 tokens`, then `, over the soft limit (200,000)` past the soft limit. Past the hard limit it shows `TOO BIG Size: ..., over the hard limit (300,000)` in red. With no size it shows `Size: <size_note>`. It shows `Handovers: n`, and from 2 on adds `Too big: split it next time`. No size, no note and no handover: nothing shows. `size` and `handovers` must be whole numbers, 0 or more, and `size_note` text, or the build fails.
 - `blocked_by`: ticket ids, or one id; shown as "waits on ...".
 - `wip_limit`: limit for the Building column. The page flags it red when more tickets are building than the limit. Stuck tickets do not count as building.

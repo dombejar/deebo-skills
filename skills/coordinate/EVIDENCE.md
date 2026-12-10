@@ -37,3 +37,7 @@ The 2026-11-11 production run's coordinator reached `context=351360` on the top 
 ## Pasted report: what is not built (`REPORT-CHECK.md`)
 
 Slack, an inbox, and a subscription are a later ticket. Benny and Cursor Slack automations stay uninstalled.
+
+## Every tier gets both reviews (`BUILD-RULES-template.md`, Test tiers)
+
+One house ruling let a past run skip the second review, and it covered that run only.

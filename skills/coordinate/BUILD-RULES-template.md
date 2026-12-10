@@ -149,7 +149,7 @@ When you change the app, update the map with one source pass and one live pass. 
 
 When your ticket changes a file a chart covers, write a Charts line. The line is `unchanged`, `updated`, or `none touched`.
 
-`unchanged` needs a reason when the diff touches coverage. Write `none touched` when the diff touches no covered file.
+`unchanged` needs a reason when the diff touches coverage. When the diff touches no covered file, leave the line out (`none touched` is also accepted).
 
 The report check refuses a missing or empty line when the ticket touches a covered file. It refuses `unchanged` with no reason when the diff touches coverage.
 
@@ -168,7 +168,7 @@ Then message the coordinator. This message is what wakes it.
 
 Use exactly this shape. For `Severe:`, use the project's own rule for what counts as severe (its implement skill may have one). With no repo rule, severe means: wrong output leaves the building, private data lands where it shouldn't, or the main path fails on real input. Give each severe problem in four parts: what it is, how it breaks, the fix, what not to touch until fixed. "none" is a valid answer.
 
-Keep the lines in this order. A list under a line starts each item with `- `. A `stuck` report keeps every line: write `not run` on a line you did not reach, and put the reason in brackets on the `State:` line, for example `State: stuck (needs slot m1)`. Leave out a "screen changes only" line if your ticket changes no screen. Leave out `Entries ran` when the ticket touches no mapped entry. When it does, name the entry. When that entry has a chart path, name its moves after a semicolon. `not run` does not name one. Leave out `Charts` when the ticket touches no covered file. When it does, write `unchanged` with a reason, or `updated`.
+Keep the lines in this order. A list under a line starts each item with `- `. A `stuck` report keeps every line: write `not run` on a line you did not reach, and put the reason in brackets on the `State:` line, for example `State: stuck (needs slot m1)`. Leave out a "screen changes only" line if your ticket changes no screen. Leave out `Entries ran` when the ticket touches no mapped entry. When it does, name the entry. When that entry has a chart path, name its moves after a semicolon. `not run` does not name one. Leave out `Charts` (or write `none touched`) when the ticket touches no covered file. When it does, write `unchanged` with a reason, or `updated`.
 
 ```
 Ticket: <id and title>
