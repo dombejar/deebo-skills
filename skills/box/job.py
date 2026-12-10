@@ -74,7 +74,9 @@ MARK = "box-job: "
 INDENT = "    "  # every line the agent's side prints, and every report line, starts with this, so none is a MARK line
 LEFTOVER_SUBJECT = "Work the agent left uncommitted when it stopped (box job)"
 EMPTY_SUBJECT = "The agent made no commits (box job)"
-AGENT_TOOLS = "Bash,Read,Edit,Write,Glob,Grep"
+# Agent: helpers and the Claude stand-in reviews run on the box, so its window stays small (HQ #225; a box run on
+# 2026-12-09 showed a haiku helper ran and its answer came back).
+AGENT_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Agent"
 AGENT_RUNNER_PATH = box.AGENT_RUNNER
 
 # Sizes, checked before anything is rented. The box's script reaches bash as one command-line string, which Linux
