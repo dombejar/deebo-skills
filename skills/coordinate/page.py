@@ -135,12 +135,18 @@ ARTIFACT_URL = re.compile(r"https://claude\.ai/(?:code/)?artifact/[^\s\"'<>]+")
 MAX_EXTRA = 19  # letters H to Z follow the core's A to G
 MODELS = ("haiku", "sonnet", "opus", "fable")  # lowest first. The one list: run.py reads it, and start-builder.ps1 checks through run.py pick
 MARKS = ("small", "hard")
+# whole-number counts on a ticket; HQ #23 size and handovers, HQ #240 the rest (peak size, tokens, fix rounds, superseded reports)
+TICKET_COUNTS = ("size", "handovers", "size_peak", "tokens", "fix_rounds", "fix_rounds_fresh", "superseded")
+
+
+def whole(n):
+    """A whole number, 0 or more. True and False are not numbers here."""
+    return isinstance(n, int) and not isinstance(n, bool) and n >= 0
 
 
 def wip_limits(state):
     """wip_limit as None, one whole number, or {model: whole number} with every model it names and fable (1 when missing)."""
     lim = state.get("wip_limit")
-    whole = lambda n: isinstance(n, int) and not isinstance(n, bool) and n >= 0
     if lim is None or whole(lim):
         return lim
     if not isinstance(lim, dict) or not all(k in MODELS and whole(n) for k, n in lim.items()):
@@ -184,9 +190,12 @@ def validate(state):
             raise ValueError("ticket %r has unknown state %r (use %s)" % (t.get("id"), t.get("state"), ", ".join(ticket_states())))
         if t.get("mark", "small") not in MARKS:
             raise ValueError("ticket %r has mark %r (use %s, or leave it out)" % (t.get("id"), t.get("mark"), ", ".join(MARKS)))
-        for k in ("size", "handovers"):
-            if k in t and (not isinstance(t[k], int) or isinstance(t[k], bool) or t[k] < 0):
+        for k in TICKET_COUNTS:
+            if k in t and not whole(t[k]):
                 raise ValueError("ticket %r has %s %r (use a whole number, 0 or more, or leave it out)" % (t.get("id"), k, t[k]))
+        sessions = t.get("token_sessions", {})  # HQ #240: one builder session's total tokens per name
+        if not isinstance(sessions, dict) or not all(isinstance(n, str) and whole(v) for n, v in sessions.items()):
+            raise ValueError("ticket %r has token_sessions that is not {\"<session name>\": whole number, 0 or more}" % t.get("id"))
         for k in ("size_note", "machine"):
             if not isinstance(t.get(k, ""), str):
                 raise ValueError("ticket %r has a %s that is not text" % (t.get("id"), k))
