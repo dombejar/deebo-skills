@@ -373,6 +373,7 @@ run)
   [ $# -ge 3 ] && [ $# -le 5 ] || { say "run takes LIMIT TOOLS PROMPT [MODEL [EFFORT]]"; exit 2; }
   IFS= read -r CLAUDE_CODE_OAUTH_TOKEN || true
   export CLAUDE_CODE_OAUTH_TOKEN
+  export PYTHONDONTWRITEBYTECODE=1  # no __pycache__ in the repo or the shared folder (HQ #225)
   cd "$repo" || { say "the repo folder is gone"; exit 1; }
   pick=()
   [ -n "${4:-}" ] && pick+=(--model "$4")

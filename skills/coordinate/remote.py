@@ -67,7 +67,8 @@ import run  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-SCRIPTS = ("run.py", "page.py", "kit.py", "style.css", "featuremap.py", "older.py", "prose.py", "chartline.py")  # what run.py needs at import and for pick/report; page.py reads style.css; a builder runs it on itself (HQ #23)
+SCRIPTS = ("run.py", "page.py", "kit.py", "style.css", "featuremap.py", "older.py", "prose.py", "chartline.py", "tier.py")  # tier.py: the report's Test line (HQ #225); what run.py needs at import and for pick/report; page.py reads style.css; a builder runs it on itself (HQ #23)
+UIUX_PROJECT = HERE.parent.parent / "ui-ux" / "project.py"  # tier.py imports it; it goes beside tier.py (HQ #225)
 HQ_PATHS = HERE.parent / "hq_paths.py"  # needed by page.py and run.py to find charts and machines
 COPIED = ("BUILD-RULES.md", "coordinator.txt", "run-state.json")
 # alive: the saved PID runs and is a claude process, so a PID reused after a reboot is not taken for the builder.
@@ -207,6 +208,8 @@ def start(a):
             s += put(swap((Path(a.run) / name).read_text(encoding="utf-8-sig"), pairs), '"$R/%s"' % name)
     for name in SCRIPTS:
         s += put((HERE / name).read_text(encoding="utf-8"), '"$R/scripts/%s"' % name)
+    if UIUX_PROJECT.is_file():
+        s += put(UIUX_PROJECT.read_text(encoding="utf-8"), '"$R/scripts/project.py"')
     if HQ_PATHS.is_file():
         s += put(HQ_PATHS.read_text(encoding="utf-8"), '"$R/scripts/hq_paths.py"')
     s += 'n=1; while [ -e "$R/logs/$ID-$n.log" ]; do n=$((n+1)); done\nL="$R/logs/$ID-$n.log"\n'
@@ -643,6 +646,8 @@ def start_box(a):
             (share / name).write_text(swap((Path(a.run) / name).read_text(encoding="utf-8-sig"), pairs), encoding="utf-8")
     for name in SCRIPTS:
         shutil.copyfile(HERE / name, share / "scripts" / name)
+    if UIUX_PROJECT.is_file():
+        shutil.copyfile(UIUX_PROJECT, share / "scripts" / "project.py")
     if HQ_PATHS.is_file():
         shutil.copyfile(HQ_PATHS, share / "scripts" / "hq_paths.py")
     n = 1
