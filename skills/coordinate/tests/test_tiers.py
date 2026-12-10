@@ -4,6 +4,7 @@ Run: python -m pytest skills/coordinate/tests/test_tiers.py
 The stand-in app is tests/fixtures/stand-in-tiers. Its data is made up.
 """
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -114,7 +115,7 @@ class OneScreenIsTierTwo(TierCase):
         res = run_tier("--project", APP, "--diff", self.changed("site/note.js"))
         self.assertEqual(res.returncode, 0, res.stderr)
         line = next(l for l in res.stdout.splitlines() if l.startswith("Driver: "))
-        script = Path(line.split()[3])
+        script = Path(shlex.split(line)[3])
         self.assertTrue(script.is_absolute(), line)
         self.assertEqual(script.name, "driver.py")
         self.assertTrue(script.is_file(), line)
