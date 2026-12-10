@@ -71,7 +71,8 @@ Done needs reports/<id>.md beside the state file, and every blocker done. The sa
 An override with no reason is refused and nothing is written.
 A bad edit changes nothing. A valid one rebuilds the page.
 size prints this session's token counts from its own transcript, or with --worktree those of the newest session started there.
-    --state adds over=ok|soft|hard against its builder_limits; --id also records the size on that ticket. Otherwise it writes nothing.
+    It also prints limit, model and window. limit is half that model's context window (HQ #71). Only an exact known id has a window. Any other id prints limit=none. The builder size is still printed and, with --id, still recorded.
+    --state adds over=ok|soft|hard against its builder_limits, whether or not the model is known; --id also records the size on that ticket. Otherwise it writes nothing.
 worktrees prints remove or keep, with the reason, for each worktree of the repo. Only --remove changes anything, and it never forces.
 """
 import argparse
@@ -111,6 +112,28 @@ import page  # noqa: E402
 TOKEN_FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 MODELS = page.MODELS  # lowest first
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Half the running model's window (HQ #71). Supersedes the old fixed handover cap.
+HANDOVER_FRACTION = 0.5
+WINDOW_1M = 1_000_000
+WINDOW_200K = 200_000
+# Dateless ids with a 1M window, plus the Anthropic API aliases from the model card.
+# Source: platform.claude.com context-windows, 2026-12-01. Only an exact id in this set has that window.
+# shortcut: Claude Mythos Preview's id is not in the model list, so it has no window. Add the id when a transcript shows it.
+CONTEXT_1M = frozenset({
+    "haiku", "sonnet", "opus", "fable",
+    "claude-haiku-5-5",
+    "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5",
+    "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
+    "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+    "claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
+})
+# Exact pre-4.6 ids left at 200k. A dated snapshot is a different id and is unknown.
+# Source: platform.claude.com context-windows, 2026-12-01.
+CONTEXT_200K = frozenset({
+    "claude-haiku-4-5",
+    "claude-sonnet-4-5",
+    "claude-opus-4-5",
+})
 
 
 def routing(rules):
@@ -695,9 +718,30 @@ def transcript(worktree=None):
     return found[-1]
 
 
+def context_window(model):
+    """The running model's context window, in tokens, or None when the id is not an exact known id."""
+    if model in CONTEXT_1M:
+        return WINDOW_1M
+    if model in CONTEXT_200K:
+        return WINDOW_200K
+    return None
+
+
+def handover_limit(model):
+    """Half the model's window, as a whole number of tokens, and the window. (None, None) when the id is unknown."""
+    window = context_window(model)
+    if window is None:
+        return None, None
+    limit = window * HANDOVER_FRACTION
+    whole = int(limit)
+    if limit != whole:
+        raise ValueError("the handover limit for model %r is not a whole number of tokens" % model)
+    return whole, window
+
+
 def session_size(path):
-    """One session's main window: tokens in the window now, all tokens used, and all tokens less cache reads."""
-    usages, last = {}, None
+    """One session's main window: tokens in the window now, all tokens used, all tokens less cache reads, and the model of that last reply."""
+    usages, last, last_model = {}, None, None
     with open(path, encoding="utf-8") as f:
         for i, line in enumerate(f):
             row = json.loads(line)
@@ -712,10 +756,25 @@ def session_size(path):
                 raise ValueError("a transcript row has no %s" % missing[0])
             if any(usage[k] for k in TOKEN_FIELDS):  # a row of zeros must not become the context
                 usages[message.get("id") or i] = last = usage  # a streamed reply repeats its id, and its last row is final
+                last_model = message.get("model")
     if not usages:
         raise ValueError("the transcript has no token counts yet")
     total = sum(u[k] for u in usages.values() for k in TOKEN_FIELDS)
-    return sum(last[k] for k in TOKEN_FIELDS), total, total - sum(u["cache_read_input_tokens"] for u in usages.values())
+    return sum(last[k] for k in TOKEN_FIELDS), total, total - sum(u["cache_read_input_tokens"] for u in usages.values()), last_model
+
+
+def size_line(sizes, over=None):
+    """context, total, fresh, then the handover limit and the model window it was taken from. An unknown id prints limit=none."""
+    context, total, fresh, model = sizes
+    shown = model if isinstance(model, str) and model and not any(ch.isspace() for ch in model) else "none"
+    limit, window = handover_limit(shown if shown != "none" else None)
+    if limit is None:
+        line = "context=%d total=%d fresh=%d limit=none model=%s" % (context, total, fresh, shown)
+    else:
+        line = "context=%d total=%d fresh=%d limit=%d model=%s window=%d" % (context, total, fresh, limit, shown, window)
+    if over is not None:
+        line += " over=%s" % over
+    return line
 
 
 def git(where, *args):
@@ -1769,7 +1828,7 @@ def main(argv=None):
                 raise ValueError("--id needs --state")
             sizes = session_size(transcript(a.worktree))
             if not a.state:
-                print("context=%d total=%d fresh=%d" % sizes)
+                print(size_line(sizes))
                 return
             sp = Path(a.state)
             state = json.loads(sp.read_text(encoding="utf-8"))
@@ -1782,7 +1841,7 @@ def main(argv=None):
                 found[0]["size"] = sizes[0]
                 found[0].pop("size_note", None)  # a real number replaces the stand-in
                 write(state, sp, a.out)
-            print("context=%d total=%d fresh=%d over=%s" % (sizes + (over,)))
+            print(size_line(sizes, over))
         except (OSError, ValueError, AttributeError, KeyError, TypeError) as e:
             raise SystemExit("run.py: %s" % e)
         return
