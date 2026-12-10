@@ -4,9 +4,10 @@
     python run.py progress --state run-state.json [--out page.html]
     python run.py check  --state run-state.json [--at "YYYY-MM-DD HH:MM"] [--out page.html]
     python run.py ticket --state run-state.json --id t-24 --state-value done [--owner x] [--reason y] [--override] [--out page.html]
-        [--handover] [--size-note "1 h 40, 210 tool uses"] [--machine studio] [--mark small|hard|none] [--model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--rules BUILD-RULES.md]]
+        [--handover] [--size-note "1 h 40, 210 tool uses"] [--tokens 41000 --session builder-24] [--fix-round [--fresh-builder]] [--supersede] [--machine studio] [--mark small|hard|none] [--model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--rules BUILD-RULES.md]]
     python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word]
     python run.py picks  --state run-state.json
+    python run.py numbers --state run-state.json
     python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--design design/t-24.txt] [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
     python run.py older mark  --check check.json --diff ticket.diff --dir <run folder>/older --ticket t-24 --repo <worktree>
     python run.py older list  --dir <run folder>/older
@@ -54,6 +55,7 @@ digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, 
 reviewers prints, for each reviewer in that report shape, how often it ran, gave no verdict and found something (HQ #96). No verdict on more than one ticket is flagged by name. It also lists test layers that ran and caught nothing. It writes nothing. Every reviewer stays. A line marked reviewer or test layer after its placeholder is counted. A line whose placeholder says verdict, reviewer or stand-in counts as a reviewer too, so a later reviewer line is included.
 pick checks one pick against the routing table, as ticket does, and writes nothing. start-builder.ps1 calls it.
 picks prints the tickets' picks, lowest model first, as a table block for the run sheet, and writes nothing.
+numbers prints each ticket's size, peak size, handovers, tokens, fix rounds (and those a fresh builder took) and superseded reports, as a table block, and writes nothing (HQ #240).
 models adds one needs_you line when the model card is over 30 days old or lacks a block for an id in --ids. A fresh, complete card writes nothing.
 needs adds or clears one needs-you line. An added line opens with what waits and carries a recommendation, the evidence, the risk, and a still or a link.
     --reason is merge, money, messages, scope or phi. A line with no recommendation, or any other reason, is refused and nothing is written.
@@ -69,10 +71,13 @@ ticket sets one ticket's state from house chart `ticket`. A move the chart does 
 Done needs reports/<id>.md beside the state file, and every blocker done. The same state is not a move.
 --override with --reason does the move, records the reason, and adds the ticket to needs_you so Dom can answer from the Tower line alone.
 An override with no reason is refused and nothing is written.
+--tokens with --session records one builder session's total tokens on the ticket, for a builder with no transcript to read; the same session name again replaces it. --fix-round adds one fix round, and --fresh-builder with it also counts it as a fresh builder's.
+--supersede moves reports/<id>.md to reports/old/<id>-<n>.md, the next number, and sets the ticket's superseded count from the old reports there. No report, or a move to done, is refused and nothing moves.
 A bad edit changes nothing. A valid one rebuilds the page.
 size prints this session's token counts from its own transcript, or with --worktree those of the newest session started there.
     It also prints limit, model and window. limit is half that model's context window (HQ #71). Only an exact known id has a window. Any other id prints limit=none. The builder size is still printed and, with --id, still recorded.
     --state adds over=ok|soft|hard against its builder_limits, whether or not the model is known; --id also records the size on that ticket. Otherwise it writes nothing.
+    --id also keeps the ticket's peak size and that session's total tokens, by session, so a second measure or a handover loses and doubles nothing (HQ #240).
 worktrees prints remove or keep, with the reason, for each worktree of the repo. Only --remove changes anything, and it never forces.
 """
 import argparse
@@ -1582,6 +1587,58 @@ def ticket_chart():
     return data
 
 
+def add_tokens(ticket, name, total):
+    """HQ #240: one builder session's total tokens, by name. The same name again replaces, so a second measure never counts twice."""
+    sessions = dict(ticket.get("token_sessions") or {})
+    sessions[name] = total
+    ticket["token_sessions"] = sessions
+    ticket["tokens"] = sum(sessions.values())
+
+
+def ticket_counts(ticket, a):
+    """HQ #240: --tokens with --session, and --fix-round with --fresh-builder. A bad pair raises, and nothing is written."""
+    if (a.tokens is None) != (a.session is None):
+        raise ValueError("--tokens needs --session" if a.session is None else "--session needs --tokens")
+    if a.fresh_builder and not a.fix_round:
+        raise ValueError("--fresh-builder needs --fix-round")
+    if a.tokens is not None:
+        if not re.fullmatch(r"[0-9]+", a.tokens.strip()):
+            raise ValueError("--tokens must be a whole number, 0 or more: one builder session's total tokens")
+        if not a.session.strip():
+            raise ValueError("--session must name the builder session")
+        add_tokens(ticket, a.session.strip(), int(a.tokens.strip()))
+    if a.fix_round:
+        ticket["fix_rounds"] = ticket.get("fix_rounds", 0) + 1
+        if a.fresh_builder:  # HQ #240, audit R8: a round a fresh builder took, a cold start
+            ticket["fix_rounds_fresh"] = ticket.get("fix_rounds_fresh", 0) + 1
+
+
+def supersede_move(ticket, state_path, new_state):
+    """(report, its place in reports/old/) for --supersede, with the ticket's count set from the old reports on disk."""
+    if new_state == "done":
+        raise ValueError("--supersede moves the report away, and done needs it: supersede it with a move to building")
+    src = report_file(state_path, ticket.get("id"))
+    if src is None:
+        raise ValueError("ticket id %r is not a file name, so it has no report" % ticket.get("id"))
+    if not src.is_file():
+        raise ValueError("no report to supersede: %s is not there" % src)
+    pattern = re.compile(r"%s-([0-9]+)\.md" % re.escape(src.stem))
+    old = src.parent / "old"
+    taken = [int(m.group(1)) for m in (pattern.fullmatch(f.name) for f in (old.iterdir() if old.is_dir() else ())) if m]
+    ticket["superseded"] = len(taken) + 1  # from the disk, so a move made by hand before this still counts
+    return src, old / ("%s-%d.md" % (src.stem, max(taken, default=0) + 1))
+
+
+def numbers_table(tickets):
+    """HQ #240: each ticket's size, peak, handovers, tokens, fix rounds and superseded reports, as a run sheet table block."""
+    unread = "not measured"
+    rows = [[str(t.get("id")), str(t.get("size", t.get("size_note") or unread)), str(t.get("size_peak", unread)),
+             str(t.get("handovers", 0)), str(t.get("tokens", unread)), str(t.get("fix_rounds", 0)),
+             str(t.get("fix_rounds_fresh", 0)), str(t.get("superseded", 0))] for t in tickets]
+    return {"kind": "table", "heads": ["Ticket", "Size", "Peak", "Handovers", "Tokens", "Fix rounds", "By a fresh builder", "Superseded reports"],
+            "rows": rows}
+
+
 def report_file(state_path, ticket_id):
     """reports/<id>.md beside the state file, or None when the id is not a file name."""
     name = "%s.md" % ticket_id
@@ -1821,12 +1878,19 @@ def main(argv=None):
     t.add_argument("--handover", action="store_true")
     t.add_argument("--size-note")
     t.add_argument("--machine")
+    t.add_argument("--tokens")
+    t.add_argument("--session")
+    t.add_argument("--fix-round", action="store_true")
+    t.add_argument("--fresh-builder", action="store_true")
+    t.add_argument("--supersede", action="store_true")
+    sub.add_parser("numbers").add_argument("--state", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "size":
         try:
             if a.id and not a.state:
                 raise ValueError("--id needs --state")
-            sizes = session_size(transcript(a.worktree))
+            path = transcript(a.worktree)
+            sizes = session_size(path)
             if not a.state:
                 print(size_line(sizes))
                 return
@@ -1840,6 +1904,8 @@ def main(argv=None):
                     raise ValueError("no ticket with id %r" % a.id)
                 found[0]["size"] = sizes[0]
                 found[0].pop("size_note", None)  # a real number replaces the stand-in
+                found[0]["size_peak"] = max(found[0].get("size_peak", 0), sizes[0])  # HQ #240: kept across handovers
+                add_tokens(found[0], path.stem, sizes[1])  # the transcript's name is its session id
                 write(state, sp, a.out)
             print(size_line(sizes, over))
         except (OSError, ValueError, AttributeError, KeyError, TypeError) as e:
@@ -1861,6 +1927,13 @@ def main(argv=None):
         except (OSError, ValueError, AttributeError, TypeError) as e:
             raise SystemExit("run.py: %s" % e)
         print(json.dumps({"kind": "table", "heads": ["Model", "Effort", "Ticket", "Why"], "rows": rows}, indent=2, ensure_ascii=False))
+        return
+    if a.cmd == "numbers":
+        try:
+            tickets = json.loads(Path(a.state).read_text(encoding="utf-8")).get("tickets") or []
+            print(json.dumps(numbers_table(tickets), indent=2, ensure_ascii=False))
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            raise SystemExit("run.py: %s" % e)
         return
     if a.cmd == "digest":
         sys.stdout.reconfigure(errors="replace")
@@ -2004,7 +2077,7 @@ def main(argv=None):
     sp = Path(a.state)
     try:
         state = json.loads(sp.read_text(encoding="utf-8"))
-        msg = None
+        msg, move = None, None
         if a.cmd == "note":
             text = a.text.strip()
             if not text:
@@ -2087,6 +2160,9 @@ def main(argv=None):
                 found[0].pop("machine", None)
                 if a.machine.strip():
                     found[0]["machine"] = a.machine.strip()
+            ticket_counts(found[0], a)
+            if a.supersede:
+                move = supersede_move(found[0], sp, a.state_value)
             if a.handover:  # HQ #23: a fresh builder takes over, so the old window's size no longer holds
                 found[0]["handovers"] = found[0].get("handovers", 0) + 1
                 found[0].pop("size", None)
@@ -2138,6 +2214,10 @@ def main(argv=None):
             if override_text:
                 add_override(state, a.id, override_text)
                 msg = override_text
+        if move:  # last, once every check has passed: a refused edit leaves the report where it was
+            page.build(state)
+            move[1].parent.mkdir(parents=True, exist_ok=True)
+            os.replace(move[0], move[1])
         if a.cmd == "check" and a.session is not None:  # before the state, so a failed write leaves the state as it was
             page.build(state)  # validates: a bad state must change nothing, coordinator.txt too
             tmp = sp.with_name("coordinator.txt.tmp")  # a builder that reads mid-write must never see half a name
