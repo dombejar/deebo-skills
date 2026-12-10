@@ -1,6 +1,6 @@
 # Setting up the box sweep on hq-bot
 
-How the sweep runs, and why, is in the `box` skill's `SKILL.md`, "The sweep". This file holds the one-time install on `hq-bot`, done once (HQ #213), and what to do to update or stop it. Paths below are from a deebo-skills checkout.
+How the sweep runs, and why, is in the `box` skill's `SKILL.md`, "The sweep". This file holds the one-time install on `hq-bot` (done for HQ #213), how to update or stop it, and why no Vultr login can keep a box's caller off the other servers. Paths below are from a deebo-skills checkout.
 
 ## Install
 

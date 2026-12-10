@@ -118,7 +118,7 @@ python3 $SKILL_DIR/sweep.py                  # delete, and tell Dom
 
 The sweep runs every hour on the bot server `hq-bot` (`decisions.md`, 2026-12-07), from the systemd units in `$SKILL_DIR/systemd/`. A box left behind lives at most its limit plus about an hour. `box-sweep.service` reads the Vultr key from Doppler with a service token, so it needs no one's terminal. When the service fails for any reason (Doppler, Vultr, a crash, a time-out), `OnFailure=` starts `box-sweep-alert.service`, which tells Dom, unless the sweep already did (exit 3). The alert reads only the notify URL from the env file, so it works when Doppler does not. It needs systemd 251 or later to see the sweep's exit code (Ubuntu 24.04 has 255; `hq-bot` runs Ubuntu 26.04.1, with a systemd well past 251); on an older systemd, a failure the sweep already told Dom about is told twice.
 
-It is installed once. The install steps, how to update or stop it, and why no Vultr login can be kept off the other servers, are in `$SKILL_DIR/references/sweep-setup.md`.
+It is installed on `hq-bot` (HQ #213). The install steps, how to update or stop it, and why no Vultr login can keep a box's caller off the other servers, are in `$SKILL_DIR/references/sweep-setup.md`.
 
 ## Secrets
 
