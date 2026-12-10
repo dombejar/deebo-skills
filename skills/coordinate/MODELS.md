@@ -1,6 +1,6 @@
 # Model card
 
-Checked: 2026-11-11
+Checked: 2026-12-10
 
 In HQ the routing table in `BUILD-RULES.md` sets each pick. The `Effort:` lines below are Anthropic's guidance: read them when the table is changed.
 
@@ -11,6 +11,7 @@ How to refresh: an HQ ticket. Load the `claude-api` skill with the Skill tool, a
 Sources, short names used below:
 
 - SKILL: the `claude-api` skill's `SKILL.md`, as bundled with Claude Code 2.1.322 (its Current Models table says "cached: 2026-11-03").
+- 2026-12-10 check (HQ #232): the four block ids and the prices table below were compared with SKILL's Current Models table, as bundled with Claude Code 2.1.341 (still "cached: 2026-11-03"). They match. The live pages were not fetched, and the block text was not re-read, so each block keeps its own `Checked:` date.
 - MIGRATION: that skill's `shared/model-migration.md`.
 - MODELS-PAGE: https://platform.claude.com/docs/en/about-claude/models/overview.md (fetched 2026-11-11).
 - PRICING-PAGE: https://platform.claude.com/docs/en/about-claude/pricing.md (fetched 2026-11-11).
