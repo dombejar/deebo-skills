@@ -176,10 +176,20 @@ def test_the_model_and_effort_reach_claude_on_the_box(jw):
     assert args[args.index("--model") + 1] == "opus" and args[args.index("--effort") + 1] == "high"
 
 
-def test_without_a_model_claude_is_started_as_before(jw):
+def test_without_a_pick_claude_gets_the_named_model_and_effort(jw):
+    # HQ #238: never Claude Code's default of the day; box.MODEL and box.EFFORT are named (opus medium on 2026-12-10)
     res, out, err, account = jw()
+    assert res.code == job.OK, out + err
     args = (jw.logs / "claude-args.txt").read_text().split("\0")
-    assert "--model" not in args and "--effort" not in args
+    assert args[args.index("--model") + 1] == box.MODEL == "opus"
+    assert args[args.index("--effort") + 1] == box.EFFORT == "medium"
+
+
+def test_the_first_log_line_names_the_model_and_effort(jw):
+    res, out, err, account = jw(model="sonnet", effort="low")
+    assert res.code == job.OK, out + err
+    assert out.splitlines()[0] == "job: model=sonnet effort=low"
+    assert "box-job: agent starting as the user agent, for up to 20 s, model sonnet, effort low" in out
 
 
 @pytest.mark.parametrize("kw", [{"model": "opus; rm"}, {"effort": "--x"}, {"branch": "box/../x"}])
@@ -207,6 +217,16 @@ def test_job_py_passes_the_share_the_way_in_the_branch_and_the_pick(monkeypatch,
     assert seen["share"] == tmp_path and seen["branch"] == "box/t-1-x"
     assert seen["model"] == "opus" and seen["effort"] == "high"
     assert seen["box_opts"]["expose"] == tmp_path / "way"
+
+
+def test_job_py_names_the_model_and_effort_when_none_is_given(monkeypatch, tmp_path):
+    for n in ("VULTR_API_KEY",) + job.SECRETS:
+        monkeypatch.setenv(n, "x")
+    monkeypatch.setattr(job.box.shutil, "which", lambda t: "/bin/" + t)
+    seen = {}
+    monkeypatch.setattr(job, "run_job", lambda *a, **kw: seen.update(kw) or (_ for _ in ()).throw(job.JobRefused("x")))
+    assert job.main(["--repo", REPO, "--commit", "main", "--job", "x"]) == 2
+    assert (seen["model"], seen["effort"]) == (box.MODEL, box.EFFORT) == ("opus", "medium")
 
 
 # ---------------------------------------------------------------- fix round 1: a stop with no signal, the key's bytes, names
