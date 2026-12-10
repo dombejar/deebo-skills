@@ -1,6 +1,6 @@
 ---
 name: content-intake
-description: "Quick read or deep intake of content Dom drops: what it says, how we know (evidence level first), what holds up, and so what for Dom. Use when Dom drops a bare link to a video, Reel, YouTube clip, post, article, webpage or PDF, or a PDF file (the bare drop is the request), asks what it says or whether it holds up, says 'dig in' on a drop, or says 'keep' after a quick read. This is HQ's intake skill: use it, not an older Hermes intake skill. Built so far: video with sound, silent clips, image posts and carousels, articles and webpages, PDFs (OCR for scans), downloads that fail (official cross-posts, sampled frames from the browser, podcast RSS, SEC EDGAR), quick read and deep intake."
+description: "Quick read or deep intake of content Dom drops: what it says, how we know (evidence level first), what holds up, and so what for Dom. Use when Dom drops a bare link to a video, Reel, YouTube clip, post, article, webpage or PDF, or a PDF file (the bare drop is the request), asks what it says or whether it holds up, says 'dig in' on a drop, or says 'keep' after a quick read."
 ---
 
 # Content intake
@@ -135,7 +135,7 @@ A deep intake, or a quick read Dom says "keep" to, becomes a page plus HQ's inge
 
 ## References
 
-`references/README.md` lists each reference, when to read it, and what happened to each old Hermes file it came from.
+`references/README.md` lists each reference and when to read it. `references/history.md` says where each old Hermes file went.
 
 ## Checks
 
