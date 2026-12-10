@@ -36,10 +36,10 @@ Nothing is rented when a tool or a key is missing.
 
 ## Getting the keys
 
-Both keys are in Doppler, project `brain`, config `prd`. A Claude session on the PC reads them from Doppler on the PC, where Doppler is signed in (HQ `decisions.md`, 2026-12-08). Run the command under `doppler run`, so each key goes only into that command's environment:
+Both keys are in Doppler, project `brain`, config `prd`. A Claude session on the PC reads them from Doppler on the PC, where Doppler is signed in (HQ `decisions.md`, 2026-12-08). Run the command under `doppler run`, with that project and config, so each key goes only into that command's environment:
 
 ```
-doppler run -p brain -c prd --only-secrets VULTR_API_KEY --only-secrets CLAUDE_CODE_OAUTH_TOKEN -- python3 $SKILL_DIR/box.py agent --prompt "..."
+doppler run --project <project> --config <config> --only-secrets VULTR_API_KEY --only-secrets CLAUDE_CODE_OAUTH_TOKEN -- python3 $SKILL_DIR/box.py agent --prompt "..."
 ```
 
 The Vultr key works only from the IP addresses on its allowed list. From any other address Vultr answers "Unauthorized IP address", and `box.py` says so plainly and rents nothing. Add the address in the Vultr dashboard, under Account, API.
