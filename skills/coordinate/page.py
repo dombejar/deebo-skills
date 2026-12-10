@@ -147,7 +147,6 @@ def whole(n):
 def wip_limits(state):
     """wip_limit as None, one whole number, or {model: whole number} with every model it names and fable (1 when missing)."""
     lim = state.get("wip_limit")
-    whole = lambda n: isinstance(n, int) and not isinstance(n, bool) and n >= 0
     if lim is None or whole(lim):
         return lim
     if not isinstance(lim, dict) or not all(k in MODELS and whole(n) for k, n in lim.items()):
