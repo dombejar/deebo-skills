@@ -10,7 +10,7 @@ import re
 WORDS = 25
 EXCUSE = re.compile(
     r"\b(?:unfortunately|i apologi[sz]e|i(?:['\u2019]m| am) sorry|"
-    r"i was unable|i am unable|i could not|i couldn['\u2019]?t|as an ai|"
+    r"as an ai|"
     r"it is important to note|it['\u2019]s worth noting|"
     r"delve|leverage|utilize|furthermore|moreover)\b",
     re.I,

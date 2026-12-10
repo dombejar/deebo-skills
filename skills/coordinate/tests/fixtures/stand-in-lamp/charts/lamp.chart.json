@@ -1,0 +1,30 @@
+{
+  "id": "lamp",
+  "initial": "dark",
+  "states": {
+    "dark": {
+      "description": "The lamp is dark",
+      "on": {
+        "switch_on": {
+          "target": "lit",
+          "description": "Someone switches it on"
+        }
+      }
+    },
+    "lit": {
+      "description": "The lamp is lit",
+      "on": {
+        "put_away": {
+          "target": "stored",
+          "description": "It is put away"
+        }
+      }
+    },
+    "stored": {
+      "type": "final",
+      "description": "Put away for good"
+    }
+  },
+  "coverage": ["src/lamp.py"],
+  "confirmed": "0123456789abcdef0123456789abcdef01234567"
+}

@@ -1,0 +1,11 @@
+{
+  "charts": [
+    {
+      "project": "lamp",
+      "path": "charts/lamp.chart.json",
+      "tier": 1,
+      "owner": "Ada",
+      "model": false
+    }
+  ]
+}

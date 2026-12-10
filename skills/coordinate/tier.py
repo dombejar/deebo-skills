@@ -22,11 +22,13 @@ Exit 0 with the tier, 2 when the input is bad. Nothing here writes a file.
 import argparse
 import fnmatch
 import json
+import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+DRIVER = HERE.parent / "walkthrough" / "driver.py"  # the walkthrough skill beside this one, so the printed command opens from any folder
 UIUX = HERE.parent.parent / "ui-ux"
 for _folder in (HERE, UIUX):
     if str(_folder) not in sys.path:
@@ -229,8 +231,8 @@ def render(result):
     if level == 2:
         ids = ",".join(result["click_tests"])
         out.append("Click tests: " + ", ".join(result["click_tests"]))
-        out.append("Driver: python -I skills/walkthrough/driver.py --map %s --entries %s --out <out dir> --start <url>"
-                   % (result["map"], ids))
+        out.append("Driver: python -I %s --map %s --entries %s --out <out dir> --start <url>"
+                   % (shlex.quote(str(DRIVER)), result["map"], ids))
     out.append("Files:")
     for row in result["files"]:
         kind = "screen %s" % row["screen"] if row.get("screen") else row["kind"]

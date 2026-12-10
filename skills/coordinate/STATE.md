@@ -1,6 +1,6 @@
 # Run state (input to `page.py`)
 
-`python skills/coordinate/page.py build --state run-state.json --out page.html`
+`python $C/page.py build --state run-state.json --out page.html` (`$C` is the coordinate skill's folder in the plugin, the folder that holds this file)
 
 One JSON object. Every key is optional except where noted; missing keys give an empty section. All text is escaped on output, so write plain text (near-ASD-STE100: short sentences, one idea each). Same state gives a byte-identical page. The page never reads the clock, so put times in the state.
 
@@ -16,7 +16,9 @@ One JSON object. Every key is optional except where noted; missing keys give an 
     {"id": "t-24", "title": "...", "state": "building", "owner": "builder-1",
      "blocked_by": ["t-23"], "reason": "only for stuck", "mark": "small",
      "model": "opus", "effort": "high", "role": "builder", "model_reason": "only when above the default",
-     "size": 212000, "size_note": "only when no size can be read", "handovers": 1}
+     "size": 212000, "size_note": "only when no size can be read", "handovers": 1,
+     "size_peak": 240000, "tokens": 1800000, "token_sessions": {"<session id or name>": 1800000},
+     "fix_rounds": 1, "fix_rounds_fresh": 0, "superseded": 1}
   ],
   "builder_limits": {"soft": 200000, "hard": 300000},
   "progress": {"done": 4, "total": 10,
@@ -40,7 +42,7 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   - `G2` passes only when every step passed, the privacy review says `PASS`, and one of these holds: the line names the model that was called, or the `App model` line in the run's `BUILD-RULES.md` (its `This run` section) says `none (<the rule file or ticket that says so>)`. The file is the one beside the state, or the one `--rules <path>` names. A missing file or line, a line outside `## This run`, two such lines, a `none` with no source, any text after the closing bracket, a source that names no file (`CLAUDE.md`) and no ticket (`t-3`, `#198` or `ticket 198`), or a source that is only the coordinator, means the app calls a model.
   - `why`: optional text on any gate. The roadmap's label for screen readers says it after that gate. Refused, with nothing changed: a `--result` that is not in the walk's shape; a model that is neither a name nor `none shown`, such as `unknown`, `unclear` or `not shown`; a `--time` that is not `HH:MM`.
 - `tickets[].state`: `to_build`, `building`, `review`, `done`, `stuck`. Any other value is an error (the build fails). `stuck` tickets get their own red column and show `reason`.
-- `tickets[].machine`: optional text, the machine profile name of a builder on another machine (HQ #40, "Builders on another machine" in `SKILL.md`). The card says `builder-3 on studio`, and the builder's line on the roadmap `builder-3 · studio`. Set it with `run.py ticket ... --machine studio`; `--machine ""` clears it. Not text fails the build.
+- `tickets[].machine`: optional text, the machine profile name of a builder on another machine (HQ #40, "Builders on another machine" in `BOX-BUILDERS.md`). The card says `builder-3 on studio`, and the builder's line on the roadmap `builder-3 · studio`. Set it with `run.py ticket ... --machine studio`; `--machine ""` clears it. Not text fails the build.
 - `tickets[].owner`: the builder name. One branch line per distinct owner. With more than 4 owners, the owners whose tickets are all done share one grey Done line under the live lines (first 10 drawn, then "+n more"), and a "Live now" line above the map names the live tickets. Tickets with no owner wait on a dotted spur at the Tickets station (first 5 shown, then "+n more").
 - `tickets[].model`, `effort`, `role`, `model_reason`: the model and effort the ticket's builder runs on, the role the pick was checked against, and why the pick is above the role's default. Write them with `run.py ticket --model <m> --effort <e> [--role <r>] [--model-reason <text>] [--doms-word]`, never by hand.
   - The check reads the routing table in the run's `BUILD-RULES.md` (its `This run` section): the file beside the state, or the one `--rules <path>` names. The state holds no copy of the table. A table outside `## This run` does not count, and the section must hold exactly one.
@@ -54,14 +56,20 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   - The card shows `Model: <model>, <effort> effort`, and `Why: <model_reason>` when there is one. A ticket with no `model` shows neither.
 - Builder size (HQ #23, "Builder size" in `SKILL.md`):
   - `builder_limits`: the soft and hard token limits for one builder's window. Left out: 200,000 and 300,000. Both must be whole numbers above 0, and soft no more than hard, or the build fails and names `builder_limits`.
-  - `tickets[].size`: the tokens in the builder's window at the last measure. Write it with `run.py size --worktree <builder's worktree> --state run-state.json --id <ticket id>`, never by hand. The command reads the newest session transcript in that worktree's project folder, records its `context=`, and prints `over=ok`, `over=soft` or `over=hard`. With `--state` and no `--id`, it only prints, and writes nothing. A builder uses that form on itself, with no `--worktree`.
+  - `tickets[].size`: the tokens in the builder's window at the last measure. Write it with `run.py size --worktree <builder's worktree> --state run-state.json --id <ticket id>`, never by hand. The command reads the newest session transcript in that worktree's project folder, records its `context=`, and prints `over=ok`, `over=soft` or `over=hard`. It also prints `limit=`, `model=` and `window=`: the coordinator handover limit, half that model's context window. Only an exact known id has a window. Any other id prints `limit=none`. `--state` still prints `over=ok`, `over=soft` or `over=hard` from the builder limits. The builder size is still recorded. With `--state` and no `--id`, it only prints, and writes nothing. A builder uses that form on itself, with no `--worktree`.
   - `tickets[].size_note`: the stand-in where no size can be read, for example `1 h 40, 210 tool uses`. Write it with `run.py ticket ... --size-note "<text>"`. An empty note clears it. A size and a note replace each other.
   - `tickets[].handovers`: how many times a fresh builder took over from a handover file. `run.py ticket ... --handover` adds one and clears `size` and `size_note`.
+  - The run's numbers (HQ #240): what later runs judge the limits, the starting effort and the fix-round rule by. They live only in the state, so a coordinator take-over keeps them, and no take-over step clears them. Write them only with these commands. `run.py numbers --state run-state.json` prints them for every ticket as a run sheet `table` block, and writes nothing.
+    - `size_peak`: the largest `size` ever recorded on the ticket, over every builder. `run.py size ... --id` keeps it, and `--handover` and `--size-note` leave it.
+    - `token_sessions` and `tokens`: each builder session's total tokens (`total=`), by name, and their sum. `run.py size ... --id` writes the measured session under its transcript's name, so a second measure, by this coordinator or the next, replaces it and never counts it twice. For a builder with no transcript to read, such as a subagent, record its total from the Agent result: `run.py ticket ... --tokens <n> --session <builder name>`. The same name again replaces.
+    - `fix_rounds`: `run.py ticket ... --fix-round` adds one each time findings go back to a builder. Add `--fresh-builder` when a fresh builder took the round, and `fix_rounds_fresh` counts it too (audit R8).
+    - `superseded`: old reports in `reports/old/`. `run.py ticket ... --supersede` moves `reports/<id>.md` to `reports/old/<id>-<n>.md` with the next number, and sets the count from the files there, so a move made by hand still counts. No report, or `--supersede` with a move to `done`, is refused and nothing moves.
+    - All of them must be whole numbers, 0 or more, and `token_sessions` an object of names to whole numbers, or the build fails and names the field. The card does not show them.
   - The card shows `Size: 212,000 tokens`, then `, over the soft limit (200,000)` past the soft limit. Past the hard limit it shows `TOO BIG Size: ..., over the hard limit (300,000)` in red. With no size it shows `Size: <size_note>`. It shows `Handovers: n`, and from 2 on adds `Too big: split it next time`. No size, no note and no handover: nothing shows. `size` and `handovers` must be whole numbers, 0 or more, and `size_note` text, or the build fails.
 - `blocked_by`: ticket ids, or one id; shown as "waits on ...".
 - `wip_limit`: limit for the Building column. The page flags it red when more tickets are building than the limit. Stuck tickets do not count as building.
   - It may instead be one limit per model: `{"haiku": 2, "sonnet": 2, "opus": 2, "fable": 1}`. Keys are only those four models, and each value is a whole number (0 or more). Anything else fails the build. A missing `fable` means 1 (Dom 11/11: one Fable session at a time). Another missing model has no limit.
-  - With one limit per model, the Building column shows one row per model, `<model> <n> / limit <limit>`, lowest model first. A model over its limit shows red, and so does the column count. The line under the board names each model over its limit. A building ticket with no `model` counts in a `no model` row. A whole-number `wip_limit` draws as before.
+  - With one limit per model, the Building column shows one row per model, `<model> <n> / limit <limit>`, lowest model first. A model over its limit shows red, and so does the column count. The line under the board names each model over its limit. A building ticket with no `model` counts in a `no model` row. A whole-number `wip_limit` draws one line under the board, `Work in progress: <n> of <limit> building`, red past the limit.
   - `run.py ticket --state-value building` refuses, with nothing changed, a ticket whose model already has as many tickets building as its limit. It also refuses a ticket with no model, or a model not in the list above; give `--model` and `--effort` in the same call. A ticket that is already building does not count against itself. A whole-number limit refuses nothing.
 - `progress`: whole project, not just this run. `base_done` is the done count from before this run; `run.py progress` sets it once and then keeps `done = base_done + this run's done tickets`. `scope_history` is oldest first, one point per check-in; the burnup draws done as a line and scope as a step line. Without it the page draws one point from `done` and `total`. The waffle grid shows up to 100 squares (1 square = n tickets above that).
 - `stills[].image`: a relative path only, published beside the page with the Artifact `files` map. No URLs: Artifact pages block outside media, so any URL, absolute path or `..` fails the build and names the field. A still with no `image` shows "no image".
@@ -85,7 +93,7 @@ Optional list. Each is a card that links to an explainer: its own artifact, kept
 
 ## The run sheet (input to `sheet.py`, HQ #37)
 
-Not part of the run state. One JSON file per sheet, written by hand from the run records. Steps: "The run sheet" in `SKILL.md`. Sample: `tests/sheets/fake-run.json` and `examples/sample-sheet.html`.
+Not part of the run state. One JSON file per sheet, written by hand from the run records. Steps: `RUN-SHEET.md`. Sample: `tests/sheets/fake-run.json` and `examples/sample-sheet.html`.
 
 ```json
 {
@@ -101,7 +109,7 @@ Not part of the run state. One JSON file per sheet, written by hand from the run
 
 - Required: `title`, `as_of`, `written_by`, `sources`, `proven`, `traced`, `panels`. `proven` or `traced` may be empty, but not both. The page never reads the clock, so `as_of` holds the time.
 - `sources`: the run records, each by its path from the run folder. A source with `.jsonl` anywhere in it is refused, because that is a session log.
-- `check`: leave it out until someone other than the writer has checked the facts. Then `by`, `at`, `fixed` (a whole number) and `hash` are all required. `hash` is what `python sheet.py hash --sheet <file>` prints: a hash of the sheet without `check`. If anything else in the sheet changes, the hash no longer matches and the build is refused. A `by` equal to `written_by` is refused. With no `check`, the page says it is a draft, and the render check fails it.
+- `check`: leave it out until someone other than the writer has checked the facts. Then `by`, `at`, `fixed` (a whole number) and `hash` are all required. `hash` is what `python $C/sheet.py hash --sheet <file>` prints: a hash of the sheet without `check`. If anything else in the sheet changes, the hash no longer matches and the build is refused. A `by` equal to `written_by` is refused. With no `check`, the page says it is a draft, and the render check fails it.
 - `tower`: optional. It must be a claude.ai artifact link.
 - `panels`: 1 to 25, lettered from A in order. The proof panel ("What was proven") comes after them and is always there. `span` is `s12` (default), `s7` or `s5`. Put `s7` and `s5` side by side in pairs.
 - `blocks`: each one has a `kind`, either from this table or any kit kind with its `data` (table below), plus an optional `caption`, drawn under it. A kit diagram keeps its natural size or smaller. On a phone, it gets a swipe hint only when it is wider than its box. A `timeline` holds up to 10 milestones here, and it draws as a list on a phone. The never-use guard holds.
@@ -168,7 +176,7 @@ An unknown `kind` is also an error.
 
 ### Format ladder (`ladder.py`)
 
-`python ladder.py <update type>` prints the pieces to use, simplest first. In code: `ladder.pick("handoff")`.
+`python $C/ladder.py <update type>` prints the pieces to use, simplest first. In code: `ladder.pick("handoff")`.
 
 | update type | pieces |
 |---|---|

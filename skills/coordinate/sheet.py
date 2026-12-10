@@ -7,7 +7,7 @@
 build refuses a key, an email address or a computer user path, then writes nothing and deletes any older page at --out.
 hash prints the facts' hash, for check.hash. render scans the file again, and checks it at 1440 and
 375 wide (it needs Playwright, so it needs py -3.12 on this PC). Same sheet gives the same bytes: nothing here reads the
-clock. All sheet text is untrusted and is escaped. See STATE.md for the input shape and SKILL.md section 6 for the steps.
+clock. All sheet text is untrusted and is escaped. See STATE.md for the input shape and RUN-SHEET.md for the steps.
 """
 import argparse
 import hashlib

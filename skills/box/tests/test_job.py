@@ -584,6 +584,18 @@ def test_the_agent_runs_as_a_non_root_user_and_cannot_ask_a_person_anything(jw):
     assert "Finished: yes" in prompt and "$HOME/job-report.md" in prompt
 
 
+def test_the_agent_s_prompt_states_its_time_limit_as_a_number():
+    for secs, words in ((3600, "about 60 minutes"), (10800, "about 180 minutes"), (150, "about 2 minutes"),
+                        (90, "90 seconds"), (60.7, "60 seconds")):
+        cmd = job.job_command(repo=REPO, start="a" * 40, base="main", branch="box/job-x", job="do it",
+                              agent_timeout=secs)
+        head = cmd[:cmd.index('job_git="$HOME/job-repo.git"')]
+        got = subprocess.run(["bash", "-c", head + 'printf "%s" "$job_prompt"'], capture_output=True, text=True)
+        assert got.returncode == 0, got.stderr
+        assert f"You have {words} from when you start." in got.stdout, got.stdout
+        assert "stopped with no warning" in got.stdout
+
+
 def test_a_job_that_holds_every_placeholder_reaches_the_box_word_for_word():
     names = sorted(set(job.PLACEHOLDER.findall(job.SCRIPT)))
     assert {"JOB", "PROMPT", "LIMIT", "HELPER", "PR_PY", "API", "LEFTOVER", "EMPTY", "RUNNER"} <= set(names)

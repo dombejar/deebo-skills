@@ -102,7 +102,7 @@ SHARE_BACK_MAX = 5_000_000
 SHARE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}){0,9}")
 # Names Windows takes for a device, whatever follows the first dot (NUL.txt is NUL), in any case
 WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL"} | {f"{d}{n}" for d in ("COM", "LPT") for n in range(10)}
-PICK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}")  # a model or an effort, as claude takes it
+PICK_NAME = box.PICK_NAME  # a model or an effort, as claude takes it
 
 
 @dataclass(frozen=True)
@@ -272,12 +272,21 @@ The job:
 
 Commit your work with git as you go, in small commits with clear messages. Do not push and do not open a pull \
 request: when you stop, your branch is pushed and a pull request is opened for you, even if you run out of time, so \
-commit early. Never print or write any token or key.
+commit early. You have {time_left} from when you start. Then you are stopped with no warning, so leave time to \
+commit and to write your report. Never print or write any token or key.
 
 When you stop, write a short report to the file $HOME/job-report.md (outside the repo). Its first line is exactly \
 `Finished: yes` if the whole job is done, or `Finished: no` if it is not. Then say what you did, what you checked, \
 and anything left to do.
 """
+
+
+def time_words(secs: float) -> str:
+    """The agent's own time limit, as its prompt says it: whole seconds under two minutes, else whole minutes, rounded
+    down so the agent never thinks it has more time than it does (HQ #235)."""
+    secs = int(secs)
+    return f"{secs} seconds" if secs < 120 else f"about {secs // 60} minutes"
+
 
 # The one program the user `box` may run as the user `agent` (box.py's cloud-init puts it at AGENT_RUNNER_PATH, owned
 # by root, with a sudoers rule that allows only it). Everything the agent's side does is in here.
@@ -370,15 +379,12 @@ setup)
     command -v claude >/dev/null 2>&1 || { say "Claude Code is not on the path after installing it"; exit 1; }
   fi ;;
 run)
-  [ $# -ge 3 ] && [ $# -le 5 ] || { say "run takes LIMIT TOOLS PROMPT [MODEL [EFFORT]]"; exit 2; }
+  [ $# = 5 ] && [ -n "$4" ] && [ -n "$5" ] || { say "run takes LIMIT TOOLS PROMPT MODEL EFFORT"; exit 2; }
   IFS= read -r CLAUDE_CODE_OAUTH_TOKEN || true
   export CLAUDE_CODE_OAUTH_TOKEN
   export PYTHONDONTWRITEBYTECODE=1  # no __pycache__ in the repo or the shared folder (HQ #225)
   cd "$repo" || { say "the repo folder is gone"; exit 1; }
-  pick=()
-  [ -n "${4:-}" ] && pick+=(--model "$4")
-  [ -n "${5:-}" ] && pick+=(--effort "$5")
-  exec timeout -k 30 "$1" claude -p "$3" --allowedTools "$2" --disallowedTools AskUserQuestion "${pick[@]}" </dev/null ;;
+  exec timeout -k 30 "$1" claude -p "$3" --allowedTools "$2" --disallowedTools AskUserQuestion --model "$4" --effort "$5" </dev/null ;;
 save)
   [ $# = 7 ] || { say "save takes REPORT OUT OUT2 START SUBJECT JOIN MAX"; exit 2; }
   report=$1 out=$2 out2=$3 start=$4 subject=$5 join=$6 max=$7 code=0 tip=
@@ -742,7 +748,7 @@ if [ -n "$job_issue" ]; then
   job_feed=$!
 fi
 
-say "agent starting as the user agent, for up to $job_limit s"
+say "agent starting as the user agent, for up to $job_limit s, model $job_model, effort $job_effort"
 printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | agent_step "$((job_limit + @@RUN_EXTRA@@))" run "$job_limit" "$job_tools" "$job_prompt" "$job_model" "$job_effort"
 job_exit=$?
 say "agent stopped (exit $job_exit)"
@@ -842,20 +848,24 @@ def job_command(*, repo: str, start: str, base: str, branch: str, job: str, agen
                 setup_timeout: float | None = None, git_base: str = GIT, api_base: str = API,
                 pause: float = RETRY_PAUSE, back_max: int = BUNDLE_BACK_MAX, limits: Limits = LIMITS,
                 out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES, share_path: str = "",
-                model: str = "", effort: str = "", issue: str = "") -> str:
+                model: str = box.MODEL, effort: str = box.EFFORT, issue: str = "") -> str:
     """The script the box runs. It holds no secret. Every @@NAME@@ in SCRIPT is replaced in one pass, so a marker
     inside a value (the job may quote one) is left as it is. setup_timeout is the box's time past the agent's own
     (default: limits.budget()); the last push try ends limits.tail() before that runs out. share_path: where the
-    shared folder goes on the box, or "" for none (HQ #216). model, effort: claude's, or "" for its own. issue: the
+    shared folder goes on the box, or "" for none (HQ #216). model, effort: claude's, always named (HQ #238). issue: the
     ticket's issue number in the repo, which the box reads and keeps fresh for the agent (HQ #225), or "" for none."""
     if issue and not re.fullmatch(r"[1-9][0-9]{0,8}", issue):
         raise ValueError("--issue %r is not an issue number" % issue)
+    for what, value in (("model", model), ("effort", effort)):
+        if not PICK_NAME.fullmatch(value or ""):
+            raise ValueError("%r is not a %s name" % (value, what))
     if setup_timeout is None:
         setup_timeout = limits.budget(pause)
     values = {
         "REPO": repo, "URL": f"{git_base.rstrip('/')}/{repo}.git",
         "GIT_HOST": urllib.parse.urlsplit(git_base).hostname or "", "START": start, "BASE": base, "BRANCH": branch,
-        "JOB": job, "PROMPT": PROMPT.format(repo=repo, start=start, branch=branch, job=job.strip())
+        "JOB": job, "PROMPT": PROMPT.format(repo=repo, start=start, branch=branch, job=job.strip(),
+                                            time_left=time_words(agent_timeout))
         + (ISSUE_NOTE.format(issue=issue, repo=repo, path=ISSUE_PATH, every=ISSUE_EVERY) if issue else ""),
         "LIMIT": str(int(agent_timeout)), "API": api_base, "HELPER": CREDENTIAL_HELPER, "PR_PY": PR_PY,
         "RUNNER": AGENT_RUNNER_PATH, "TOOLS": AGENT_TOOLS, "LEFTOVER": LEFTOVER_SUBJECT, "EMPTY": EMPTY_SUBJECT,
@@ -1032,12 +1042,13 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
             git_base: str = GIT, api_base: str = API, retry_pause: float = RETRY_PAUSE, save_dir: Path | None = None,
             limits: Limits = LIMITS, out_max: int = OUT_MAX_BYTES, free_min: int = FREE_MIN_BYTES,
             box_opts: dict | None = None, out=None, err=None, now: datetime | None = None,
-            share: Path | None = None, share_path: str = SHARE_PATH, model: str | None = None,
-            effort: str | None = None, issue: int | None = None) -> JobResult:
+            share: Path | None = None, share_path: str = SHARE_PATH, model: str = box.MODEL,
+            effort: str = box.EFFORT, issue: int | None = None) -> JobResult:
     """Check with GitHub, then rent a box that does the job and opens the pull request, then delete the box.
     Raises JobRefused before anything is rented; after that it never raises for a failed step.
     share (HQ #216): a folder here that reaches the box at share_path before the agent starts; the files the agent
-    adds to it come back into it. model, effort: passed to claude on the box. issue (HQ #225): the ticket's issue number
+    adds to it come back into it. model, effort: passed to claude on the box, always (HQ #238: default box.MODEL and
+    box.EFFORT, never Claude Code's default of the day); the first line out names them. issue (HQ #225): the ticket's issue number
     in the repo; the box reads it with its comments, keeps it fresh for the agent, and refuses to start without it."""
     out = out or sys.stdout
     check_names(repo, commit, base)
@@ -1046,7 +1057,7 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
         raise JobRefused(f"not set: {', '.join(missing)}")
     check_job(text)
     for what, value in (("model", model), ("effort", effort)):
-        if value is not None and not PICK_NAME.fullmatch(value):
+        if not PICK_NAME.fullmatch(value or ""):
             raise JobRefused(f"{value!r} is not a {what} name")
     if branch is not None and (not REF_NAME.fullmatch(branch) or ".." in branch):
         raise JobRefused(f"{branch!r} is not a branch name")
@@ -1069,7 +1080,7 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
     opts["limit"] = box_limit(agent_timeout, setup_timeout, opts)
     sizes = dict(agent_timeout=agent_timeout, setup_timeout=setup_timeout, git_base=git_base, api_base=api_base,
                  pause=retry_pause, limits=limits, out_max=out_max, free_min=free_min,
-                 share_path=share_path if share is not None else "", model=model or "", effort=effort or "",
+                 share_path=share_path if share is not None else "", model=model, effort=effort,
                  issue=str(issue) if issue else "")
     # The size, before GitHub is asked: the script's size does not depend on the answers but for the sha's length.
     probe = job_command(repo=repo, start="0" * 40, base=base or "main", branch=branch, job=text, **sizes)
@@ -1085,6 +1096,11 @@ def run_job(repo: str, commit: str, text: str, *, github: GitHub, secrets: dict[
         opts["files"] = files
     if err is not None:
         opts["err"] = err
+    try:  # HQ #238: the run's first line names what the agent runs at
+        out.write(f"job: model={model} effort={effort}\n")
+        out.flush()
+    except (OSError, ValueError):
+        pass
     res = box.run_box(command, **opts)
 
     got = read_markers(res.output)
@@ -1162,8 +1178,8 @@ def main(argv: list[str] | None = None) -> int:
                     "user, key, known_hosts, label (HQ #216)")
     ap.add_argument("--stop-file", type=Path, help="a file whose appearing stops the job and deletes the box "
                     "(default: stop in the --expose folder); the stop for a job that no signal reaches (HQ #216)")
-    ap.add_argument("--model", help="claude's model on the box")
-    ap.add_argument("--effort", help="claude's effort on the box")
+    ap.add_argument("--model", default=box.MODEL, help=f"claude's model on the box (default {box.MODEL})")
+    ap.add_argument("--effort", default=box.EFFORT, help=f"claude's effort on the box (default {box.EFFORT})")
     ap.add_argument("--issue", type=int, help="the ticket's issue number in --repo: the box reads it and its comments "
                     "and keeps them fresh for the agent at %s (HQ #225)" % ISSUE_PATH)
     box.add_package_options(ap)

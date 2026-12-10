@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Made-up board</title></head>
+<body>
+<h1>Made-up board</h1>
+<label>Name <input id="who" aria-label="Name"></label>
+<button id="open" type="button">Open the board</button>
+<p id="welcome"></p>
+<button id="note" type="button">Open the note</button>
+<p id="page" hidden>Page 1 of 3</p>
+<button id="send" type="button">Send</button>
+<script>
+function showWelcome() {
+  var name = document.getElementById("who").value;
+  var p = document.getElementById("welcome");
+  p.textContent = "";
+  if (!name) return;
+  p.append("Welcome, ");
+  var span = document.createElement("span");
+  span.setAttribute("data-wt-mask", "");
+  span.textContent = name;
+  span.style.display = "inline-block";
+  span.style.minWidth = "8em";
+  span.style.minHeight = "1.2em";
+  p.append(span);
+}
+document.getElementById("who").addEventListener("input", showWelcome);
+document.getElementById("open").addEventListener("click", showWelcome);
+document.getElementById("note").addEventListener("click", function () {
+  document.getElementById("page").hidden = false;
+});
+document.getElementById("send").addEventListener("click", function () {});
+</script>
+</body>
+</html>

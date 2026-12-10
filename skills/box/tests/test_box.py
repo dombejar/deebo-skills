@@ -413,8 +413,40 @@ def test_the_agent_mode_passes_its_token_as_a_secret(monkeypatch):
     assert box.main(["agent", "--prompt", "say 'hi'"]) == 0
     assert seen["secrets"] == {"CLAUDE_CODE_OAUTH_TOKEN": "fake-oauth-not-real"}
     assert "fake-oauth-not-real" not in seen["command"]
-    assert "claude -p 'say '\"'\"'hi'\"'\"'' --allowedTools Bash" in seen["command"]
+    assert ("claude -p 'say '\"'\"'hi'\"'\"'' --allowedTools Bash --model opus --effort medium"
+            in seen["command"])
     assert "https://claude.ai/install.sh" in seen["command"]
+
+
+def _agent_world(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(box.shutil, "which", lambda t: "/usr/bin/" + t)
+    monkeypatch.setenv("VULTR_API_KEY", "fake-key-not-real")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fake-oauth-not-real")
+
+    def fake_run(command, **kw):
+        seen.update(kw, command=command)
+        return box.Result(code=0, output="", gone=True, label=LABEL, box_id="x")
+    monkeypatch.setattr(box, "run_box", fake_run)
+    return seen
+
+
+def test_the_agent_mode_names_its_model_and_effort_on_its_first_log_line(monkeypatch, capsys):
+    # HQ #238: the agent mode never runs at Claude Code's default of the day
+    seen = _agent_world(monkeypatch)
+    assert box.main(["agent", "--prompt", "hi"]) == 0
+    assert capsys.readouterr().err.splitlines()[0] == "box: agent model=opus effort=medium"
+    assert seen["command"].rstrip().endswith("--model opus --effort medium")
+    assert box.main(["agent", "--prompt", "hi", "--model", "sonnet", "--effort", "low"]) == 0
+    assert capsys.readouterr().err.splitlines()[0] == "box: agent model=sonnet effort=low"
+    assert seen["command"].rstrip().endswith("--model sonnet --effort low")
+
+
+@pytest.mark.parametrize("pick", [["--model", "opus; rm -rf /"], ["--effort=--x"], ["--model", ""]])
+def test_the_agent_mode_refuses_an_odd_model_or_effort_before_renting(monkeypatch, capsys, pick):
+    seen = _agent_world(monkeypatch)
+    assert box.main(["agent", "--prompt", "hi", *pick]) == 2
+    assert "command" not in seen and "Nothing was rented" in capsys.readouterr().err
 
 
 def test_the_box_refuses_to_run_the_command_as_root(world):

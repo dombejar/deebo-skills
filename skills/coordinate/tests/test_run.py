@@ -21,10 +21,16 @@ def run(*args, env=None):
     return subprocess.run([sys.executable, str(RUN)] + [str(a) for a in args], capture_output=True, text=True, env=env)
 
 
-def row(tokens=(0, 0, 0, 0), id="m1", **extra):
+def row(tokens=(0, 0, 0, 0), id="m1", model="claude-opus-5-5", **extra):
     """A transcript row: tokens are input, cache creation, cache read, output."""
     usage = dict(zip(("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"), tokens))
-    return {"type": "assistant", "message": {"id": id, "usage": usage}, **extra}
+    message = {"id": id, "usage": usage}
+    if model is not None:
+        message["model"] = model
+    return {"type": "assistant", "message": message, **extra}
+
+
+LIMIT = " limit=500000 model=claude-opus-5-5 window=1000000"
 
 
 class SizeTests(unittest.TestCase):
@@ -56,40 +62,40 @@ class SizeTests(unittest.TestCase):
 
     def test_context_is_the_last_row_with_its_output_and_total_adds_every_message(self):
         self.assertEqual(self.counts([row((10, 20, 30, 5), "m1"), row((1, 2, 100, 7), "m2")]),
-                         "context=110 total=175 fresh=45")
+                         "context=110 total=175 fresh=45" + LIMIT)
 
     def test_a_streamed_message_counts_once_and_its_last_row_wins(self):
         self.assertEqual(self.counts([row((10, 0, 100, 1), "m1"), row((10, 0, 100, 40), "m1")]),
-                         "context=150 total=150 fresh=50")
+                         "context=150 total=150 fresh=50" + LIMIT)
 
     def test_a_split_lowers_total_and_raises_fresh(self):
         # one window that grows, against the same work in two windows: why the comparison needs both counts
         one = [row((0, 100, 1000 * i, 10), "m%d" % i) for i in range(6)]
         half = [(0, 500, 0, 10), (0, 100, 500, 10), (0, 100, 600, 10)]
         two = [row(t, "m%d" % i) for i, t in enumerate(half * 2)]
-        self.assertEqual(self.counts(one), "context=5110 total=15660 fresh=660")
-        self.assertEqual(self.counts(two), "context=710 total=3660 fresh=1460")
+        self.assertEqual(self.counts(one), "context=5110 total=15660 fresh=660" + LIMIT)
+        self.assertEqual(self.counts(two), "context=710 total=3660 fresh=1460" + LIMIT)
 
     def test_subagent_rows_and_other_row_types_do_not_count(self):
         self.assertEqual(self.counts([row((1, 0, 0, 1), "m1"), row((500, 0, 0, 500), "m2", isSidechain=True),
                                       {"type": "user", "message": {"usage": {"input_tokens": 900, "output_tokens": 900}}},
                                       {"type": "user", "message": "a string, not a dict"},
                                       {"type": "summary"}]),
-                         "context=2 total=2 fresh=2")
+                         "context=2 total=2 fresh=2" + LIMIT)
 
     def test_the_fuller_copy_wins_when_a_session_has_two_transcripts(self):
         full = [row((1, 0, 0, 1), "m1"), row((2, 0, 0, 2), "m2")]
         r = self.size(full, newer_copy=full[:1])
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=4 total=6 fresh=6"), r.stderr)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=4 total=6 fresh=6" + LIMIT), r.stderr)
 
     def test_rows_with_no_tokens_do_not_become_the_context(self):
         # an error reply writes a row of zeros after the real one
         self.assertEqual(self.counts([row((10, 0, 90, 5), "m1"), row((0, 0, 0, 0), "m2"), {"type": "assistant", "message": {"id": "m3"}}]),
-                         "context=105 total=105 fresh=15")
+                         "context=105 total=105 fresh=15" + LIMIT)
 
     def test_rows_with_no_id_each_count(self):
         self.assertEqual(self.counts([row((1, 0, 0, 0), None), row((2, 0, 0, 0), None)]),
-                         "context=2 total=3 fresh=3")
+                         "context=2 total=3 fresh=3" + LIMIT)
 
     def test_a_row_with_a_missing_field_fails_rather_than_read_low(self):
         bad = row((5, 0, 0, 1), "m2")
@@ -128,6 +134,47 @@ class SizeTests(unittest.TestCase):
             self.assertIn("run.py:", r.stderr, name)
             self.assertNotIn("Traceback", r.stderr, name)
 
+    def test_the_limit_is_half_the_window_and_names_the_model(self):
+        opus = row((10, 0, 0, 0), model="claude-opus-5-5")
+        older = row((10, 0, 0, 0), model="claude-sonnet-4-5")
+        alias = row((10, 0, 0, 0), model="opus")
+        self.assertEqual(self.counts([opus]), "context=10 total=10 fresh=10" + LIMIT)
+        self.assertEqual(self.counts([alias]), "context=10 total=10 fresh=10 limit=500000 model=opus window=1000000")
+        self.assertEqual(
+            self.counts([older]),
+            "context=10 total=10 fresh=10 limit=100000 model=claude-sonnet-4-5 window=200000",
+        )
+        self.assertNotEqual(
+            self.counts([opus]).split("limit=")[1],
+            self.counts([older]).split("limit=")[1],
+        )
+
+    def test_a_dated_snapshot_of_a_known_name_is_unknown(self):
+        for model in ("claude-opus-4-5-19990101", "claude-opus-4-6-20260101", "claude-opus-5-5-99999999", "claude-opus-5-5-20260101", "claude-sonnet-4-5-20250929"):
+            r = self.size([row((10, 0, 0, 0), model=model)])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "context=10 total=10 fresh=10 limit=none model=%s" % model)
+            self.assertNotIn("window=", r.stdout)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_an_unknown_model_prints_limit_none(self):
+        for model in ("not-a-model", "claude-sonnet-6-0-20261201", "claude-notamodel-99-99-20261201"):
+            r = self.size([row((10, 0, 0, 0), model=model)])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "context=10 total=10 fresh=10 limit=none model=%s" % model)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_a_transcript_with_no_model_prints_limit_none(self):
+        r = self.size([row((10, 0, 0, 0), model=None)])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "context=10 total=10 fresh=10 limit=none model=none")
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_the_old_fixed_handover_cap_is_not_in_run_py(self):
+        text = RUN.read_text(encoding="utf-8")
+        for token in ("250k", "250_000", "250000", "250,000", "A dated snapshot of one of these ids uses the same window"):
+            self.assertNotIn(token, text, token)
+
 
 class BuilderSizeTests(unittest.TestCase):
     """HQ #23: a builder's size, read from the newest session in its worktree, judged against the run's limits and recorded on its ticket."""
@@ -148,9 +195,9 @@ class BuilderSizeTests(unittest.TestCase):
     def tearDown(self):
         self._t.cleanup()
 
-    def session(self, name, context, age=0):
+    def session(self, name, context, age=0, model="claude-opus-5-5"):
         f = self.folder / (name + ".jsonl")
-        f.write_text(json.dumps(row((context, 0, 0, 0))) + "\n", encoding="utf-8")
+        f.write_text(json.dumps(row((context, 0, 0, 0), model=model)) + "\n", encoding="utf-8")
         os.utime(f, (time.time() - age, time.time() - age))
 
     def size(self, *args):
@@ -163,23 +210,55 @@ class BuilderSizeTests(unittest.TestCase):
         self.session("old-builder", 500, age=600)
         self.session("fresh-builder", 30)
         r = self.size()
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=30 total=30 fresh=30"), r.stderr)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=30 total=30 fresh=30" + LIMIT), r.stderr)
 
     def test_with_state_it_says_ok_soft_or_hard_and_writes_nothing_without_id(self):
         before = self.sp.read_bytes()
         for context, word in ((100, "ok"), (101, "soft"), (200, "soft"), (201, "hard")):
             self.session("b", context)
             r = self.size("--state", self.sp)
-            self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=%d total=%d fresh=%d over=%s" % (context, context, context, word)), r.stderr)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=%d total=%d fresh=%d%s over=%s" % (context, context, context, LIMIT, word)), r.stderr)
         self.assertEqual(self.sp.read_bytes(), before)
         self.assertFalse((self.d / "page.html").exists())
 
     def test_with_id_it_records_the_size_and_draws_it(self):
         self.session("b", 250)
         r = self.size("--state", self.sp, "--id", "t-9")
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=250 total=250 fresh=250 over=hard"), r.stderr)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "context=250 total=250 fresh=250%s over=hard" % LIMIT), r.stderr)
         self.assertEqual(self.ticket()["size"], 250)
         self.assertNotIn("size_note", self.ticket())  # a real number replaces the stand-in
+        self.assertIn("<b>TOO BIG</b> Size: 250 tokens, over the hard limit (200)", (self.d / "page.html").read_text(encoding="utf-8"))
+
+    def test_an_unknown_model_still_records_the_builder_size(self):
+        for model, shown in (("claude-opus-5-5-99999999", "claude-opus-5-5-99999999"), (None, "none")):
+            self.sp.write_text(json.dumps({"builder_limits": {"soft": 100, "hard": 200},
+                                           "tickets": [{"id": "t-9", "title": "Fake", "state": "building", "size_note": "40 min"}]}), encoding="utf-8")
+            self.session("b", 40, model=model)
+            before = json.loads(self.sp.read_text(encoding="utf-8"))
+            r = self.size("--state", self.sp, "--id", "t-9")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "context=40 total=40 fresh=40 limit=none model=%s over=ok" % shown)
+            got = json.loads(self.sp.read_text(encoding="utf-8"))
+            self.assertEqual(got["builder_limits"], before["builder_limits"])
+            self.assertEqual(got["tickets"][0]["id"], "t-9")
+            self.assertEqual(got["tickets"][0]["title"], "Fake")
+            self.assertEqual(got["tickets"][0]["state"], "building")
+            self.assertEqual(got["tickets"][0]["size"], 40)
+            self.assertNotIn("size_note", got["tickets"][0])
+            page = (self.d / "page.html").read_text(encoding="utf-8")
+            self.assertIn("Size: 40 tokens", page)
+            self.assertNotIn("Traceback", page)
+            self.assertNotIn("over the", page)
+
+    def test_an_unknown_model_above_the_hard_limit_is_still_too_big(self):
+        self.session("b", 250, model="claude-opus-5-5-20260101")
+        r = self.size("--state", self.sp, "--id", "t-9")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(
+            r.stdout.strip(),
+            "context=250 total=250 fresh=250 limit=none model=claude-opus-5-5-20260101 over=hard",
+        )
+        self.assertEqual(self.ticket()["size"], 250)
         self.assertIn("<b>TOO BIG</b> Size: 250 tokens, over the hard limit (200)", (self.d / "page.html").read_text(encoding="utf-8"))
 
     def test_refusals_change_nothing(self):
@@ -351,8 +430,9 @@ class ReportTests(unittest.TestCase):
 
     def test_template_routing_table_is_5_rows_of_4_cells(self):
         text = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
+        table = text.split("| Role |", 1)[1].split("\n\n", 1)[0]  # the standing-gate table follows it
         rows = [[c.strip() for c in l.strip().strip("|").split("|")]
-                for l in text.splitlines() if l.startswith("|")]
+                for l in ("| Role |" + table).splitlines() if l.startswith("|")]
         self.assertEqual(rows[0], ["Role", "Floor", "Default", "Ceiling"])
         body = rows[2:]
         self.assertEqual(len(body), 5)

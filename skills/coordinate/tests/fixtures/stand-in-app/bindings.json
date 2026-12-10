@@ -1,0 +1,26 @@
+{
+  "data": [
+    "Test Person 01"
+  ],
+  "events": {
+    "sign_in": {
+      "do": "fill",
+      "role": "textbox",
+      "name": "Name",
+      "value": "Test Person 01",
+      "caption": "Type the made-up name"
+    },
+    "read": {
+      "do": "click",
+      "role": "button",
+      "name": "Open the note",
+      "caption": "Open the three-page note"
+    },
+    "send": {
+      "do": "click",
+      "role": "button",
+      "name": "Send",
+      "caption": "Press Send"
+    }
+  }
+}

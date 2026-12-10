@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"do": "goto", "url": "/", "caption": "Open the board"},
+    {"do": "click", "role": "button", "name": "Open the note", "caption": "Open the three-page note"}
+  ]
+}

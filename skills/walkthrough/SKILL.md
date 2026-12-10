@@ -1,6 +1,6 @@
 ---
 name: walkthrough
-description: "Click through an app like a person and report pass or fail for each step, with a screenshot where it got stuck. Test, video (captions, pointer, click rings, sped-up waits), voice, review-pack and explainer (animated narrated diagram from a script) modes are built, plus two ways to record a site the user signs into: sign in once and run hidden (`login`, `--auth`), or browser-panel (recorded in the Claude browser pane). Test mode can run at phone size, tap, time each step, hold a request, wait for a part to be gone, save frames after each click, and run with reduced motion. Map mode runs the entries a ticket names by calling the driver the builder also runs. Test mode can run a chart path through a bindings file by calling that same driver. Explainer mode can draw a house chart."
+description: "Use to click through an app like a person and report pass or fail for each step, with a screenshot where it got stuck. Also records videos and voice-overs, builds review packs and animated explainers, and runs a ticket's mapped entries or a chart path."
 ---
 
 # Walkthrough
