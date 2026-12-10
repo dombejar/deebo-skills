@@ -238,3 +238,16 @@ class WindowsBuilder(RemoteBuilder):
         with self.assertRaises(SystemExit):
             self.cli("start", "--machine", "studio", "--run", self.run_dir, "--id", "t-1", "--worktree", self.root / "wt",
                      "--brief", self.brief, "--launcher", "claude-fake", "--model", "opus|x", "--effort", "high")
+
+
+class BriefCheck(unittest.TestCase):
+    """HQ #225: a stray non-English word in a brief template is refused before anything starts."""
+
+    def test_a_stray_word_is_refused_and_names_its_line(self):
+        import run
+        self.assertEqual(run.stray_words("Run every other line here.\nCafé, naïve — fine “quotes”.\n"), [])
+        probs = run.stray_words("ok\nRun every other 纪律 line here\n")
+        self.assertEqual(len(probs), 1)
+        self.assertIn("line 2", probs[0])
+        with self.assertRaises(ValueError):
+            run.check_brief("Сделай это")

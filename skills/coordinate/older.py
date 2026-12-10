@@ -324,3 +324,37 @@ def report_problems(feel, older, changed=None):
     if extra:
         problems.append("Older lists %s, which Feel does not mark older" % ", ".join(extra))
     return problems
+
+
+FEEL_AT = re.compile(r"^Feel\s*:")
+OLDER_AT = re.compile(r"^Older\s*:")
+
+
+def write_report(path, feel, older_line):
+    """Put the Feel line, and the Older line when Feel marks older, into a report file, in place of any there (HQ #225:
+    builders pasting them by hand was the most common report refusal). Feel goes where the report's Feel line is, else
+    at the end; Older goes right after it. With no older mark, an Older line there is removed."""
+    p = Path(path)
+    text = p.read_text(encoding="utf-8-sig")
+    if "\n" in feel or "\n" in older_line:
+        raise ValueError("a Feel or Older line holds a line break")
+    if not feel.startswith("Feel:"):
+        feel = "Feel: " + feel
+    marks = "| older (" in feel
+    out, placed = [], False
+    for line in text.splitlines():
+        if FEEL_AT.match(line):
+            if not placed:
+                out.append(feel)
+                if marks:
+                    out.append(older_line)
+                placed = True
+            continue
+        if OLDER_AT.match(line):
+            continue
+        out.append(line)
+    if not placed:
+        out += [feel] + ([older_line] if marks else [])
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.replace(tmp, p)

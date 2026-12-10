@@ -27,7 +27,7 @@ import argparse, os, sys, time
 from pathlib import Path
 ap = argparse.ArgumentParser()
 for name in ("--repo", "--commit", "--base", "--job-file", "--share", "--expose", "--branch", "--model", "--effort",
-             "--timeout", "--plan"):
+             "--timeout", "--plan", "--issue"):
     ap.add_argument(name)
 ap.add_argument("--package", action="append")
 a = ap.parse_args()
@@ -211,6 +211,13 @@ class BoxBuilder(unittest.TestCase):
         st = self.status()
         self.assertIn("\nplan=vc2-4c-8gb\n", st)
         self.assertIn("\npackages=libcairo2 libnss3 libgbm1 libasound2t64\n", st)
+
+    def test_an_issue_number_reaches_job_py(self):
+        # HQ #225: the box reads the ticket and its comments itself
+        self.start("--issue", "225")
+        self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
+        argv = (self.world / "job-argv.txt").read_text().split("\0")
+        self.assertEqual(argv[argv.index("--issue") + 1], "225")
 
     def test_a_bad_package_name_or_plan_is_refused_before_job_py_starts(self):
         for extra, said in ((("--package", "libnss3;reboot"), "not a plain package name"),
