@@ -140,6 +140,9 @@ class RemoteBuilder(unittest.TestCase):
         r = subprocess.run([BASH, "-c", '%s -I "$0/scripts/run.py" pick --rules "$0/BUILD-RULES.md" --model opus --effort high' % sys.executable, self.mirror],
                            capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "pick ok", r.stderr)
+        # tier.py runs there too, with project.py beside it, so the report's Test line can name its tier (HQ #225)
+        r = subprocess.run([BASH, "-c", '%s -I "$0/scripts/tier.py" --help' % sys.executable, self.mirror], capture_output=True, text=True)
+        self.assertIn("usage: tier.py", r.stdout, r.stderr)
 
         with self.assertRaises(SystemExit) as e:  # one builder per id at a time
             self.start()
