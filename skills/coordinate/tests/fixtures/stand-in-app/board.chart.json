@@ -1,0 +1,42 @@
+{
+  "id": "board",
+  "description": "How a made-up board opens",
+  "initial": "closed",
+  "states": {
+    "closed": {
+      "description": "The board is closed",
+      "on": {
+        "sign_in": {
+          "target": "welcome",
+          "description": "Open the board as the made-up person"
+        }
+      }
+    },
+    "welcome": {
+      "description": "Welcome, Test Person 01",
+      "on": {
+        "read": {
+          "target": "reading",
+          "description": "Open the three-page note"
+        },
+        "send": {
+          "target": "sent",
+          "description": "Send the note"
+        }
+      }
+    },
+    "reading": {
+      "type": "final",
+      "description": "Page 1 of 3"
+    },
+    "sent": {
+      "type": "final",
+      "description": "Sent!"
+    }
+  },
+  "coverage": [
+    "app/sign_in.py",
+    "app/note.py"
+  ],
+  "confirmed": "0123456789abcdef0123456789abcdef01234567"
+}

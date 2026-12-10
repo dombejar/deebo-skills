@@ -1,6 +1,6 @@
 # Run state (input to `page.py`)
 
-`python skills/coordinate/page.py build --state run-state.json --out page.html`
+`python $C/page.py build --state run-state.json --out page.html` (`$C` is the coordinate skill's folder in the plugin, the folder that holds this file)
 
 One JSON object. Every key is optional except where noted; missing keys give an empty section. All text is escaped on output, so write plain text (near-ASD-STE100: short sentences, one idea each). Same state gives a byte-identical page. The page never reads the clock, so put times in the state.
 
@@ -61,7 +61,7 @@ One JSON object. Every key is optional except where noted; missing keys give an 
 - `blocked_by`: ticket ids, or one id; shown as "waits on ...".
 - `wip_limit`: limit for the Building column. The page flags it red when more tickets are building than the limit. Stuck tickets do not count as building.
   - It may instead be one limit per model: `{"haiku": 2, "sonnet": 2, "opus": 2, "fable": 1}`. Keys are only those four models, and each value is a whole number (0 or more). Anything else fails the build. A missing `fable` means 1 (Dom 11/11: one Fable session at a time). Another missing model has no limit.
-  - With one limit per model, the Building column shows one row per model, `<model> <n> / limit <limit>`, lowest model first. A model over its limit shows red, and so does the column count. The line under the board names each model over its limit. A building ticket with no `model` counts in a `no model` row. A whole-number `wip_limit` draws as before.
+  - With one limit per model, the Building column shows one row per model, `<model> <n> / limit <limit>`, lowest model first. A model over its limit shows red, and so does the column count. The line under the board names each model over its limit. A building ticket with no `model` counts in a `no model` row. A whole-number `wip_limit` draws one line under the board, `Work in progress: <n> of <limit> building`, red past the limit.
   - `run.py ticket --state-value building` refuses, with nothing changed, a ticket whose model already has as many tickets building as its limit. It also refuses a ticket with no model, or a model not in the list above; give `--model` and `--effort` in the same call. A ticket that is already building does not count against itself. A whole-number limit refuses nothing.
 - `progress`: whole project, not just this run. `base_done` is the done count from before this run; `run.py progress` sets it once and then keeps `done = base_done + this run's done tickets`. `scope_history` is oldest first, one point per check-in; the burnup draws done as a line and scope as a step line. Without it the page draws one point from `done` and `total`. The waffle grid shows up to 100 squares (1 square = n tickets above that).
 - `stills[].image`: a relative path only, published beside the page with the Artifact `files` map. No URLs: Artifact pages block outside media, so any URL, absolute path or `..` fails the build and names the field. A still with no `image` shows "no image".
@@ -101,7 +101,7 @@ Not part of the run state. One JSON file per sheet, written by hand from the run
 
 - Required: `title`, `as_of`, `written_by`, `sources`, `proven`, `traced`, `panels`. `proven` or `traced` may be empty, but not both. The page never reads the clock, so `as_of` holds the time.
 - `sources`: the run records, each by its path from the run folder. A source with `.jsonl` anywhere in it is refused, because that is a session log.
-- `check`: leave it out until someone other than the writer has checked the facts. Then `by`, `at`, `fixed` (a whole number) and `hash` are all required. `hash` is what `python sheet.py hash --sheet <file>` prints: a hash of the sheet without `check`. If anything else in the sheet changes, the hash no longer matches and the build is refused. A `by` equal to `written_by` is refused. With no `check`, the page says it is a draft, and the render check fails it.
+- `check`: leave it out until someone other than the writer has checked the facts. Then `by`, `at`, `fixed` (a whole number) and `hash` are all required. `hash` is what `python $C/sheet.py hash --sheet <file>` prints: a hash of the sheet without `check`. If anything else in the sheet changes, the hash no longer matches and the build is refused. A `by` equal to `written_by` is refused. With no `check`, the page says it is a draft, and the render check fails it.
 - `tower`: optional. It must be a claude.ai artifact link.
 - `panels`: 1 to 25, lettered from A in order. The proof panel ("What was proven") comes after them and is always there. `span` is `s12` (default), `s7` or `s5`. Put `s7` and `s5` side by side in pairs.
 - `blocks`: each one has a `kind`, either from this table or any kit kind with its `data` (table below), plus an optional `caption`, drawn under it. A kit diagram keeps its natural size or smaller. On a phone, it gets a swipe hint only when it is wider than its box. A `timeline` holds up to 10 milestones here, and it draws as a list on a phone. The never-use guard holds.
@@ -168,7 +168,7 @@ An unknown `kind` is also an error.
 
 ### Format ladder (`ladder.py`)
 
-`python ladder.py <update type>` prints the pieces to use, simplest first. In code: `ladder.pick("handoff")`.
+`python $C/ladder.py <update type>` prints the pieces to use, simplest first. In code: `ladder.pick("handoff")`.
 
 | update type | pieces |
 |---|---|

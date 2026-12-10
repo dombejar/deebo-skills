@@ -203,10 +203,10 @@ class OldRules(unittest.TestCase):
 class Template(unittest.TestCase):
     def test_the_template_names_the_check_command_and_the_older_mark(self):
         text = RULES.read_text(encoding="utf-8")
-        self.assertIn("python ui-ux/check.py", text)
+        self.assertIn("`ui-ux/check.py` at the plugin's root", text)
         self.assertIn("Feel:", text)
         self.assertIn("older (", text)
-        self.assertIn("python <plugin folder>/ui-ux/check.py", text)
+        self.assertIn("python <coordinate scripts>/../../ui-ux/check.py", text)
         shape = text.split("## Report", 1)[1]
         feel = next(l for l in shape.splitlines() if l.startswith("Feel:"))
         self.assertIn("screen changes only", feel)

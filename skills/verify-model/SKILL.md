@@ -13,11 +13,12 @@ python -I $SKILL_DIR/verify.py --home "$CHARTS_HOME"
 
 Read the result in plain words. A pass covers this model. It does not cover the whole coordinator.
 
-Covered files, from chart `ticket` (paths are relative to the tree that holds the coordinate skill):
+Covered files, from the `coverage` field of chart `ticket` (paths are relative to the HQ checkout, `$HQ_ROOT`):
 
-- `page.py` in the coordinate skill
-- `STATE.md` in the coordinate skill
-- `SKILL.md` in the coordinate skill
+- `skills/coordinate/page.py`
+- `skills/coordinate/STATE.md`
+
+Those are HQ's copies of the two files, which HQ's own check still runs. The chart covers no file in this plugin.
 
 The model files are `ticket.tla`, `ticket.cfg`, and `ticket.trace.json` under the charts home, plus `$SKILL_DIR/verify.py`. A change to a covered file or a model file is the time to run the command.
 
@@ -37,7 +38,7 @@ Read the result in plain words. A pass checks the design #97 must meet. It is no
 
 Covered file, the prose this model was read against:
 
-- the coordinate skill's `SKILL.md`
+- `skills/coordinate/SKILL.md` in this plugin (the coordinate skill's `SKILL.md`). HQ has no copy of it now. The last-confirmed commit below is an HQ commit, from before the file moved here.
 
 The model files are `succession.tla` and `succession.cfg` under the charts home, plus `$SKILL_DIR/verify.py`. A change to that prose or a model file is the time to run the command.
 

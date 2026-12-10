@@ -110,6 +110,15 @@ class OneScreenIsTierTwo(TierCase):
         self.assertIn("Click tests: read-note", lines)
         self.assertTrue(any("driver.py --map" in l and "--entries read-note" in l for l in lines), res.stdout)
 
+    def test_the_driver_command_opens_from_any_folder(self):
+        res = run_tier("--project", APP, "--diff", self.changed("site/note.js"))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        line = next(l for l in res.stdout.splitlines() if l.startswith("Driver: "))
+        script = Path(line.split()[3])
+        self.assertTrue(script.is_absolute(), line)
+        self.assertEqual(script.name, "driver.py")
+        self.assertTrue(script.is_file(), line)
+
     def test_style_and_one_screen_is_still_tier_two(self):
         self.assertEqual(self.tier_of("site/style.css", "site/note.html")["tier"], 2)
 

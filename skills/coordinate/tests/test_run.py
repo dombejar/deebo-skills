@@ -430,8 +430,9 @@ class ReportTests(unittest.TestCase):
 
     def test_template_routing_table_is_5_rows_of_4_cells(self):
         text = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
+        table = text.split("| Role |", 1)[1].split("\n\n", 1)[0]  # the standing-gate table follows it
         rows = [[c.strip() for c in l.strip().strip("|").split("|")]
-                for l in text.splitlines() if l.startswith("|")]
+                for l in ("| Role |" + table).splitlines() if l.startswith("|")]
         self.assertEqual(rows[0], ["Role", "Floor", "Default", "Ceiling"])
         body = rows[2:]
         self.assertEqual(len(body), 5)
