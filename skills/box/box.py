@@ -49,6 +49,10 @@ PLAN, REGION, OS_ID = "vc2-2c-4gb", "lax", 2284
 USER = "box"
 AGENT_USER = "agent"
 AGENT_RUNNER = "/usr/local/bin/box-agent"
+# The model and effort every agent on a box runs at, unless its caller names others (HQ #238). Named, so a Claude Code
+# update cannot move them: on 2026-12-10 an unnamed one ran at the default, Opus 5.5 at medium. HQ #49 is why.
+MODEL, EFFORT = "opus", "medium"
+PICK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}")  # a model or an effort, as claude takes it
 
 GONE_NOT_CONFIRMED = 90
 PACKAGES_FAILED = 96
@@ -926,15 +930,23 @@ def _not_gone(say, label: str, ids: list[str], why: str) -> None:
 
 # ---------------------------------------------------------------- the agent step
 
-def agent_command(prompt: str) -> str:
-    """Install Claude Code with its official script and run it headless with only the Bash tool. Its input is closed
-    by REMOTE. The token comes as the secret CLAUDE_CODE_OAUTH_TOKEN."""
+def check_pick(model: str, effort: str) -> None:
+    """A model and an effort as claude takes them, so neither can carry an option or a shell word. Raises BoxError."""
+    for what, value in (("model", model), ("effort", effort)):
+        if not PICK_NAME.fullmatch(value or ""):
+            raise BoxError(f"{value!r} is not a {what} name")
+
+
+def agent_command(prompt: str, model: str = MODEL, effort: str = EFFORT) -> str:
+    """Install Claude Code with its official script and run it headless with only the Bash tool, at the model and
+    effort named (HQ #238). Its input is closed by REMOTE. The token comes as the secret CLAUDE_CODE_OAUTH_TOKEN."""
+    check_pick(model, effort)
     return (
         "set -e\n"
         "curl -fsSL https://claude.ai/install.sh -o \"$HOME/claude-install.sh\"\n"
         "bash \"$HOME/claude-install.sh\" >\"$HOME/claude-install.log\" 2>&1 || { tail -n 20 \"$HOME/claude-install.log\"; exit 1; }\n"
         "export PATH=\"$HOME/.local/bin:$PATH\"\n"
-        f"claude -p {shlex.quote(prompt)} --allowedTools Bash\n"
+        f"claude -p {shlex.quote(prompt)} --allowedTools Bash --model {shlex.quote(model)} --effort {shlex.quote(effort)}\n"
     )
 
 
@@ -970,6 +982,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--cmd", required=True, help="the shell command to run on the box")
         else:
             p.add_argument("--prompt", required=True, help="what to ask the agent on the box")
+            p.add_argument("--model", default=MODEL, help=f"claude's model on the box (default {MODEL})")
+            p.add_argument("--effort", default=EFFORT, help=f"claude's effort on the box (default {EFFORT})")
         p.add_argument("--secret", action="append", default=[], metavar="NAME",
                        help="pass this environment variable to the command, on ssh's input (repeat)")
         p.add_argument("--region", default=REGION)
@@ -1001,6 +1015,8 @@ def main(argv: list[str] | None = None) -> int:
         packages = packages_from(a)
         check_secrets(secrets)
         box_limit(a.limit, up_timeout=a.up_timeout, cmd_timeout=a.timeout + packages_time(packages))
+        if a.mode == "agent":
+            check_pick(a.model, a.effort)
     except BoxError as e:
         print(f"box: {e}. Nothing was rented.", file=sys.stderr)
         return 2
@@ -1011,7 +1027,8 @@ def main(argv: list[str] | None = None) -> int:
         if command != a.cmd:
             print("box: the command's CR line ends were made plain line ends", file=sys.stderr)
     else:
-        command = agent_command(a.prompt)
+        command = agent_command(a.prompt, a.model, a.effort)
+        print(f"box: agent model={a.model} effort={a.effort}", file=sys.stderr, flush=True)
     res = run_box(command, secrets=secrets, region=a.region, plan=a.plan, os_id=a.os_id,
                   up_timeout=a.up_timeout, cmd_timeout=a.timeout, limit=a.limit, packages=packages)
     return res.code if res.gone else GONE_NOT_CONFIRMED
