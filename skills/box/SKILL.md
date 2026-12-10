@@ -36,13 +36,11 @@ Nothing is rented when a tool or a key is missing.
 
 ## Getting the keys
 
-Both keys are in Doppler. The project and config are named in HQ issue #212. On a machine signed in to Doppler:
+Both keys are in Doppler, project `brain`, config `prd`. A Claude session on the PC reads them from Doppler on the PC, where Doppler is signed in (HQ `decisions.md`, 2026-12-08). Run the command under `doppler run`, so each key goes only into that command's environment:
 
 ```
-doppler run --project <project> --config <config> -- python3 $SKILL_DIR/box.py agent --prompt "..."
+doppler run -p brain -c prd --only-secrets VULTR_API_KEY --only-secrets CLAUDE_CODE_OAUTH_TOKEN -- python3 $SKILL_DIR/box.py agent --prompt "..."
 ```
-
-A Claude session on the PC cannot open Doppler's login. It reads the keys through the studio, as HQ issue #212 says.
 
 The Vultr key works only from the IP addresses on its allowed list. From any other address Vultr answers "Unauthorized IP address", and `box.py` says so plainly and rents nothing. Add the address in the Vultr dashboard, under Account, API.
 
@@ -112,7 +110,7 @@ python3 $SKILL_DIR/sweep.py                  # delete, and tell Dom
 - **Only boxes.** A server is a box only when `made_at` reads the whole mark. Every other server is left alone, whatever its age or name. The sweep only lists and deletes; it deletes by id.
 - **The limit.** The default is 120 minutes (`DEFAULT_LIMIT_MIN` in `box.py`); `--default-limit` changes it for one sweep. A caller sets another limit for one box with `box.py --limit MINUTES` (or `run_box(limit=...)`), which writes the tag `box-limit-<minutes>m`. A box must outlive its own job: when `--up-timeout` plus `--timeout` (and the cleanup's time, plus 15 minutes) need longer than 120 minutes, `box.py` writes that limit by itself, and it refuses a `--limit` shorter than that before renting anything. No limit may pass 24 hours.
 - **Telling Dom.** When the sweep deletes a box or fails, it sends one plain-text POST to `$BOX_SWEEP_NOTIFY_URL`: an [ntfy](https://ntfy.sh) topic, which Dom reads in the ntfy phone app. It is the simplest channel that reaches his phone from a server: one HTTPS call from the standard library, no account, no library, nothing to sign in to or renew. The topic's name works as its password, so make it long and random; the message holds box labels and ids, never a key. `$BOX_SWEEP_NOTIFY_TOKEN`, when set, goes as a Bearer token, for a reserved topic.
-- **No way to tell Dom, no sweep.** With `$BOX_SWEEP_NOTIFY_URL` unset, empty, still env.example's placeholder, or not an http(s) URL, the sweep stops at the start with `FAILED before it started` on stderr and exit 1, before it lists or deletes anything. `--dry-run` needs no URL. When the alert cannot send (no URL, or ntfy down), it says `COULD NOT TELL DOM` in its journal (`journalctl -u box-sweep-alert.service`) and exits 1; nothing tells Dom of that, so step 6 below checks the URL by hand.
+- **No way to tell Dom, no sweep.** With `$BOX_SWEEP_NOTIFY_URL` unset, empty, still env.example's placeholder, or not an http(s) URL, the sweep stops at the start with `FAILED before it started` on stderr and exit 1, before it lists or deletes anything. `--dry-run` needs no URL. When the alert cannot send (no URL, or ntfy down), it says `COULD NOT TELL DOM` in its journal (`journalctl -u box-sweep-alert.service`) and exits 1; nothing tells Dom of that, so step 6 of the install (`references/sweep-setup.md`) checks the URL by hand.
 - **A server it cannot read.** A server that carries the whole mark but whose time is not a real date (such as month 13), or one not shaped like a Vultr server, is left alone and named in the notice as a failure; the rest of the account is still swept. It is named again every hour until someone fixes or deletes it by hand.
 - **Exit codes.** 0 done (Dom heard of any delete). 1 failed, and Dom was not told. 3 failed, and Dom was told.
 
@@ -120,32 +118,7 @@ python3 $SKILL_DIR/sweep.py                  # delete, and tell Dom
 
 The sweep runs every hour on the bot server `hq-bot` (`decisions.md`, 2026-12-07), from the systemd units in `$SKILL_DIR/systemd/`. A box left behind lives at most its limit plus about an hour. `box-sweep.service` reads the Vultr key from Doppler with a service token, so it needs no one's terminal. When the service fails for any reason (Doppler, Vultr, a crash, a time-out), `OnFailure=` starts `box-sweep-alert.service`, which tells Dom, unless the sweep already did (exit 3). The alert reads only the notify URL from the env file, so it works when Doppler does not. It needs systemd 251 or later to see the sweep's exit code (Ubuntu 24.04 has 255; `hq-bot` runs Ubuntu 26.04.1, with a systemd well past 251); on an older systemd, a failure the sweep already told Dom about is told twice.
 
-Install, as root on `hq-bot`:
-
-1. Tools: `apt-get install -y python3`, the Doppler CLI from its apt source ([Doppler's install page](https://docs.doppler.com/docs/cli)), and `vultr-cli` 3.4.0 from its GitHub release, put at `/usr/local/bin/vultr-cli`.
-2. In Vultr (Account, API), add `hq-bot`'s public IP to the key's allowed list.
-3. In Doppler, make a read-only service token on a config that holds `VULTR_API_KEY`. A service token reads every secret in its config, so the narrowest is a project of its own that holds only `VULTR_API_KEY`.
-4. In ntfy, pick a long random topic and subscribe to it in the app.
-5. The user, the code and the settings:
-   ```
-   useradd --system --no-create-home --shell /usr/sbin/nologin box-sweep
-   install -d -m 755 /srv/box-sweep
-   install -m 644 skills/box/box.py skills/box/sweep.py /srv/box-sweep/        # from a deebo-skills checkout
-   install -d -m 700 /etc/box-sweep
-   install -m 600 skills/box/systemd/env.example /etc/box-sweep/env            # then fill in the two values
-   install -m 644 skills/box/systemd/box-sweep*.service skills/box/systemd/box-sweep.timer /etc/systemd/system/
-   systemctl daemon-reload
-   ```
-6. Check it by hand: `systemctl start box-sweep.service`, then `journalctl -u box-sweep.service -n 20`. It should list the account and delete nothing that is not a box.
-   Then check the alert reaches Dom: `systemctl start box-sweep-alert.service`. His phone shows `Box sweep on hq-bot FAILED` with `result unknown, exit unknown` (that is this test), and `journalctl -u box-sweep-alert.service -n 5` shows `told Dom`, not `COULD NOT TELL DOM`.
-7. Turn the schedule on: `systemctl enable --now box-sweep.timer`, and check `systemctl list-timers box-sweep.timer`.
-8. Add a row for the sweep to `hq-bot`'s "What runs here" in HQ's `machines/`.
-
-To update, copy the two files again. To stop it, `systemctl disable --now box-sweep.timer`.
-
-### A login that cannot touch the other servers
-
-Vultr has none that fits (checked against Vultr's docs, 2026-12-08). Its older sub-users get account-wide permissions ("Manage Servers", "Deploy New Servers"): a sub-user that may delete a box may delete every server. Its newer IAM can scope a policy to resource UUIDs, or `*`, and to nothing else: no tags, no conditions. A box's UUID does not exist until it is made, so no policy can say "only boxes". The nearest is a user allowed `compute.instance.*` on `*` with a Deny on each live server's UUID, which Vultr's docs do not say wins over the Allow, and which must be updated by hand for every new live server. A wall that holds is a second Vultr account for boxes only. Until then the mark is the guard.
+It is installed once. The install steps, how to update or stop it, and why no Vultr login can be kept off the other servers, are in `$SKILL_DIR/references/sweep-setup.md`.
 
 ## Secrets
 
@@ -166,7 +139,7 @@ It needs `VULTR_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` in th
 What happens:
 
 1. Before anything is rented, `job.py` checks the job's size (at most 20,000 bytes) and asks GitHub, with the token, whether the token covers the repo and may push to it, the commit is in it, and the base branch exists. Any "no" stops the job with a message that names the repo, and exits 2. A rate limit, a refusal (403) and a GitHub fault (5xx) are each said as what they are.
-2. A box is rented as for `box.py`, with a second user, `agent` (see below). Both secrets go on SSH's input. The box clones the repo into the home of `box`, fetches the commit by its sha if no branch or tag holds it (a commit on a pull request's ref), and makes a new branch `box/job-<time>-<6 hex digits>` there. It hands `agent` a copy as a git bundle. `agent` runs Claude Code in its own home: `claude -p`, its input closed, the tools Bash, Read, Edit, Write, Glob and Grep, and `AskUserQuestion` refused, under `timeout`. Its prompt says no person will answer.
+2. A box is rented as for `box.py`, with a second user, `agent` (see below). Both secrets go on SSH's input. The box clones the repo into the home of `box`, fetches the commit by its sha if no branch or tag holds it (a commit on a pull request's ref), and makes a new branch `box/job-<time>-<6 hex digits>` there. It hands `agent` a copy as a git bundle. `agent` runs Claude Code in its own home: `claude -p`, its input closed, the tools Bash, Read, Edit, Write, Glob and Grep, and `AskUserQuestion` refused, under `timeout`. Its prompt says no person will answer, and how long it has, from `--timeout` (HQ #235): whole minutes, or seconds under two minutes, rounded down.
 3. However the agent stops (it finishes, fails or runs out of time), every process of `agent`'s is killed, and its work comes back to `box` as a bundle, in two goes. First its commits: its checked-out commit (a detached head too) and the tip of every branch it made, so a head left with no commit (`git checkout --orphan`) or left at the start loses nothing. If its commits sit on more than one branch, one more commit joins them: the pull request holds every commit, with the files of one branch (the checked-out one when it can), and a `job: note:` line says so. Then, in a second bundle, the same plus one more commit for any work it left uncommitted. The look for uncommitted work can be slow, so if it runs out of time, the commits still come back. If any of it cannot be saved, a `job: note:` line says what came back and what did not. If the agent made no commits, an empty commit carries the report. `box` pushes the branch and opens the pull request itself, each tried up to three times. A pull request that GitHub made but whose answer was lost is found, not made twice. The agent writes its report to `$HOME/job-report.md`, first line `Finished: yes` or `Finished: no`. The job counts as finished only when the agent exited 0 and its report says `Finished: yes`. Otherwise the pull request's title starts `[unfinished]`, and its body says why. A long report is cut to fit GitHub's limit on a pull request's body.
 4. Each bundle the agent's side writes for `box` is at most 1,000,000,000 bytes. Work over that does not come back, and a `job: note:` line says so. Before `box` reads the bundles back, it checks that the box has 1,000,000,000 bytes free plus twice their size. If not (the agent may have filled the disk), it first deletes every file of `agent`'s: its home, and its files in `/tmp`, `/var/tmp` and `/dev/shm`. A `job: note:` line says so.
 5. If the push fails all three times, the work comes back to this machine: the box prints it as a bundle, and `job.py` saves it in the current folder as `box-job-<time>-<hex>.bundle`. The `job:` lines give the commit's sha and the `git fetch` line that gets it, in a clone of the repo. A bundle over 50 MB does not come back, and a line says so.
@@ -211,7 +184,7 @@ On the box, the token is only in the processes of the user `box`. The agent runs
 - The work moves between the two users only as git bundles and the report's text, through files `box` makes and owns. `box` makes the files `agent` may write only after the agent's run, when none of its processes is left, so only `box-agent`'s save step writes them, each to a size limit. `box` never runs git in a repo `agent` could write, so no hook, fsmonitor, filter or config of `agent`'s ever runs with the token. Every git command `box` runs also turns off hooks, fsmonitor, `core.sshCommand`, askpass, signing and the `ext` transport, and asks only this job's credential helper.
 - After each step, every process of `agent`'s is killed, so nothing it left running can act later. Every line `agent` prints, and every line of its report, comes back indented, so none can pass for the box's own `box-job:` lines.
 
-What this does not cover: the two users share one machine and one kernel. A kernel or `sudo` flaw that lets a user become root would let the agent reach the token. The token's narrow cover and end date still limit what anyone could do with it. Not yet run on a real box: the tests use a fake `sudo` that cannot change the user, and the sudoers rule was checked with `visudo`.
+What this does not cover: the two users share one machine and one kernel. A kernel or `sudo` flaw that lets a user become root would let the agent reach the token. The token's narrow cover and end date still limit what anyone could do with it. The real runs of 2026-12-08 (HQ #215, #216) ran the agent as `agent` through the real sudoers rule and `box-agent`, and both opened their pull request. No real run has yet tried, as `agent`, to read the token from the processes or home of `box`; that wall rests on how Linux works, as above. The tests use a fake `sudo` that cannot change the user.
 
 ## Exit codes
 

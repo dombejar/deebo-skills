@@ -1,4 +1,4 @@
-# The box sweep (deebo-skills skills/box/sweep.py, HQ #213). Install steps: skills/box/SKILL.md, "The sweep".
+# The box sweep (deebo-skills skills/box/sweep.py, HQ #213). Install steps: skills/box/references/sweep-setup.md.
 [Unit]
 Description=Box sweep: delete Vultr boxes past their time limit
 Wants=network-online.target

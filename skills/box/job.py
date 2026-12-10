@@ -272,12 +272,21 @@ The job:
 
 Commit your work with git as you go, in small commits with clear messages. Do not push and do not open a pull \
 request: when you stop, your branch is pushed and a pull request is opened for you, even if you run out of time, so \
-commit early. Never print or write any token or key.
+commit early. You have {time_left} from when you start. Then you are stopped with no warning, so leave time to \
+commit and to write your report. Never print or write any token or key.
 
 When you stop, write a short report to the file $HOME/job-report.md (outside the repo). Its first line is exactly \
 `Finished: yes` if the whole job is done, or `Finished: no` if it is not. Then say what you did, what you checked, \
 and anything left to do.
 """
+
+
+def time_words(secs: float) -> str:
+    """The agent's own time limit, as its prompt says it: whole seconds under two minutes, else whole minutes, rounded
+    down so the agent never thinks it has more time than it does (HQ #235)."""
+    secs = int(secs)
+    return f"{secs} seconds" if secs < 120 else f"about {secs // 60} minutes"
+
 
 # The one program the user `box` may run as the user `agent` (box.py's cloud-init puts it at AGENT_RUNNER_PATH, owned
 # by root, with a sudoers rule that allows only it). Everything the agent's side does is in here.
@@ -855,7 +864,8 @@ def job_command(*, repo: str, start: str, base: str, branch: str, job: str, agen
     values = {
         "REPO": repo, "URL": f"{git_base.rstrip('/')}/{repo}.git",
         "GIT_HOST": urllib.parse.urlsplit(git_base).hostname or "", "START": start, "BASE": base, "BRANCH": branch,
-        "JOB": job, "PROMPT": PROMPT.format(repo=repo, start=start, branch=branch, job=job.strip())
+        "JOB": job, "PROMPT": PROMPT.format(repo=repo, start=start, branch=branch, job=job.strip(),
+                                            time_left=time_words(agent_timeout))
         + (ISSUE_NOTE.format(issue=issue, repo=repo, path=ISSUE_PATH, every=ISSUE_EVERY) if issue else ""),
         "LIMIT": str(int(agent_timeout)), "API": api_base, "HELPER": CREDENTIAL_HELPER, "PR_PY": PR_PY,
         "RUNNER": AGENT_RUNNER_PATH, "TOOLS": AGENT_TOOLS, "LEFTOVER": LEFTOVER_SUBJECT, "EMPTY": EMPTY_SUBJECT,
