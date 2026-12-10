@@ -1,6 +1,8 @@
 # The coordinator's starting size (HQ #87)
 
-The start steps in `SKILL.md` use the 2026-11-29 table. The 2026-11-28 table is kept below it. The 250k handover limit is unchanged. #71 stays open for Dom's ruling. Made-up data only. No health records were read.
+The handover limit is half the running model's context window (Dom, 2026-12-01: "switch that 250k limit to 50% of the context window"; HQ #71, HQ PR 149). `run.py size` prints `limit=`, `model=` and `window=` from the table in `run.py`. That supersedes the old fixed limit. The measurements below were taken while the limit was a fixed 250,000, so their "room" figures are under that old number. #97 is not this change. Made-up data only. No health records were read.
+
+The start steps in `SKILL.md` use the 2026-11-29 table. The 2026-11-28 table is kept below it.
 
 `context=` is the number `run.py size` prints. It is the last assistant message's `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens` + `output_tokens`.
 
@@ -25,17 +27,17 @@ The connector list at the start, from `claude-me mcp list`. Connected: Claude Do
 | After the four reads, `context=` | 115,607 | 81,543 | 34,064 |
 | The reads themselves | 46,978 | 46,978 | 0 |
 
-Room under 250,000 after the four reads: 134,393 with the connectors, 168,457 with none. The 11/17 client-project window in #71 was `context=178467`, which left 71,533.
+Room under the old fixed 250,000 after the four reads: 134,393 with the connectors, 168,457 with none. The 11/17 client-project window in #71 was `context=178467`, which left 71,533.
 
 The smallest set that still runs a run is no connector, from a terminal. The coordinator's work there is `gh`, `git`, `python $C/...` and built-in tools. None of the 13 connected connectors is one of those. A fresh session with the empty config (0 MCP tool names, session `e63f9eaa-4efa-4a94-b6ef-5184b5fa55a7`) ran `run.py progress`, `run.py check --session Measure87` and `run.py size` on a made-up run. All three exited 0. The state file gained `progress.base_done` and `run.checked`, and `coordinator.txt` read `Measure87`. There is no Artifact tool in that session, so the Tower stays `page.html`.
 
 In the app the Tower's publish step uses `claude-artifacts`. That connector was not in `claude-me mcp list`. An app window with only that connector on was not measured on 2026-11-29. The 2026-11-28 estimate of that window is in the earlier table, and it is an estimate.
 
-The connectors-on first call reported `total_cost_usd` 0.3928926. That equals 48,600 one-hour cache-write tokens at $8.00 per million, plus 20,023 cache-read tokens at $0.20 per million, plus 4 output tokens and 2 input tokens at the list rates. The same rates as the 2026-11-28 table. A turn at 250,000 is $0.050 on a cache hit and $2.00 when the one-hour cache is written again. At 500,000 those are $0.100 and $4.00. At 600,000 they are $0.120 and $4.80. No quality difference was measured. The limit stays 250,000 until Dom rules (#71).
+The connectors-on first call reported `total_cost_usd` 0.3928926. That equals 48,600 one-hour cache-write tokens at $8.00 per million, plus 20,023 cache-read tokens at $0.20 per million, plus 4 output tokens and 2 input tokens at the list rates. The same rates as the 2026-11-28 table. A turn at 250,000 is $0.050 on a cache hit and $2.00 when the one-hour cache is written again. At 500,000 those are $0.100 and $4.00. At 600,000 they are $0.120 and $4.80. No quality difference was measured. The limit stayed a fixed 250,000 until Dom's ruling on 2026-12-01 (HQ #71). Half of the 1M window is 500,000. The cost of that window is in the table below.
 
 ## Earlier measurement (2026-11-28)
 
-Measured on Dom's PC on 2026-11-28 with Claude Code 2.1.332, Opus (`claude-opus-5-5`, 1M window) and HQ at `f044e8b`. It takes #71 forward: what fills the start of a coordinator window, what the smallest set of connectors is, and the numbers Dom needs to rule on the 250k limit.
+Measured on Dom's PC on 2026-11-28 with Claude Code 2.1.332, Opus (`claude-opus-5-5`, 1M window) and HQ at `f044e8b`. It takes #71 forward: what fills the start of a coordinator window, what the smallest set of connectors is, and the numbers Dom used to rule on the old fixed limit.
 
 The first-call numbers in this earlier section are the first model call's input: `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens`. They were read from `claude -p` JSON, not from `run.py size`. The "after the four reads" rows were `run.py size`.
 
@@ -94,11 +96,13 @@ The coordinator uses `gh`, `git`, `python $C/...` and built-in tools (`Monitor`,
 
 ## 4. What the limit leaves for the run
 
-| Start | Size after the start reads | Room under 250k |
+| Start | Size after the start reads | Room under the old fixed 250k |
 |---|---|---|
 | client-project 11/17 as it was | 178,467 (Dom's number) | 71,533 |
 | Terminal, no connectors (measured) | 75,443 | 174,557 |
 | App, only `claude-artifacts` (estimate) | about 112,200 | about 137,800 (1.9 times the old room) |
+
+Under the half-window limit on Opus 5.5 (500,000), each row has 250,000 more room: 321,533, 424,557 and about 387,800.
 
 ## 5. The numbers for the limit (#71, option 2)
 
@@ -107,11 +111,11 @@ The CLI prices each call at list rates, so these come from the `costUSD` of the 
 | Window | One turn, cache hit | Window rewritten after the cache lapses (idle over 1 hour) |
 |---|---|---|
 | 120,000 | $0.024 | $0.96 |
-| 250,000 (today's limit) | $0.050 | $2.00 |
-| 500,000 | $0.100 | $4.00 |
+| 250,000 (the fixed limit on 2026-11-28) | $0.050 | $2.00 |
+| 500,000 (half of the 1M window, the limit on Opus 5.5 from 2026-12-01) | $0.100 | $4.00 |
 | 600,000 | $0.120 | $4.80 |
 
-Every turn pays the read, so a window that grows from the start to the limit averages about half-way. The rewrite is paid once each time the coordinator sits idle for over an hour (an overnight wait on builders) and then wakes. I measured no quality difference between window sizes: the only evidence is the 11/11 run that reached 351,360 and the 11/17 note that the 250k limit left 70k. That part of the ruling is Dom's judgment, not a measurement.
+Every turn pays the read, so a window that grows from the start to the limit averages about half-way. The rewrite is paid once each time the coordinator sits idle for over an hour (an overnight wait on builders) and then wakes. I measured no quality difference between window sizes: the only evidence is the 11/11 run that reached 351,360 and the 11/17 note that the old fixed limit left 70k. That part of the ruling is Dom's judgment, not a measurement. Dom ruled on 2026-12-01: the limit is half the running model's window.
 
 ## 6. What changed because of this
 

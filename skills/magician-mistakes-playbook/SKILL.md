@@ -44,11 +44,11 @@ Real misses from production coordinate and review work. Each item is what happen
 
 ## 5. Coordinator at 351k on 11/11, and a 178k start on 11/17 — #71
 
-**What happened.** Issue #71, filed 1:41 AM CT, 2026-11-18, still open for Dom's ruling on the 250k handover limit. SKILL.md and PR #142 record the evidence: the 11/11 production coordinator reached `context=351360` on the top model with no limit applied; the 11/17 client-project coordinator started at `context=178467` before any run work, so 250k left 71,533. It later reached `context=223415` with no ticket merged. #142's later measure (2026-11-29, `claude-me`, Opus high): 34,565 with no connectors vs 68,629 with them; 81,543 vs 115,607 after the four start reads; 168,457 room under 250k with none. The 250k number is not changed until Dom rules.
+**What happened.** Issue #71, filed 1:41 AM CT, 2026-11-18, asked Dom to rule on the coordinator's handover limit, then a fixed number. SKILL.md and PR #142 record the evidence: the 11/11 production coordinator reached `context=351360` on the top model with no limit applied; the 11/17 client-project coordinator started at `context=178467` before any run work, which left 71,533 under that old fixed number. It later reached `context=223415` with no ticket merged. #142's later measure (2026-11-29, `claude-me`, Opus high): 34,565 with no connectors vs 68,629 with them; 81,543 vs 115,607 after the four start reads. Dom ruled on 2026-12-01 (HQ PR 149): the limit is half the running model's context window, 500,000 on Opus 5.5's 1M window. The plugin's `run.py` printed no limit until HQ #232.
 
-**Rule.** Start lean (HQ #87). Hand over near 250k until Dom rules otherwise. Do not start #97, and do not raise 250k, on your own. Keep summaries in the main window (`run.py digest`), not full report files. Measure before proposing a new number.
+**Rule.** Start lean (HQ #87). Hand over when `context=` reaches the `limit=` that `run.py size` prints: half your model's window. Do not start #97, and do not change the half-window rule, on your own. Keep summaries in the main window (`run.py digest`), not full report files. Measure before proposing a new number.
 
-**Check.** First command of a coordinator session: `python skills/coordinate/run.py size`. Save the start size. If `context=` is already 250,000 or more on take-over, another handover cannot help; record that and do not silently drop the rule without writing it down.
+**Check.** First command of a coordinator session: `python skills/coordinate/run.py size`. Save the start size. If `context=` is already at `limit=` or more on take-over, another handover cannot help; record that and do not silently drop the rule without writing it down. If it prints `limit=none`, the model id is not in `run.py`'s table: write that in `limits` too.
 
 ## 6. 355 of 516 helpers had no model set — #84, #49, #66
 
