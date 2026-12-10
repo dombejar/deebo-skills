@@ -40,7 +40,7 @@ One JSON object. Every key is optional except where noted; missing keys give an 
   - `G2` passes only when every step passed, the privacy review says `PASS`, and one of these holds: the line names the model that was called, or the `App model` line in the run's `BUILD-RULES.md` (its `This run` section) says `none (<the rule file or ticket that says so>)`. The file is the one beside the state, or the one `--rules <path>` names. A missing file or line, a line outside `## This run`, two such lines, a `none` with no source, any text after the closing bracket, a source that names no file (`CLAUDE.md`) and no ticket (`t-3`, `#198` or `ticket 198`), or a source that is only the coordinator, means the app calls a model.
   - `why`: optional text on any gate. The roadmap's label for screen readers says it after that gate. Refused, with nothing changed: a `--result` that is not in the walk's shape; a model that is neither a name nor `none shown`, such as `unknown`, `unclear` or `not shown`; a `--time` that is not `HH:MM`.
 - `tickets[].state`: `to_build`, `building`, `review`, `done`, `stuck`. Any other value is an error (the build fails). `stuck` tickets get their own red column and show `reason`.
-- `tickets[].machine`: optional text, the machine profile name of a builder on another machine (HQ #40, "Builders on another machine" in `SKILL.md`). The card says `builder-3 on studio`, and the builder's line on the roadmap `builder-3 · studio`. Set it with `run.py ticket ... --machine studio`; `--machine ""` clears it. Not text fails the build.
+- `tickets[].machine`: optional text, the machine profile name of a builder on another machine (HQ #40, "Builders on another machine" in `BOX-BUILDERS.md`). The card says `builder-3 on studio`, and the builder's line on the roadmap `builder-3 · studio`. Set it with `run.py ticket ... --machine studio`; `--machine ""` clears it. Not text fails the build.
 - `tickets[].owner`: the builder name. One branch line per distinct owner. With more than 4 owners, the owners whose tickets are all done share one grey Done line under the live lines (first 10 drawn, then "+n more"), and a "Live now" line above the map names the live tickets. Tickets with no owner wait on a dotted spur at the Tickets station (first 5 shown, then "+n more").
 - `tickets[].model`, `effort`, `role`, `model_reason`: the model and effort the ticket's builder runs on, the role the pick was checked against, and why the pick is above the role's default. Write them with `run.py ticket --model <m> --effort <e> [--role <r>] [--model-reason <text>] [--doms-word]`, never by hand.
   - The check reads the routing table in the run's `BUILD-RULES.md` (its `This run` section): the file beside the state, or the one `--rules <path>` names. The state holds no copy of the table. A table outside `## This run` does not count, and the section must hold exactly one.
@@ -85,7 +85,7 @@ Optional list. Each is a card that links to an explainer: its own artifact, kept
 
 ## The run sheet (input to `sheet.py`, HQ #37)
 
-Not part of the run state. One JSON file per sheet, written by hand from the run records. Steps: "The run sheet" in `SKILL.md`. Sample: `tests/sheets/fake-run.json` and `examples/sample-sheet.html`.
+Not part of the run state. One JSON file per sheet, written by hand from the run records. Steps: `RUN-SHEET.md`. Sample: `tests/sheets/fake-run.json` and `examples/sample-sheet.html`.
 
 ```json
 {

@@ -75,7 +75,7 @@ Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --
 
 Pictures run on a stand-in app with made-up data only. Never point them at an app that holds real data.
 
-Every tier still gets both reviews, Standards+Spec and Codex. One house ruling let a past run skip the second review, and it covered that run only.
+Every tier gets both reviews, Standards+Spec and Codex.
 
 ## Size
 
