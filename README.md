@@ -43,7 +43,7 @@ Grok Bot can load third-party skill plugins, but there is no documented, support
 |---|---|---|
 | `box` | B — portable | Rents a Vultr box for one job, runs a command or an agent on it, deletes it. `job.py` has an agent on a box do a job on a GitHub repo and open a pull request. `sweep.py` deletes any box past its time limit, on a schedule. Needs `vultr-cli`, OpenSSH, and `VULTR_API_KEY` in the environment; `job.py` also needs `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` |
 | `magician-catalog` | A — prose | Builder briefing and merge-receipt catalog |
-| `magician-mistakes-playbook` | A — prose | Lessons from past coordinate and review misses |
+| `magician-mistakes-playbook` | A — prose | One-line rules, each with its check, from past coordinate and review misses (write-ups in `HISTORY.md`) |
 | `content-intake` | B — portable | Scripts live in the skill folder. Hermes linking is optional (`HERMES_HOME` / `HERMES_ROOT`) |
 | `walkthrough` | B — portable | Runners in the skill folder. Chart/map fixtures via `--chart` / `--map` / `$CHARTS_HOME` or `$HQ_ROOT/charts`. ElevenLabs key from `$ELEVENLABS_API_KEY` only |
 | `local-gpu-audio-transcription` | B — portable | Uses `$TRANSCRIBE_RUNNER` and `$TRANSCRIBE_PY`; no hardcoded machine path |
