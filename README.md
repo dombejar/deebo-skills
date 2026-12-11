@@ -42,6 +42,7 @@ Grok Bot can load third-party skill plugins, but there is no documented, support
 | Skill | Class | Notes |
 |---|---|---|
 | `box` | B — portable | Rents a Vultr box for one job, runs a command or an agent on it, deletes it. `job.py` has an agent on a box do a job on a GitHub repo and open a pull request. `sweep.py` deletes any box past its time limit, on a schedule. Needs `vultr-cli`, OpenSSH, and `VULTR_API_KEY` in the environment; `job.py` also needs `CLAUDE_CODE_OAUTH_TOKEN` and `GITHUB_TOKEN_BOX` |
+| `drawing-set` | B — portable | Turns a spec or plan into a systems-engineering drawing set page. `drawing.py` draws the sheets, `example/example.py` is a whole set to copy, `look.py` screenshots it at desktop, phone and dark. `look.py` needs Playwright for Python |
 | `magician-catalog` | A — prose | Builder briefing and merge-receipt catalog |
 | `magician-mistakes-playbook` | A — prose | One-line rules, each with its check, from past coordinate and review misses (write-ups in `HISTORY.md`) |
 | `content-intake` | B — portable | Scripts live in the skill folder. Hermes linking is optional (`HERMES_HOME` / `HERMES_ROOT`) |

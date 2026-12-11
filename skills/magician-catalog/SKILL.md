@@ -10,7 +10,7 @@ Name the skill in the builder brief. Do not invent a standing gate. Always set *
 
 This plugin (`deebo-skills`) holds Dom-authored skills. pstack and Matt Pocock skills should be installed from their own plugins, not copied into this repo.
 
-- Dom-authored skills in this plugin live under `skills/<name>/SKILL.md`: `coordinate`, `walkthrough`, `draft-chart`, `verify-model`, `content-intake`, `claude-accounts`, `box`, `ui-ux-rules`, `local-gpu-audio-transcription`, `magician-catalog`, and `magician-mistakes-playbook`.
+- Dom-authored skills in this plugin live under `skills/<name>/SKILL.md`: `coordinate`, `walkthrough`, `draft-chart`, `drawing-set`, `verify-model`, `content-intake`, `claude-accounts`, `box`, `ui-ux-rules`, `local-gpu-audio-transcription`, `magician-catalog`, and `magician-mistakes-playbook`.
 - Matt Pocock skills (including `to-spec`, `to-tickets`, `tdd`, `diagnosing-bugs`, `code-review`, `improve-codebase-architecture`, `research`, `handoff`) come from the `mattpocock-skills` plugin. Extra questions that an HQ fork added stay in the target tree's docs, not in this plugin.
 - pstack skills come from the official pstack plugin. Keep this plugin's `/coordinate` skill and the model ladder. Still excluded: `/interrogate`, `/arena`, and panels.
 - Chart commands are vendored here: `$SKILL_DIR/check.py` in `draft-chart`, `$SKILL_DIR/verify.py` in `verify-model`. Chart files themselves stay in `$CHARTS_HOME` or `$HQ_ROOT/charts`. `$HQ_ROOT` must be an HQ checkout. Walkthrough runs `$SKILL_DIR/driver.py` in `walkthrough`.
