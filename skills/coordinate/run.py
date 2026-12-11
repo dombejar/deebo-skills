@@ -39,7 +39,7 @@ report checks a builder's report against the shape in the run's BUILD-RULES.md, 
     A Feel line (the last line of ui-ux/check.py) that shows a fail is refused unless each failed line is marked " | older (<lines>)".
     An older mark needs an Older line that lists each marked line with its file, line numbers and ticket. With --diff, an Older item in a file the diff changed is refused.
 older mark reads ui-ux/check.py --json output and the ticket's diff (or git diff --name-only list). A line whose every fail is in a file the diff does not touch is older (ticket 197).
-    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. With --report, it also writes those two lines into the report in place of any there (HQ #225). The scanned folder comes from the check's own project field, read against --repo; run check.py and this command from the worktree.
+    It prints the report's Feel line with the older mark, its Older line, and the lines still failing. With --report, it also writes those two lines into the report in place of any there. With --base (the check's --json output on the integration branch), a fail that names no file is older when that line fails there too (HQ #225). The scanned folder comes from the check's own project field, read against --repo; run check.py and this command from the worktree.
     A --folder that is not that folder is refused, and so is an absolute file path or an older path that is not a file in --repo, so a wrong folder cannot pass a changed file as older. --ticket must be a plain id.
     The first time an older fault shows, it writes one ticket body, <dir>/older-<n>.md, and one ledger entry, <dir>/ledger.json. A later run names that ticket and writes nothing.
     An Older item ends ", new" until its ticket is filed. It calls no tracker. Builders share the ledger; a lock file guards each change.
@@ -1775,6 +1775,7 @@ def main(argv=None):
     om.add_argument("--ticket", required=True, help="the ticket whose report this is")
     om.add_argument("--folder", default="", help="optional: refused unless it is the folder the check scanned, its project field")
     om.add_argument("--repo", required=True, help="the repo root (your worktree); an older path must be a file in it")
+    om.add_argument("--base", help="ui-ux/check.py --json output on the integration branch, same pages: a fail that names no file is older when it fails there too (HQ #225)")
     om.add_argument("--report", help="your report file: the Feel and Older lines are written into it in place of any there (HQ #225)")
     os_.add_parser("list").add_argument("--dir", required=True)
     of = os_.add_parser("filed")
@@ -2000,7 +2001,8 @@ def main(argv=None):
                 return
             check = json.loads(Path(a.check).read_text(encoding="utf-8-sig"))
             changed = older.changed_files(Path(a.diff).read_text(encoding="utf-8-sig"))
-            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder, a.repo)
+            base = json.loads(Path(a.base).read_text(encoding="utf-8-sig")) if a.base else None
+            feel, line, still, new = older.mark(check, changed, a.dir, a.ticket, a.folder, a.repo, base)
             if a.report:
                 older.write_report(a.report, feel, line)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:

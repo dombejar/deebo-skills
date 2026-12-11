@@ -36,6 +36,10 @@ OLDER_MARK = re.compile(r" \| older \(([^()]*)\)")
 FAIL_IDS = re.compile(r"(?:^| \| )fail \d+ \(([^()]*)\)")
 # One item of the report's Older line: the line, the file with its line numbers, and the ticket.
 OLDER_ITEM = re.compile(r"([A-Z]\d+) (\S.*?):(\d+(?:,\d+)*) \(ticket ([^\s(),;]+)(, new)?\)")
+# A fail that names no file (a probe on a page) is older only when the same line also fails on the base branch, from
+# a check run there (HQ #225: the report check could not set those aside). Its item and its ledger key use BASE.
+BASE = "@base"
+OLDER_BASE_ITEM = re.compile(r"([A-Z]\d+) also fails on the base branch \(ticket ([^\s(),;]+)(, new)?\)")
 
 
 def changed_files(text):
@@ -66,14 +70,19 @@ def _fails(check):
             for lid, rec in check["lines"].items() if rec.get("result") == "fail"}
 
 
-def split(check, changed, folder="", repo=None):
+def split(check, changed, folder="", repo=None, base=None):
     """(older, still failing). older maps each line whose every fail is in a file the diff does not touch to
-    {repo path: [line numbers]}. A fail with no file (a probe on a page) is never older. An older path must be a
+    {repo path: [line numbers]}. A fail with no file (a probe on a page) is older only when base, the check's output
+    on the base branch, fails that same line too; it then maps to {BASE: []}. An older path must be a
     file in repo, so a wrong --folder cannot pass a changed file as older."""
     if ABSOLUTE.match(folder or ""):
         raise ValueError("--folder %r is not a path in the repo; give the app folder's path from the repo root" % folder)
     older, still = {}, []
+    base_fails = set(_fails(base)) if base is not None else set()
     for lid, fails in _fails(check).items():
+        if lid in base_fails and all(not (f.get("part") or {}).get("file") for f in fails):
+            older[lid] = {BASE: []}
+            continue
         where = {}
         for f in fails:
             part = f.get("part") or {}
@@ -182,14 +191,16 @@ def _line_texts():
 
 def body(lid, path, rows, ticket, words):
     """A ticket body: nothing the check saw (value, note, limit), so no real data."""
-    title = "Older fault: %s in %s" % (lid, path)
+    on_base = path == BASE
+    title = "Older fault: %s %s" % (lid, "on the base branch" if on_base else "in " + path)
     lines = ["# " + title, "",
-             "Line %s of the UI and UX list fails in a file that ticket %s did not change." % (lid, ticket),
+             ("Line %s of the UI and UX list fails on the base branch too, so ticket %s did not cause it." if on_base
+              else "Line %s of the UI and UX list fails in a file that ticket %s did not change.") % (lid, ticket),
              "It was listed in that ticket's report as older, and it did not block it.", "",
              "- Line: %s" % lid]
     if words:
         lines.append("- What the line says: %s" % words)
-    lines += ["- Where: %s, line %s" % (path, ", ".join(str(r) for r in rows) if rows else "unknown"),
+    lines += ["- Where: %s" % ("a page probe; the check names no file" if on_base else "%s, line %s" % (path, ", ".join(str(r) for r in rows) if rows else "unknown")),
               "- Found by: ticket %s" % ticket, "",
               "To see it again: `python ui-ux/check.py --line %s --project <app folder>` in the plugin." % lid, ""]
     return title, "\n".join(lines)
@@ -210,7 +221,7 @@ def project_folder(check, repo):
     return _clean(rel.as_posix())
 
 
-def mark(check, changed, folder_out, ticket, folder="", repo=None):
+def mark(check, changed, folder_out, ticket, folder="", repo=None, base=None):
     """The report's Feel and Older lines, the lines still failing, and the new tickets as (id, title, body file).
     Writes a body and a ledger entry the first time an older fault shows; a later run only names it."""
     if not TICKET.fullmatch(ticket or ""):
@@ -226,7 +237,7 @@ def mark(check, changed, folder_out, ticket, folder="", repo=None):
             raise ValueError("--folder %s is not the folder the check scanned, %s; leave --folder out"
                              % (folder, found or "the repo root"))
         folder = found
-    older, still = split(check, changed, folder, repo)
+    older, still = split(check, changed, folder, repo, base)
     feel = check["feel"]
     if not older:
         return feel, "Older: none", _order(feel, still), []
@@ -258,6 +269,9 @@ def _mark(check, older, still, feel, out, ticket):
                 entry = faults[key] = {"id": tid, "line": lid, "path": path, "found_by": ticket, "title": title, "issue": None}
                 new.append((tid, title, f))
             name = entry.get("issue") or entry["id"]
+            if path == BASE:
+                items.append("%s also fails on the base branch (ticket %s%s)" % (lid, name, "" if entry.get("issue") else ", new"))
+                continue
             items.append("%s %s:%s (ticket %s%s)" % (lid, path, ",".join(str(r) for r in rows) or "0", name,
                                                     "" if entry.get("issue") else ", new"))
     if new:
@@ -309,7 +323,12 @@ def report_problems(feel, older, changed=None):
     for item in value.split("; "):
         hit = OLDER_ITEM.fullmatch(item.strip())
         if not hit:
-            problems.append("Older item %r is not \"<line> <file>:<line numbers> (ticket <id>)\"" % item.strip())
+            on_base = OLDER_BASE_ITEM.fullmatch(item.strip())
+            if on_base:
+                named.append(on_base.group(1))
+                continue
+            problems.append("Older item %r is not \"<line> <file>:<line numbers> (ticket <id>)\" or "
+                            "\"<line> also fails on the base branch (ticket <id>)\"" % item.strip())
             continue
         named.append(hit.group(1))
         if changed is not None and hit.group(2) in changed:

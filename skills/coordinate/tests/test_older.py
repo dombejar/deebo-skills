@@ -265,6 +265,25 @@ class Mark(Base):
         data = check_json({"I2": [finding("I2", page="http://127.0.0.1:9/")]}, FEEL_I2)
         self.assertEqual(self.lines(self.mark(data, "app/main.js\n")), [FEEL_I2, "Older: none"])
 
+    def test_a_probe_fault_that_also_fails_on_the_base_branch_is_older(self):
+        # HQ #225: a page probe names no file, so only the base branch's own check can show the ticket did not cause it
+        data = check_json({"I2": [finding("I2", page="http://127.0.0.1:9/")]}, FEEL_I2)
+        base = self.write("base.json", check_json({"I2": [finding("I2", page="http://127.0.0.1:9/")]}, FEEL_I2))
+        c = self.write("check.json", dict(data, project=str(self.repo / "app")))
+        g = self.write("changed.txt", "app/main.js\n")
+        r = run("older", "mark", "--check", c, "--diff", g, "--dir", self.dir, "--ticket", "t-1", "--repo", self.repo,
+                "--base", base)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = self.lines(r)
+        self.assertEqual(out, [FEEL_I2 + " | older (I2)", "Older: I2 also fails on the base branch (ticket older-1, new)"])
+        self.assertIn("on the base branch", (self.dir / "older-1.md").read_text(encoding="utf-8"))
+        import older
+        self.assertEqual(older.report_problems(out[0][len("Feel:"):], out[1][len("Older:"):]), [])
+        clean = self.write("base2.json", check_json({"I2": []}, "pass"))
+        r = run("older", "mark", "--check", c, "--diff", g, "--dir", self.d / "o2", "--ticket", "t-1", "--repo", self.repo,
+                "--base", clean)
+        self.assertEqual(self.lines(r), [FEEL_I2, "Older: none"])
+
     def test_near_and_warn_findings_are_not_faults(self):
         data = check_json({"I2": [finding("I2", "style.css", 4), finding("I2", "main.js", 3, result="near")]}, FEEL_I2)
         out = self.lines(self.mark(data, "app/main.js\n"))

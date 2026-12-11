@@ -640,7 +640,9 @@ def start_box(a):
     shutil.rmtree(way, ignore_errors=True)
     way.mkdir(mode=0o700)
     os.chmod(way, 0o700)
-    pairs = [(Path(a.run).resolve(), BOX_SHARE), (HERE, BOX_SHARE + "/scripts")]
+    # the plugin's ui-ux checker goes too, so the builder runs its Feel check on the box (HQ #225); its path in the
+    # brief and the rules, <plugin folder>/ui-ux/check.py, becomes the share's
+    pairs = [(Path(a.run).resolve(), BOX_SHARE), (HERE, BOX_SHARE + "/scripts"), (HERE.parent.parent, BOX_SHARE + "/plugin")]
     for name in COPIED:
         if (Path(a.run) / name).exists():
             (share / name).write_text(swap((Path(a.run) / name).read_text(encoding="utf-8-sig"), pairs), encoding="utf-8")
@@ -648,6 +650,9 @@ def start_box(a):
         shutil.copyfile(HERE / name, share / "scripts" / name)
     if UIUX_PROJECT.is_file():
         shutil.copyfile(UIUX_PROJECT, share / "scripts" / "project.py")
+    if UIUX_PROJECT.parent.is_dir():
+        shutil.copytree(UIUX_PROJECT.parent, share / "plugin" / "ui-ux",
+                        ignore=shutil.ignore_patterns("__pycache__", "tests", "*.pyc"))
     if HQ_PATHS.is_file():
         shutil.copyfile(HQ_PATHS, share / "scripts" / "hq_paths.py")
     n = 1
