@@ -212,6 +212,19 @@ class BoxBuilder(unittest.TestCase):
         self.assertIn("\nplan=vc2-4c-8gb\n", st)
         self.assertIn("\npackages=libcairo2 libnss3 libgbm1 libasound2t64\n", st)
 
+    def test_the_ui_ux_checker_reaches_the_box_and_its_path_in_the_brief_follows(self):
+        # HQ #225: Feel runs on the box, so the plugin's ui-ux checker goes in the shared folder
+        plugin = HERE.parent.parent.parent
+        self.brief.write_text("Run python %s/ui-ux/check.py --app desk.\n" % plugin, encoding="utf-8")
+        self.start()
+        self.wait_for("agent starting", self.home / "logs" / "t-1-1.log")
+        share = self.home / "share"
+        self.assertTrue((share / "plugin" / "ui-ux" / "check.py").is_file())
+        self.assertFalse((share / "plugin" / "ui-ux" / "tests").exists())
+        argv = (self.world / "job-argv.txt").read_text().split("\0")
+        brief = Path(argv[argv.index("--job-file") + 1]).read_text()
+        self.assertIn("Run python %s/plugin/ui-ux/check.py --app desk." % self.share_there, brief)
+
     def test_an_issue_number_reaches_job_py(self):
         # HQ #225: the box reads the ticket and its comments itself
         self.start("--issue", "225")
