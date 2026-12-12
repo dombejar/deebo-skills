@@ -176,3 +176,20 @@ def test_the_example_builds_end_to_end(tmp_path):
     assert re.findall(r'<span class="fno">FIG (\d+)</span>', out) == ["1", "2", "3", "4", "5"]
     assert "<b>EX-TL-005</b>" in out and "<b>5 of 5</b>" in out
     assert out.count('<svg class="dg"') == 5
+
+
+def test_a_copy_of_the_example_outside_the_skill_finds_the_library_through_drawing_set_dir(tmp_path):
+    import os
+    import shutil
+    import subprocess
+    job = tmp_path / "job"
+    job.mkdir()
+    shutil.copy(HERE / "example" / "example.py", job / "build.py")
+    env = {k: v for k, v in os.environ.items() if k != "DRAWING_SET_DIR"}
+    res = subprocess.run([sys.executable, "-I", str(job / "build.py"), str(job / "out.html")], capture_output=True, text=True, env=env)
+    assert res.returncode != 0
+    assert "set DRAWING_SET_DIR" in res.stderr
+    res = subprocess.run([sys.executable, "-I", str(job / "build.py"), str(job / "out.html")], capture_output=True, text=True,
+                         env=dict(env, DRAWING_SET_DIR=str(HERE)))
+    assert res.returncode == 0, res.stderr
+    assert "<b>5 of 5</b>" in (job / "out.html").read_text(encoding="utf-8")

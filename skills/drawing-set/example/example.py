@@ -2,14 +2,28 @@
 
 Copy this file next to the job that needs a drawing set, replace the figures with the source's own,
 and run it: python example.py OUT.html
+A copy outside the skill folder finds drawing.py through DRAWING_SET_DIR, set to the skill folder
+($SKILL_DIR): DRAWING_SET_DIR="$SKILL_DIR" python example.py OUT.html
 """
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # the skill folder, for drawing.py
+
+def skill_dir() -> Path:
+    """The drawing-set skill folder: DRAWING_SET_DIR, else the folder above this file when it still sits in the skill."""
+    env = os.environ.get("DRAWING_SET_DIR")
+    here = Path(__file__).resolve().parent.parent
+    d = Path(env) if env else here
+    if not (d / "drawing.py").is_file():
+        sys.exit("drawing.py not found in %s: set DRAWING_SET_DIR to the drawing-set skill folder ($SKILL_DIR)" % d)
+    return d
+
+
+sys.path.insert(0, str(skill_dir()))
 from drawing import Doc, Pair, Section, Sheet, Svg, interface_table, page, seq, write  # noqa: E402
 
 

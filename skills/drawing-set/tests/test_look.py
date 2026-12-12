@@ -53,3 +53,22 @@ def test_a_page_that_scrolls_sideways_fails(tmp_path, capsys):
                  .replace("overflow-x:clip", ""), encoding="utf-8")
     assert look.look(p, tmp_path / "shots", CHROME) == 1
     assert "the page scrolls sideways" in capsys.readouterr().out
+
+
+BAD_FONT = '<link href="https://fonts.googleapis.com/css2?family=No+Such+Font+At+All" rel="stylesheet">'
+
+
+def test_a_font_that_cannot_load_is_a_note_not_a_failure(tmp_path, capsys):
+    p = example_page(tmp_path)
+    p.write_text(p.read_text(encoding="utf-8").replace("</head>", BAD_FONT + "</head>"), encoding="utf-8")
+    assert look.look(p, tmp_path / "shots", CHROME) == 0
+    assert "note: Google Fonts could not be reached" in capsys.readouterr().out
+
+
+def test_a_resource_that_fails_to_load_fails_even_beside_a_font_that_cannot(tmp_path, capsys):
+    p = example_page(tmp_path)
+    p.write_text(p.read_text(encoding="utf-8").replace("</head>", BAD_FONT + "</head>")
+                 .replace("</body>", '<img src="no-such-picture.png" alt=""></body>'), encoding="utf-8")
+    assert look.look(p, tmp_path / "shots", CHROME) == 1
+    out = capsys.readouterr().out
+    assert "FAIL desktop" in out and "console error" in out

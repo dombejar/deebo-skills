@@ -32,7 +32,7 @@ Delegate to a subagent on the Fable model when one is available (Dom's pick for 
    - `seq(...)` draws a sequence diagram from lanes and numbered messages, with ALT frames.
    - `Sheet`, `Pair` (two sheets side by side), `Table` and `interface_table(...)` are the parts of a `Section`.
    - `page(heading, lede, doc=Doc(prefix, title, rev, date), sections, questions)` fills `$SKILL_DIR/template.html`, numbers the sheets FIG 1..N, and writes each title block. `write(path, html)` saves it.
-   Run the script to build the page.
+   Run it with the skill folder in `DRAWING_SET_DIR` to build the page: `DRAWING_SET_DIR="$SKILL_DIR" python build.py out/index.html`.
 6. **Check it rendered.** Where `anthropic-skills:artifact-emulator` exists (a claude.ai cloud session), use it after publishing. Everywhere, run `python $SKILL_DIR/look.py PAGE.html --out SHOTS_DIR` (add `--chrome PATH` when Playwright's own Chromium is not installed). It screenshots every sheet at desktop (1320 wide), phone (390) and dark mode, and fails on a script error or a page that scrolls sideways. Open the screenshots: fix overlapping labels, clipped text and cells that overflow, then build and check again until every label stands clear.
 7. **Publish** as a private artifact (or republish the same slug with its base_version). `publish_files` is fine for a large page.
 8. **Report the gaps the drawings expose.** Drawing forces choices the source never made (who fires a transition, where a job runs, a state with no exit). List each one as a numbered question with your pick. On the page, draw an unknown dashed and label it "not set in the spec".

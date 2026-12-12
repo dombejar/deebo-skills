@@ -37,14 +37,21 @@ def look(page_file, out, chrome=None) -> int:
             pg = ctx.new_page()
             errors = []
             font_fail = []
+
+            def on_console(msg):
+                if msg.type != "error":
+                    return
+                if any(f in (msg.location or {}).get("url", "") for f in FONT_HOSTS):
+                    font_fail.append(msg.location["url"])  # a font that could not load is noted, not failed
+                    return
+                errors.append("console error: %s" % msg.text[:200])
+
             pg.on("pageerror", lambda e: errors.append("script error: %s" % str(e)[:200]))
-            pg.on("console", lambda m: m.type == "error" and errors.append("console error: %s" % m.text[:200]))
+            pg.on("console", on_console)
             pg.on("requestfailed", lambda r: any(f in r.url for f in FONT_HOSTS) and font_fail.append(r.url))
             pg.goto(page_file.as_uri())
             pg.evaluate("document.fonts.ready.then(() => true)")
-            if font_fail:
-                fonts_missing = True
-                errors = [e for e in errors if not any(f in e for f in FONT_HOSTS) and "net::ERR" not in e]
+            fonts_missing = fonts_missing or bool(font_fail)
             m = pg.evaluate("({iw: innerWidth, sw: document.documentElement.scrollWidth, sheets: document.querySelectorAll('figure.sheet').length})")
             problems = list(errors)
             if m["sw"] > m["iw"]:
