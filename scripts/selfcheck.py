@@ -17,6 +17,7 @@ REQUIRED = [
     "content-intake",
     "coordinate",
     "draft-chart",
+    "drawing-set",
     "local-gpu-audio-transcription",
     "magician-catalog",
     "magician-mistakes-playbook",
