@@ -435,7 +435,10 @@ class ReportTests(unittest.TestCase):
         tests = text.split("\n## Tests\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("bk preflight --pipeline <org>/<pipeline> --watch --text", tests)
         self.assertIn("**With no pipeline** (`Pipeline: none`). Before any whole-tree test suite, you need a test slot", tests)
-        self.assertNotIn("waits for the test slot", text)  # Codex runs no suite either way
+        self.assertIn("It needs `bk` 3.39 or later and no test slot.", tests)
+        self.assertIn("Apart from that branch, push only as Limits says.", tests)  # a remote builder still pushes its branch
+        self.assertIn("You run no whole-tree suite and no `bk preflight`: the builder runs those.", text)  # Codex
+        self.assertNotIn("waits for the test slot", text)
 
     def test_template_routing_table_is_5_rows_of_4_cells(self):
         text = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
