@@ -42,7 +42,7 @@ RUNS = {
         "pictures of every screen before and after (pictures.py)"],
     2: ["the ticket's own click test", "the check command",
         "pictures of every screen before and after (pictures.py)", "the click tests that open the screen"],
-    3: ["the whole tree: every test in the repo, which needs the test slot"],
+    3: ["the whole tree: every test in the repo, by bk preflight when the build rules name a pipeline, or else in the test slot"],
 }
 
 

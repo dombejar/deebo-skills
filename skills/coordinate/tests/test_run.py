@@ -428,6 +428,15 @@ class ReportTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn("Traceback", r.stderr)
 
+    def test_template_names_the_pipeline_rule_and_keeps_the_slot_rule(self):
+        # HQ #295: a pipeline means bk preflight by the builder; Pipeline: none keeps the test slot.
+        text = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
+        self.assertIn("\n- Pipeline: `<", text)
+        tests = text.split("\n## Tests\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("bk preflight --pipeline <org>/<pipeline> --watch --text", tests)
+        self.assertIn("**With no pipeline** (`Pipeline: none`). Before any whole-tree test suite, you need a test slot", tests)
+        self.assertNotIn("waits for the test slot", text)  # Codex runs no suite either way
+
     def test_template_routing_table_is_5_rows_of_4_cells(self):
         text = (RUN.parent / "BUILD-RULES-template.md").read_text(encoding="utf-8")
         table = text.split("| Role |", 1)[1].split("\n\n", 1)[0]  # the standing-gate table follows it

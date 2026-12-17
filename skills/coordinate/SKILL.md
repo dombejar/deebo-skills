@@ -94,6 +94,8 @@ Notes: <only what this ticket needs, or none>
 
 ## 3. Test slots
 
+**A project with a Buildkite pipeline (HQ #295).** When the project's machine file names a pipeline, write it on the `Pipeline:` line of `BUILD-RULES.md`, with how `bk` gets `BUILDKITE_API_TOKEN` from Doppler on each machine. Then the builders run the tests. Each runs its own new tests and the tests near its change, then `bk preflight --pipeline <org>/<pipeline> --watch --text` for the full set. That pushes only a temporary `bk/preflight/<id>` branch, which it deletes after the run. No slot is queued for it. Before a merge, read the PR's Buildkite check on its final commit: `gh pr checks <PR> --repo <repo>`, the `buildkite/<pipeline>` line. Green passes. Red, pending or missing holds the merge; a red's build page names the new reds. Run no suite by hand. The token needs `read_builds`, `write_builds`, `read_pipelines` and `read_suites`, and is kept apart from the setup token. A project with no pipeline writes `Pipeline: none` and keeps the slots below.
+
 Each machine that can run a project's long test suites is a slot.
 
 - **Machine profiles.** Every device has a profile in HQ: `HQ/machines/README.md` is the index, one file per device. At the start of a run, read the index and the profile of each machine the project's machine file names. A machine is a slot for this run only if all three hold: the project's machine file names its profile, the profile's `Data:` line allows this project, and its live check passes today (`python -I $C/../claude-accounts/machines/check.py live <name>`, without `--record`; it reads the profiles from `$HQ_ROOT/machines`). A check that says `offline` or `refused` means no slot; put it in `parked`. Never use a machine that has no profile.

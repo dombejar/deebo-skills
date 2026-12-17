@@ -10,6 +10,7 @@ The coordinator fills in this section once.
 - Run folder: `<full path>`
 - Implement skill: `<SKILL.md path inside your worktree, or the full path of a user-level copy, or none>`
 - Tests: `<the commands to run, with the whole-tree command for tier 3>`. A script names each ticket's tier: see Test tiers.
+- Pipeline: `<the project's Buildkite pipeline as org/pipeline, and how bk gets BUILDKITE_API_TOKEN from Doppler on each machine; or none>`. It says which test rule applies: see Tests.
 - Stay off: `<anything else builders in this run must not touch, or none>`
 - App model: `<the model the app calls. If the project's rules say the app calls no model, write none and where they say so, like this: none (CLAUDE.md)>`
 - Coordinate scripts: `<full path of skills/coordinate in the installed deebo-skills plugin>`. Every script path in this file opens from this folder. The plugin's root is two folders up from it.
@@ -39,7 +40,7 @@ Standing gates. One row per gate in force for this run (how many machines, the W
 ## Limits
 
 - You may run as a hidden process with no chat. Nobody can answer a prompt. If a step is refused and you cannot work around it within these rules, save your report as `stuck`, name the refused command, and stop.
-- Do not push, except on another machine: if your brief's notes say `Machine: <name>`, push your ticket branch when you report, and no other branch. Commit on the ticket branch only. Never merge into the integration branch, and never touch the run's page or `run-state.json`. Only the coordinator does.
+- Do not push, except on another machine: if your brief's notes say `Machine: <name>`, push your ticket branch when you report, and no other branch. `bk preflight`'s temporary branch is the one other push (see Tests). Commit on the ticket branch only. Never merge into the integration branch, and never touch the run's page or `run-state.json`. Only the coordinator does.
 - Name every scratch file with your ticket id (for example `t17-codex-brief.txt`, `t17-codex-out.txt`), and keep them outside the repo. Never a shared `brief.txt`.
 - Wait for a process by its PID or with Monitor. Never by process name, and never with a loop that prints into your window while it waits.
 - When you search, pass a narrow `path`.
@@ -52,7 +53,10 @@ Standing gates. One row per gate in force for this run (how many machines, the W
 
 ## Tests
 
-- Before any whole-tree test suite, you need a test slot from the coordinator. If your brief names none, save your report as `stuck`, name the slot you need, and stop. This report skips the merge and the tests that need the slot. Never start a suite on your own.
+The `Pipeline:` line under `## This run` says which rule applies.
+
+- **With a pipeline.** You run the tests. First run your own new tests and the tests near your change on your machine. Then run the full set on Buildkite from your worktree: `bk preflight --pipeline <org>/<pipeline> --watch --text`, with `BUILDKITE_API_TOKEN` from Doppler as the `Pipeline:` line says. It needs `bk` 3.39 or later and no test slot. It sends your unfinished work, committed or not, to a temporary `bk/preflight/<id>` branch, and deletes that branch after the run. That branch is the only push you make. Set no timeout on it. Exit 0 is green. Any other exit is red: read the failed jobs and the verdict step's new reds that it prints. Put its last line and the build link on the `Test:` line. The coordinator reads the PR's Buildkite check on the final commit and runs no suite by hand.
+- **With no pipeline** (`Pipeline: none`). Before any whole-tree test suite, you need a test slot from the coordinator. If your brief names none, save your report as `stuck`, name the slot you need, and stop. This report skips the merge and the tests that need the slot. Never start a suite on your own.
 - Before you report, merge the tip of the integration branch into your branch, fix conflicts, and run the tests again.
 - Run each new test 3 times before you report. All 3 must pass. A click test waits for the element, never for a fixed sleep.
 - Send all test output to a file named with your ticket id. Read only the summary and the failures, never the whole output.
@@ -69,7 +73,7 @@ Which file is which comes from the project file (`ui-ux.json`: `screens`, `look`
 
 - Tier 1, look: style files alone. Run the ticket's own click test, the check command, and pictures of every screen before and after.
 - Tier 2, one screen: one screen's own files, with or without style files. Run all of tier 1, and the click tests that open that screen. The script lists them, and prints the driver command that runs them.
-- Tier 3, frame or server: a shared script, a server file, or a file the script does not know. Run the whole tree, which needs the test slot.
+- Tier 3, frame or server: a shared script, a server file, or a file the script does not know. Run the whole tree: with a pipeline, by `bk preflight`; with none, in the test slot.
 
 Pictures: run `python <coordinate scripts>/pictures.py --project <app folder> --before <the app at the integration tip> --after <the app on your branch> --out <scratch folder> --diff t<id>-changed.txt`. Each side is a running app's URL, or the folder that holds the screen pages, which the command serves. Each screen's `url` in the project file is read from there. It takes every screen the project file names, before and after, at the walkthrough's phone or desk size. It lists each screen as same or changed. A changed screen the diff does not touch is marked, because a style change can spoil a screen the ticket never named. Give the changed screens' pictures to the design reviewer.
 
@@ -102,7 +106,7 @@ Both review `git -C <your worktree> diff <integration branch>...HEAD`. Every rev
 
 Codex runs after the Claude reviewer, with a hard timeout. The command is `timeout 900 codex --ask-for-approval never exec --sandbox read-only -C <your worktree> - < t17-codex-brief.txt > t17-codex-out.txt` (use your own ticket id). `--ask-for-approval never` goes before `exec`. That flag is what keeps the run from stopping to ask. `--sandbox read-only` lets the run read files and run commands that do not change files. Pass no `--search`. Pass no sandbox that can edit.
 
-The Codex brief says this. Report bugs only. You may read files in the worktree. You may run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command on the `Tests:` line under `## This run` in the run folder's `BUILD-RULES.md`. A whole-tree suite still waits for the test slot named on that line. You must not edit a file, commit, or push. Do not search the web. If a command is refused because it would write, say so in the verdict. Do not ask for a sandbox that can edit.
+The Codex brief says this. Report bugs only. You may read files in the worktree. You may run `git diff`, `git log`, `git show`, `cat`, `rg`, and the test command on the `Tests:` line under `## This run` in the run folder's `BUILD-RULES.md`. You run no whole-tree suite and no `bk preflight`: the builder runs those. You must not edit a file, commit, or push. Do not search the web. If a command is refused because it would write, say so in the verdict. Do not ask for a sandbox that can edit.
 
 End with this verdict line, after the `Cross-file:` line:
 
