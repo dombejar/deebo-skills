@@ -99,7 +99,7 @@ Notes: <only what this ticket needs, or none>
 Each machine that can run a project's long test suites is a slot.
 
 - **Machine profiles.** Every device has a profile in HQ: `HQ/machines/README.md` is the index, one file per device. At the start of a run, read the index and the profile of each machine the project's machine file names. A machine is a slot for this run only if all three hold: the project's machine file names its profile, the profile's `Data:` line allows this project, and its live check passes today (`python -I $C/../claude-accounts/machines/check.py live <name>`, without `--record`; it reads the profiles from `$HQ_ROOT/machines`). A check that says `offline` or `refused` means no slot; put it in `parked`. Never use a machine that has no profile.
-- The coordinator owns the queue. A builder asks for a slot and never starts a whole-tree suite on its own. To ask, it saves its report as `stuck` and names the slot. When the slot is free, start a fresh builder on its branch, with the slot named in the brief.
+- The coordinator owns the queue. On a project with no pipeline, a builder asks for a slot and never starts a whole-tree suite on its own. To ask, it saves its report as `stuck` and names the slot. When the slot is free, start a fresh builder on its branch, with the slot named in the brief.
 - One suite per machine at a time. The merge into main goes first, then the order asked.
 - Baseline: each machine keeps a list of tests that already fail on `main`. Only new failures count against a ticket. Refresh the baseline at the start of each run.
 - A refresh is never silent. If the baseline changed, put the change on the Tower with a `run.py note` ("Mac baseline 161 → 162, new: <test name>").
