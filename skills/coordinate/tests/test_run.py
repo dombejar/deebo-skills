@@ -149,6 +149,13 @@ class SizeTests(unittest.TestCase):
             self.counts([older]).split("limit=")[1],
         )
 
+    def test_the_5_6_models_have_a_limit(self):
+        for model in ("claude-opus-5-6", "claude-sonnet-5-6"):
+            self.assertEqual(
+                self.counts([row((10, 0, 0, 0), model=model)]),
+                "context=10 total=10 fresh=10 limit=500000 model=%s window=1000000" % model,
+            )
+
     def test_a_dated_snapshot_of_a_known_name_is_unknown(self):
         for model in ("claude-opus-4-5-19990101", "claude-opus-4-6-20260101", "claude-opus-5-5-99999999", "claude-opus-5-5-20260101", "claude-sonnet-4-5-20250929"):
             r = self.size([row((10, 0, 0, 0), model=model)])
@@ -1339,7 +1346,7 @@ class WalkGateTests(unittest.TestCase):
 
 
 CARD = Path(__file__).parent.parent / "MODELS.md"
-IDS = "claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5,claude-fable-5-2"
+IDS = "claude-haiku-5-5,claude-sonnet-5-6,claude-opus-5-6,claude-fable-5-2"
 
 
 def fake_card(checked="2026-11-01", ids=IDS.split(",")):
@@ -1380,7 +1387,7 @@ class ModelCardTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(self.needs()), 1)
         self.assertIn("claude-sonnet-6", self.needs()[0])
-        self.assertNotIn("claude-opus-5-5", self.needs()[0])
+        self.assertNotIn("claude-opus-5-6", self.needs()[0])
         self.assertIn("HQ ticket", self.needs()[0])
 
     def test_id_above_the_first_block_does_not_count(self):

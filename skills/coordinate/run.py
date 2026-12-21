@@ -122,13 +122,14 @@ HANDOVER_FRACTION = 0.5
 WINDOW_1M = 1_000_000
 WINDOW_200K = 200_000
 # Dateless ids with a 1M window, plus the Anthropic API aliases from the model card.
-# Source: platform.claude.com context-windows, 2026-12-01. Only an exact id in this set has that window.
+# Source: platform.claude.com context-windows, 2026-12-01; the 5.6 ids from the models overview, 2026-12-21.
+# Only an exact id in this set has that window.
 # shortcut: Claude Mythos Preview's id is not in the model list, so it has no window. Add the id when a transcript shows it.
 CONTEXT_1M = frozenset({
     "haiku", "sonnet", "opus", "fable",
     "claude-haiku-5-5",
-    "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5",
-    "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
+    "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6",
+    "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
     "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
     "claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
 })
