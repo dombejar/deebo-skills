@@ -24,7 +24,7 @@ $why = if (-not $Rules) { "-Rules must name the run's BUILD-RULES.md, which hold
 if (-not $why) {
     # name=value, because PowerShell 5.1 drops an empty argument. Continue, because 5.1 turns a native stderr line into a stop.
     $ErrorActionPreference = 'Continue'
-    $said = & python -I "$PSScriptRoot\run.py" pick "--rules=$Rules" "--role=$Role" "--model=$Model" "--effort=$Effort" "--model-reason=$Reason" $(if ($DomsWord) { '--doms-word' }) 2>&1
+    $said = & python -I "$PSScriptRoot\run.py" pick "--rules=$Rules" "--role=$Role" "--model=$Model" "--effort=$Effort" "--model-reason=$Reason" "--brief=$Brief" $(if ($DomsWord) { '--doms-word' }) 2>&1
     $ErrorActionPreference = 'Stop'
     $said = (($said | ForEach-Object { "$_" }) -join ' ').Trim()
     if ($LASTEXITCODE -ne 0 -or $said -ne 'pick ok') {  # a missing python leaves no exit code, so the words must say ok too

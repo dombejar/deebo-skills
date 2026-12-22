@@ -141,6 +141,7 @@ def main() -> int:
         if not (ROOT / rel).is_file():
             probs.append(f"missing {rel}")
 
+    versions = {}
     for rel in (
         ".cursor-plugin/plugin.json",
         ".claude-plugin/plugin.json",
@@ -155,10 +156,14 @@ def main() -> int:
         name = data.get("name")
         if name != "deebo-skills":
             probs.append(f"{rel} name is {name!r}, expected 'deebo-skills'")
+        if "marketplace" not in rel:
+            versions[rel] = data.get("version")
         if "marketplace" in rel:
             plugins = data.get("plugins") or []
             if not plugins or plugins[0].get("name") != "deebo-skills":
                 probs.append(f"{rel} plugin entry name is not deebo-skills")
+    if len(set(versions.values())) > 1:
+        probs.append(f"plugin versions differ: {versions}")
 
     for path in iter_files():
         try:
