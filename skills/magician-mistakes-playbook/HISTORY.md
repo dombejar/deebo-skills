@@ -42,7 +42,7 @@ The write-ups behind the one-line rules in `SKILL.md`, with the same numbers: re
 
 **Rule.** Start lean (HQ #87). Hand over when `context=` reaches the `limit=` that `run.py size` prints: half your model's window. Do not start #97, and do not change the half-window rule, on your own. Keep summaries in the main window (`run.py digest`), not full report files. Measure before proposing a new number.
 
-**Check.** First command of a coordinator session: `python skills/coordinate/run.py size`. Save the start size. If `context=` is already at `limit=` or more on take-over, another handover cannot help; record that and do not silently drop the rule without writing it down. If it prints `limit=none`, the model id is not in `run.py`'s table: write that in `limits` too.
+**Check.** First command of a coordinator session: `python $C/run.py size`. Save the start size. If `context=` is already at `limit=` or more on take-over, another handover cannot help; record that and do not silently drop the rule without writing it down. If it prints `limit=none`, the model id is not in `run.py`'s table: write that in `limits` too.
 
 ## 6. 355 of 516 helpers had no model set — #84, #49, #66
 
@@ -64,9 +64,9 @@ The write-ups behind the one-line rules in `SKILL.md`, with the same numbers: re
 
 **What happened.** HQ #84 (from the 11/11 production run): the Tower's lists had no command, so the coordinator edited the state file by hand. The coordinator said the machine panel "is typed by hand, so it goes stale." Dom caught it: the Tower machines were not updated to show what was running.
 
-**Rule.** Change Tower lists only through `run.py` commands (queue, needs-you, parked, slots, live check, gates). A hand edit of `run-state.json` or a typed panel is a miss. The Tower must be true without Dom asking.
+**Rule.** Change Tower lists only through `run.py` commands (queue, needs-you, parked, slots, live check, standing gates). A hand edit of one of these, or a typed panel, is a miss. The Tower must be true without Dom asking.
 
-**Check.** After each wake, run `python skills/coordinate/run.py check --state run-state.json`, rebuild, and republish. The machine and in-flight rows match live PIDs.
+**Check.** After each wake, run `python $C/run.py check --state run-state.json`, rebuild, and republish. The machine and in-flight rows match live PIDs.
 
 ## 9. The "two Macs" gate Dom never ruled on — #84
 
@@ -96,9 +96,9 @@ The write-ups behind the one-line rules in `SKILL.md`, with the same numbers: re
 
 **What happened.** Issue #67, filed 12:13 PM CT, 2026-11-17, closed 12:55 AM CT, 2026-11-18, merged as `cb12d3c`. On 2026-11-17, `python -I accounts/check.py live` failed for a team account on the PC because that account's `auth status` named a different team org than the one the live window was on. Dom opened new windows for the team account; `/status` in the live windows showed the expected team. The session that ran the check first told Dom the sessions were on the wrong org. That was wrong: it trusted `auth status` / the cached config file over the live window.
 
-**Rule.** Check an account with `python -I accounts/check.py live <name>`. Do not tell Dom the account is wrong from `auth status` alone when a new window's `/status` disagrees. Record the live check; do not invent a cause.
+**Rule.** Check an account with `python -I $C/../claude-accounts/check.py live <name> --root "$HQ_ROOT/accounts"`. Do not tell Dom the account is wrong from `auth status` alone when a new window's `/status` disagrees. Record the live check; do not invent a cause.
 
-**Check.** For a named account, run `python -I accounts/check.py live <name>`. If it fails, confirm in a fresh launcher window before reporting a wrong sign-in.
+**Check.** For a named account, run that live check. If it fails, confirm in a fresh launcher window before reporting a wrong sign-in.
 
 ## 13. Touching a dirty main checkout instead of a worktree
 

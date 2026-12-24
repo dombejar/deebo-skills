@@ -33,7 +33,7 @@ SKILL = C / "SKILL.md"
 MAP = C / "tests" / "fixtures" / "stand-in-app" / "FEATURE-MAP.md"
 STILL = C / "examples" / "stand-in-tower.png"
 FIXTURE_CHARTS = REPO / "tests" / "fixtures" / "charts"
-# The template and SKILL.md write these from the scripts folder; HQ's ledger writes them from a tree root.
+# SKILL.md writes these from the scripts folder; HQ's ledger writes them from a tree root.
 NAMED = ("tests/test_stand_in_run.py", "examples/stand-in-tower.png")
 
 
@@ -298,13 +298,10 @@ class StandInRun(unittest.TestCase):
         self.assertEqual(stored["live"][0]["result"], "live")
 
     def test_the_rules_name_the_run_and_the_still(self):
-        texts = [path.read_text(encoding="utf-8") for path in (TEMPLATE, SKILL)]
-        for sentence in SAME:
-            for text in texts:
-                self.assertIn(sentence, text, sentence)
-        for path in NAMED:
-            for text in texts:
-                self.assertIn(path, text, path)
+        text = SKILL.read_text(encoding="utf-8")
+        for part in SAME + NAMED:
+            self.assertIn(part, text, part)
+        self.assertIn(SAME[-1], TEMPLATE.read_text(encoding="utf-8"))  # builders keep the merge line
         still = STILL.read_bytes()
         self.assertTrue(still.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertGreater(len(still), 8000)

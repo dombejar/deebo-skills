@@ -577,10 +577,9 @@ class Template(unittest.TestCase):
     def test_the_template_names_the_older_command_and_the_filing_step(self):
         text = RULES.read_text(encoding="utf-8")
         self.assertIn("run.py older mark", text)
-        self.assertIn("gh issue create", text)
-        self.assertIn("--body-file", text)
-        self.assertIn("run.py older filed", text)
-        self.assertIn("run.py older list", text)
+        filing = (COORD / "REPORT-CHECK.md").read_text(encoding="utf-8")  # the coordinator's step
+        for part in ("gh issue create", "--body-file", "run.py older filed", "run.py older list"):
+            self.assertIn(part, filing)
         self.assertNotIn("/tmp/", text)
         shape = text.split("## Report", 1)[1]
         older = next(l for l in shape.splitlines() if l.startswith("Older:"))

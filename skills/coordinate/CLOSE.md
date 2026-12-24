@@ -3,7 +3,7 @@
 Read this file when every ticket is done or parked with a reason (`SKILL.md` section 9 points here). Follow the steps in order.
 
 1. Every ticket `done` or parked with a reason. Stop every box ticket that still runs (`remote.py stop --machine box`, `BOX-BUILDERS.md`), until its `status` shows `box=none`.
-2. Cross-ticket review on the final tip: after the last merge, call the Skill tool with `code-review` on the integration branch, and name the run's worktree and the range `<run.start_commit>...<integration branch>`. Ask it to look for what only shows across tickets. One builder fixes what it finds (the 2 fix-round limit holds).
+2. Cross-ticket review on the final tip: after the last merge, call the Skill tool with `mattpocock-skills:code-review` on the integration branch, and name the run's worktree and the range `<run.start_commit>...<integration branch>`. Ask it to look for what only shows across tickets. One builder fixes what it finds (the 2 fix-round limit holds).
 3. Set `phases.current` to `Walk`. Run the batch walk (`SKILL.md` section 6) on the integration branch, after any fixes from step 2. Rebuild and republish before and after the walk. If gate `G2` is not `passed`, the merge holds: do not go to step 4 until it passes or Dom rules.
 4. Close each ticket the way its tracker closes work. Open a draft PR only where the tracker closes work through PRs, or when Dom asks.
 5. Clear the worktrees merged into the integration branch:

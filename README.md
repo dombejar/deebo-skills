@@ -13,7 +13,7 @@ pstack and Matt Pocock skills are **not** copied here. Install those from their 
 /plugin install deebo-skills@deebo-skills
 ```
 
-Updates follow the plugin version in `.claude-plugin/plugin.json`. Bump that version when you want installed copies to pick up a release.
+Updates follow the plugin version in `.claude-plugin/plugin.json`. Bump that version when you want installed copies to pick up a release. Set the same version in `plugin.json` and `.cursor-plugin/plugin.json`.
 
 ### Cursor (public repo)
 

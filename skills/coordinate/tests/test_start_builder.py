@@ -82,6 +82,10 @@ class StartBuilder(unittest.TestCase):
         self.assertIn("args=-p --permission-mode auto --model fable --effort xhigh", text)
         self.assertEqual(text.splitlines()[0], "start-builder: model=fable effort=xhigh reason=came back stuck on sonnet")
 
+    def test_a_brief_with_stray_words_is_refused(self):
+        self.brief.write_text("Run every other \u7eaa\u5f8b line here.\n", encoding="utf-8")
+        self.assertRefused(self.start("-Model", "opus", "-Effort", "high"), "letters that are not English")
+
     def test_no_model_is_refused(self):
         self.assertRefused(self.start("-Effort", "low"), "model '' is not one of haiku, sonnet, opus, fable")
 

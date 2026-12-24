@@ -5,7 +5,7 @@
     python run.py check  --state run-state.json [--at "YYYY-MM-DD HH:MM"] [--out page.html]
     python run.py ticket --state run-state.json --id t-24 --state-value done [--owner x] [--reason y] [--override] [--out page.html]
         [--handover] [--size-note "1 h 40, 210 tool uses"] [--tokens 41000 --session builder-24] [--fix-round [--fresh-builder]] [--supersede] [--machine studio] [--mark small|hard|none] [--model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--rules BUILD-RULES.md]]
-    python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word]
+    python run.py pick   --rules BUILD-RULES.md --model opus --effort high [--role builder] [--model-reason z] [--doms-word] [--brief brief.txt]
     python run.py picks  --state run-state.json
     python run.py numbers --state run-state.json
     python run.py report --file reports/t-24.md --rules BUILD-RULES.md [--design design/t-24.txt] [--diff ticket.diff] [--map FEATURE-MAP.md --diff ticket.diff] [--charts REPO --diff ticket.diff]
@@ -53,7 +53,7 @@ map maintain checks one source pass and one live pass against the map. It accept
 digest prints each report's Ticket, State, Branch/commit, Merge conflict, Feel, Older, Design, Dom check, Severe and Needs Dom lines, and every item under Design, Dom check, Severe and Needs Dom, and how many bytes it left unread (HQ #87).
     It is how a coordinator reads reports: the summary stays in its window and the full file does not. It writes nothing. A file with none of those lines prints its first line.
 reviewers prints, for each reviewer in that report shape, how often it ran, gave no verdict and found something (HQ #96). No verdict on more than one ticket is flagged by name. It also lists test layers that ran and caught nothing. It writes nothing. Every reviewer stays. A line marked reviewer or test layer after its placeholder is counted. A line whose placeholder says verdict, reviewer or stand-in counts as a reviewer too, so a later reviewer line is included.
-pick checks one pick against the routing table, as ticket does, and writes nothing. start-builder.ps1 calls it.
+pick checks one pick against the routing table, as ticket does, and writes nothing. With --brief it also refuses a brief with stray words. start-builder.ps1 calls it.
 picks prints the tickets' picks, lowest model first, as a table block for the run sheet, and writes nothing.
 numbers prints each ticket's size, peak size, handovers, tokens, fix rounds (and those a fresh builder took) and superseded reports, as a table block, and writes nothing (HQ #240).
 models adds one needs_you line when the model card is over 30 days old or lacks a block for an id in --ids. A fresh, complete card writes nothing.
@@ -1755,6 +1755,7 @@ def main(argv=None):
     k.add_argument("--effort", required=True)
     k.add_argument("--model-reason")
     k.add_argument("--doms-word", action="store_true")
+    k.add_argument("--brief")
     w = sub.add_parser("worktrees")
     w.add_argument("--repo", required=True)
     w.add_argument("--into", required=True)
@@ -1916,6 +1917,8 @@ def main(argv=None):
     if a.cmd == "pick":
         try:
             check_pick(routing(a.rules), a.role, a.model, a.effort, (a.model_reason or "").strip(), a.doms_word)
+            if a.brief:
+                check_brief(Path(a.brief).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as e:
             raise SystemExit("run.py: %s" % e)
         print("pick ok")
